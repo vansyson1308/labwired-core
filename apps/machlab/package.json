@@ -1,0 +1,31 @@
+{
+  "name": "machlab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mạch Lab: bài học thử về bộ điều khiển đèn dùng cảm biến ánh sáng, chạy firmware AVR thật trong engine LabWired",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "firmware": "node firmware/build.mjs",
+    "firmware:check": "node firmware/build.mjs --check",
+    "engine": "node tools/build-engine.mjs",
+    "build": "node tools/build.mjs",
+    "serve": "node tools/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node --test browser-test/*.test.mjs",
+    "samples": "node tools/make-samples.mjs",
+    "measure": "node tools/measure.mjs"
+  },
+  "dependencies": {
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@fontsource/be-vietnam-pro": "5.3.1",
+    "binaryen": "132.0.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0"
+  }
+}
