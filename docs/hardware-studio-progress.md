@@ -57,7 +57,9 @@ cd apps/machlab/mcp && npm ci && npm test
 
 ## Nối hai repo
 
-Kết quả thật ngày 23/12/2026: **`skipped`**. Repo `cad3d` (`main` 8d83a7c, `claude/magical-mendel-t3njlk` 78f92ec) chưa có `cad_capabilities` hay `hsa.light-trace`. Khi có, điền cấu hình rồi chạy lại:
+Kết quả thật ngày 23/12/2026, chạy với `cad3d-mcp` dựng từ `cad3d` nhánh `claude/cad3d-mcp-plate-studio`, commit `db9f72d`: **`skipped`**, lí do "cad_capabilities chưa khai hsa.light-trace". Hai máy chủ cùng kết nối; `lab_run_light` và `lab_export_trace` đạt. Tài liệu bên CAD ghi phần light-trace chưa bắt đầu.
+
+Khi CAD có công cụ nhập, điền `cad.steps` trong cấu hình rồi chạy lại:
 
 ```bash
 cd apps/machlab/mcp && npm run integration -- --config cau-hinh.json --report bao-cao.json

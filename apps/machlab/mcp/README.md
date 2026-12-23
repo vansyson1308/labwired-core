@@ -117,4 +117,4 @@ Trong `cad.steps`, `"$trace"` là đối tượng JSON, `"$text"` là nguyên v�
 | `skipped` | CAD chưa sẵn sàng, xem `reason` | 0 |
 | `failed` | CAD hoặc firmware trả sai | 1 |
 
-**Trạng thái ngày 23/12/2026: `skipped`.** Nhánh `main` và nhánh đang làm của repo `cad3d` đều chưa có `cad_capabilities` hay `hsa.light-trace`. Test tự động dùng máy chủ giả ghi nhãn `fixture-khong-phai-cad3d`, không phải bằng chứng đã nối.
+**Trạng thái ngày 23/12/2026: `skipped`, lí do "cad_capabilities chưa khai hsa.light-trace".** Đã chạy với `cad3d-mcp` thật, dựng từ `cad3d` ở `db9f72d`: hai máy chủ cùng kết nối, firmware chạy và xuất tín hiệu, nhưng CAD chưa có công cụ nhập. Test tự động dùng máy chủ giả ghi nhãn `fixture-khong-phai-cad3d`, không phải bằng chứng đã nối.
