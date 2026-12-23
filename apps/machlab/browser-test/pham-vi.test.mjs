@@ -142,3 +142,49 @@ test('QC 3: "không dùng đèn" thì không chọn đèn, và hỏi lại', asy
   await closed('điều kiện ngược');
   assert.deepEqual(l.problems, []);
 });
+
+test('Công nghệ 8 đèn: hỏi lớp 8 hay 8 đèn, không tự gán', async (t) => {
+  const { l, page, main, ask, closed, verified } = await open(t);
+  const request = 'Công nghệ 8 đèn tự bật khi trời tối';
+  await ask(request);
+  await main.getByText('Yêu cầu ghi "8 đèn". Thầy cô muốn nói lớp 8 hay 8 đèn?').waitFor();
+  assert.equal(await selected(main, 'Lớp'), 'Chưa chọn');
+  await closed('chưa rõ lớp hay số lượng');
+  await shot(page, '15-hoi-lop-8-hay-8-den', { fullPage: true });
+
+  await main.getByRole('button', { name: 'Lớp 8', exact: true }).click();
+  assert.equal(await selected(main, 'Lớp'), '8');
+  await verified();
+  assert.equal(JSON.parse((await save(page, main.getByRole('button', { name: 'Lưu tệp giao bài' }))).buffer).grade, 8);
+
+  // Trả lời "8 đèn": lớp để trống, và phải đồng ý rằng bài chỉ có một đèn.
+  await ask(`${request}.`);
+  await main.getByRole('button', { name: '8 đèn, không phải lớp' }).click();
+  await main.getByRole('heading', { name: 'Mạch Lab chưa mô phỏng được' }).waitFor();
+  await main.getByText(/Yêu cầu nêu "8 đèn"\. Bài chỉ có một cảm biến và một thiết bị/).waitFor();
+  await closed('chưa nhận phạm vi một đèn');
+  await main.getByLabel(/Tôi đã đọc và đồng ý/).check();
+  await verified();
+  assert.deepEqual(l.problems, []);
+});
+
+test('"sau 5 giây": nói rõ chưa mô phỏng thời gian, chặn tới khi giáo viên xác nhận', async (t) => {
+  const { l, page, main, ask, closed, verified } = await open(t);
+  await ask('Lớp 8 đèn tự bật khi trời tối sau 5 giây');
+  assert.equal(await selected(main, 'Lớp'), '8');
+  await main.getByRole('heading', { name: 'Mạch Lab chưa mô phỏng được' }).waitFor();
+  await main.getByText(/Yêu cầu có "sau 5 giây"\. Mạch Lab chưa mô phỏng thời gian/).waitFor();
+  await closed('chưa xác nhận thời gian');
+  await shot(page, '16-chua-mo-phong-thoi-gian', { fullPage: true });
+  await main.getByLabel(/Tôi đã đọc và đồng ý/).check();
+  await verified();
+  // Sửa phiếu thì xác nhận cũ hết hiệu lực.
+  await main.getByLabel('Lớp').selectOption('7');
+  assert.equal(await main.getByLabel(/Tôi đã đọc và đồng ý/).isChecked(), false);
+  await closed('đã sửa phiếu');
+  // Bỏ phần thời gian khỏi yêu cầu thì không còn gì phải xác nhận.
+  await ask('Lớp 8 đèn tự bật khi trời tối, để học sinh thảo luận 5 phút');
+  assert.equal(await main.getByText(/chưa mô phỏng thời gian/).count(), 0);
+  await main.getByRole('button', BUILD).waitFor();
+  assert.deepEqual(l.problems, []);
+});

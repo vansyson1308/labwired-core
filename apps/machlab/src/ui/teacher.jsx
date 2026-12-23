@@ -6,7 +6,7 @@ import { FileError, newId } from '../data/schema.js';
 import { FileTransport } from '../data/store.js';
 import { curriculumStatement, findReferences } from '../platform/curriculum.js';
 import { compileLesson, parseLesson } from '../platform/lesson.js';
-import { MAX_REQUEST, approveDraft, pairName, readRequest, ruleInterpreter, ruleOf, scopeOf } from '../platform/interpret.js';
+import { MAX_REQUEST, approveDraft, chooseCount, pairName, readRequest, ruleInterpreter, ruleOf, scopeOf } from '../platform/interpret.js';
 import { verifyLesson } from '../platform/gate.js';
 import { ACTUATORS, BOARDS, NOT_AVAILABLE, PAIRINGS, SENSORS } from '../platform/registry.js';
 import { SERIES, SUBJECTS } from '../platform/curriculum.js';
@@ -131,17 +131,20 @@ function SpecSheet({ engine, engineState, mine, saveMine, result, first, split, 
   const [accepted, setAccepted] = useState(false);
   const [lesson, setLesson] = useState(null);
   const change = (p) => { setDraft({ ...draft, ...p }); setAccepted(false); setLesson(null); };
-  const { rule, missing, notes } = scopeOf(result, draft);
+  const { rule, issues, missing, notes } = scopeOf(result, draft);
+  const list = (topic, must) => issues.filter((i) => i.topic === topic && i.must === must).map((i) => i.text);
+  const unclear = list('lop-mon', true);
+  const asking = result.ambiguous && !draft.grade && !draft.countNotGrade && result.ambiguous;
   const heading = no ? (rule ? `${no}: ${lowerFirst(pairName(draft))}` : no) : 'Phiếu đặc tả, thầy cô xem và sửa';
   const ready = !missing.length && (!notes.length || accepted);
-  const found = (key, label) => (result.choices[key].length > 1 && !draft[key] ? `${label} (cần chọn)` : label);
+  const found = (key, label) => ((result.choices[key].length > 1 || (key === 'grade' && asking)) && !draft[key] ? `${label} (cần chọn)` : label);
   return (
     <section class="spec" aria-label={heading}>
       <h2>{heading}</h2>
       <div class="spec-grid">
         <Select label="Cảm biến" value={draft.sensorId} onChange={(v) => change({ sensorId: v, actuatorId: !v || PAIRINGS.some((p) => p.sensorId === v && p.actuatorId === draft.actuatorId) ? draft.actuatorId : null })} options={Object.values(SENSORS).map((s) => [s.id, s.name])} />
         <Select label="Thiết bị điều khiển" value={draft.actuatorId} onChange={(v) => change({ actuatorId: v })} options={PAIRINGS.filter((p) => !draft.sensorId || p.sensorId === draft.sensorId).map((p) => [p.actuatorId, ACTUATORS[p.actuatorId].name])} />
-        <Select label={found('grade', 'Lớp')} value={draft.grade} onChange={(v) => change({ grade: v && Number(v) })} options={Array.from({ length: 12 }, (_, i) => [i + 1, String(i + 1)])} />
+        <Select label={found('grade', 'Lớp')} value={draft.grade} onChange={(v) => change({ grade: v && Number(v), countNotGrade: false })} options={Array.from({ length: 12 }, (_, i) => [i + 1, String(i + 1)])} />
         <Select label={found('subject', 'Môn')} value={draft.subject} onChange={(v) => change({ subject: v })} options={SUBJECTS.map((s) => [s, s])} />
         <Select label={found('series', 'Bộ sách')} value={draft.series} onChange={(v) => change({ series: v })} options={SERIES.map((s) => [s, s])} />
       </div>
@@ -153,15 +156,28 @@ function SpecSheet({ engine, engineState, mine, saveMine, result, first, split, 
           <p><b>{rule}</b> Một cảm biến, một thiết bị, một bo Arduino Nano. Điều gì không ghi ở đây thì không có trong bài.</p>
         </div>
       )}
+      {unclear.length > 0 && (
+        <div class="notice">
+          <h3>Chưa rõ lớp, môn hoặc bộ sách</h3>
+          <ul>{unclear.map((m) => <li key={m}>{m}</li>)}</ul>
+          {asking && (
+            <div class="row">
+              <button type="button" class="btn small" onClick={() => change({ grade: asking.value })}>Lớp {asking.value}</button>
+              <button type="button" class="btn small" onClick={() => change(chooseCount(draft))}>{asking.text}, không phải lớp</button>
+            </div>
+          )}
+        </div>
+      )}
       {notes.length > 0 && (
         <div class="notice">
-          <h3>Khác với yêu cầu của thầy cô</h3>
-          <ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+          {[['thi-nghiem', 'Khác với yêu cầu của thầy cô'], ['nang-luc', 'Mạch Lab chưa mô phỏng được']].map(([topic, title]) => list(topic, false).length > 0 && (
+            <div key={topic}><h3>{title}</h3><ul>{list(topic, false).map((n) => <li key={n}>{n}</li>)}</ul></div>
+          ))}
           {split && <p>Các phiếu khác được dựng, kiểm chứng và giao riêng.</p>}
           <label class="check"><input type="checkbox" checked={accepted} onChange={(e) => { setAccepted(e.currentTarget.checked); setLesson(null); }} /> Tôi đã đọc và đồng ý dựng bài trong phạm vi này.</label>
         </div>
       )}
-      {missing.length > 0 && <ul class="missing">{missing.map((m) => <li key={m}>{m}</li>)}</ul>}
+      {list('thi-nghiem', true).length > 0 && <ul class="missing">{list('thi-nghiem', true).map((m) => <li key={m}>{m}</li>)}</ul>}
       {ready && !lesson && <button type="button" class="btn primary" onClick={() => setLesson(approveDraft(result, draft, { accepted, id: newId('bai') }))}>Dựng và kiểm chứng</button>}
       {lesson && <Verify key={lesson.id} {...{ engine, engineState, lesson, mine, saveMine }} />}
     </section>

@@ -77,12 +77,18 @@ const STRAY = { 'Sinh học': { before: ['học'] }, 'Tin học': { before: ['th
 const SERIES_WORDS = { 'Kết nối tri thức với cuộc sống': ['kết nối tri thức', 'kntt'], 'Chân trời sáng tạo': ['chân trời sáng tạo', 'ctst'], 'Cánh Diều': ['cánh diều'] };
 const GRADE_ANCHORS = ['lớp', 'khối', 'khối lớp', 'sgk', 'sách giáo khoa'];
 const NUMBER_WORDS = ['một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín', 'mười'];
-// Số đứng trước các từ này là số lượng, không phải lớp.
-const UNITS = ['tiết', 'phút', 'giờ', 'buổi', 'bài', 'tuần', 'ngày', 'tháng', 'tuổi', 'học sinh', 'em', 'bạn', 'nhóm', 'máy', 'cái', 'chiếc', 'lần', 'mẫu', 'độ', 'v', 'mv', 'lux', 'cảm biến', 'đèn', 'quạt', 'mạch', 'bơm', 'câu'];
-const GROUP_UNITS = ['nhóm', 'tiết', 'phút', 'máy', 'buổi'];
+// Số đứng trước các từ này chắc chắn là số lượng, không phải lớp.
+const MEASURES = ['tiết', 'phút', 'giờ', 'giây', 's', 'ms', 'buổi', 'tuần', 'ngày', 'tháng', 'tuổi', 'cái', 'chiếc', 'lần', 'mẫu', 'độ', 'v', 'mv', 'lux', 'câu'];
+const DEVICE_NOUNS = ['cảm biến', 'thiết bị', 'đèn', 'bóng đèn', 'đèn led', 'led', 'bóng led', 'quạt', 'máy bơm', 'bơm', 'máy sưởi', 'đèn sưởi', 'bóng đèn sưởi', 'lò sưởi', 'quạt sưởi'];
+// "Công nghệ 8 đèn" đọc được hai cách: lớp 8, hoặc tám cái đèn. Phải hỏi.
+const COUNTABLE = [...DEVICE_NOUNS, 'mạch', 'máy', 'bài', 'học sinh', 'em', 'bạn', 'nhóm'];
+const UNITS = [...MEASURES, ...COUNTABLE];
+const GROUP_UNITS = ['nhóm', 'tiết', 'phút', 'giây', 'máy', 'buổi'];
+const NOT_UNITS = ['bơm nước', 'máy bơm', 'máy sưởi', 'máy lạnh'];
 
 /** "8 bài" là số lượng, "8 bài 14" thì không. */
-const isUnit = (tokens, i, units) => { const n = longest(tokens, i, units); return n > 0 && !/^\d/.test(tokens[i + n]?.word ?? ''); };
+const unitAt = (tokens, i, units) => { const n = longest(tokens, i, units); return /^\d/.test(tokens[i + n]?.word ?? '') ? 0 : n; };
+const isUnit = (tokens, i, units) => unitAt(tokens, i, units) > 0 && !(units === GROUP_UNITS && at(tokens, i, NOT_UNITS));
 
 function gradeAt(tokens, i, { words = false } = {}) {
   const t = tokens[i];
@@ -94,13 +100,17 @@ function gradeAt(tokens, i, { words = false } = {}) {
 }
 const inRange = (n) => n >= 1 && n <= 12;
 
+/** @returns {{grades: number[], unsure: object[], used: Set<number>}} used: vị trí số đã đọc là lớp. */
 function readGrades(tokens, subjectMarks) {
   const grades = new Set();
+  const used = new Set();
+  const unsure = [];
   /** Đọc "8", "8, 9", "8 và 9", "6-8", "6 đến lớp 8" bắt đầu từ i. */
   const readFrom = (i, units, words) => {
     let last = gradeAt(tokens, i, { words });
     if (last === null || !inRange(last) || isUnit(tokens, i + 1, units)) return false;
     grades.add(last);
+    used.add(i);
     for (let j = i + 1; ;) {
       const range = tokens[j]?.punct === '-' || at(tokens, j, ['đến', 'tới']);
       const more = range || [',', '/'].includes(tokens[j]?.punct) || at(tokens, j, ['và', 'hoặc', 'hay']);
@@ -116,6 +126,7 @@ function readGrades(tokens, subjectMarks) {
       if (comma && !named && next?.word && !at(tokens, j + 1, ['và', 'hoặc', 'môn', 'sách', 'bộ'])) return true;
       if (range) for (let g = Math.min(last, n); g <= Math.max(last, n); g++) grades.add(g);
       grades.add(n);
+      used.add(j);
       last = n;
       j += 1;
     }
@@ -128,8 +139,43 @@ function readGrades(tokens, subjectMarks) {
     const skip = [':', '('].includes(tokens[i + n]?.punct) ? 1 : 0;
     readFrom(i + n + skip, GROUP_UNITS, true);
   });
-  for (const m of subjectMarks) if (readFrom(m.end, UNITS, false)) m.graded = true;
-  return [...grades].sort((a, b) => a - b);
+  for (const m of subjectMarks) {
+    const value = gradeAt(tokens, m.end);
+    const n = value !== null && inRange(value) && !at(tokens, m.end + 1, ['bơm nước']) ? unitAt(tokens, m.end + 1, COUNTABLE) : 0;
+    if (n) {
+      unsure.push({ value, start: m.end, end: m.end + 1 + n });
+      m.graded = true;
+    } else if (readFrom(m.end, MEASURES, false)) m.graded = true;
+  }
+  // Câu đã nêu đúng lớp đó ở chỗ khác thì hết mơ hồ.
+  for (const u of unsure) if (grades.has(u.value)) used.add(u.start);
+  return { grades: [...grades].sort((a, b) => a - b), unsure: unsure.filter((u) => !grades.has(u.value)), used };
+}
+
+const MANY = ['=hai', 'hai', 'ba', '=bốn', '=năm', '=sáu', '=bảy', '=tám', '=chín', '=mười', 'nhiều', 'vài', 'mấy', 'các', 'những', 'dãy', 'dàn', 'hàng'];
+const ORDINAL = ['bài', 'tiết', 'chương', 'chủ đề', 'tuần', 'lớp', 'khối', 'số', 'mức', 'mốc', 'ngưỡng', 'dưới', 'trên', 'quá', 'hơn', 'vượt', 'bằng', 'xuống', 'lên', 'còn'];
+/** "8 đèn", "hai cảm biến", "3 chiếc quạt": hơn một thiết bị cùng loại. */
+function readCounts(tokens, used, text) {
+  const out = [];
+  tokens.forEach((t, i) => {
+    if (used.has(i) || !t.word || (i && at(tokens, i - 1, ORDINAL))) return;
+    const n = /^\d{1,3}$/.test(t.word) ? Number(t.word) > 1 && 1 : longest(tokens, i, MANY);
+    if (!n) return;
+    const j = i + n + longest(tokens, i + n, ['cái', 'chiếc', 'con']);
+    const noun = longest(tokens, j, DEVICE_NOUNS);
+    if (noun && !at(tokens, j, ['bơm nước'])) out.push({ start: i, text: text.slice(t.at, tokens[j + noun - 1].end) });
+  });
+  // "đèn 1 và đèn 2": đánh số cùng một loại.
+  const named = new Map();
+  tokens.forEach((t, i) => {
+    const noun = longest(tokens, i, DEVICE_NOUNS);
+    const no = tokens[i + noun];
+    if (!noun || !/^\d{1,2}$/.test(no?.word ?? '') || at(tokens, i + noun + 1, [...TIME_UNITS, 'đoạn', 'thanh', 'chân'])) return;
+    const key = tokens.slice(i, i + noun).map((x) => x.word).join(' ');
+    named.set(key, new Map(named.get(key)).set(no.word, { start: i, text: text.slice(t.at, no.end) }));
+  });
+  for (const list of named.values()) if (list.size > 1) out.push(...list.values());
+  return out;
 }
 
 function readLabels(tokens, table) {
@@ -342,7 +388,71 @@ function stateAt(tokens, i, mentionAt) {
   return null;
 }
 
-function readConditions(tokens, mentions, text, goal) {
+// --------------------------------------------------------------- thời gian
+
+const TIME_UNITS = ['giây', 's', 'ms', 'mili giây', 'phút', 'giờ', 'tiếng', 'h'];
+const TIME_NUMBERS = ['nửa', 'vài', 'mấy', 'một', 'hai', 'ba', 'bốn', '=năm', 'sáu', 'bảy', 'tám', 'chín', 'mười'];
+const TIME_MARKS = ['sau', 'trễ', 'chậm', 'giữ', 'kéo dài', 'duy trì', 'chờ', 'đợi', 'mỗi', 'cứ', 'hẹn', 'lặp', 'lúc', 'vào', 'từ', 'thêm', 'liên tục', 'cách nhau', 'chu kì', 'chu kỳ'];
+const TEACHING = ['tiết', 'học', 'dạy', 'thảo luận', 'thực hành', 'nhóm', 'học sinh', 'lớp', 'giảng', 'trình bày', 'kiểm tra', 'dự đoán', 'buổi', 'nghỉ', 'hoạt động nhóm', 'thời lượng', 'báo cáo', 'giới thiệu', 'viết', 'vẽ', 'các em', 'quan sát', 'tổ chức', 'làm bài', 'trao đổi', 'giải lao', 'khởi động', 'em'];
+const RHYTHM = ['nhấp nháy', 'chớp tắt', 'chớp nháy', 'nháy', 'chu kì', 'chu kỳ', 'hẹn giờ', 'định giờ', 'bật trễ', 'tắt trễ', 'trì hoãn', 'sáng dần', 'tắt dần', 'mờ dần', 'nhanh dần', 'chậm dần', 'luân phiên', 'lần lượt', 'theo nhịp', 'một lát', 'một lúc', 'giây lát'];
+// "vì sao đèn nhấp nháy", "chống nhấp nháy" nói về hiện tượng của bài, không phải yêu cầu.
+const EXPLAIN = ['vì sao', 'tại sao', 'giải thích', 'hiện tượng', 'nguyên nhân'];
+const AVOID = ['chống', 'tránh', 'không', 'hết', 'giảm', 'khắc phục', 'bị', 'ngăn', 'hạn chế', 'đừng'];
+
+/** Thời gian trễ, giữ, chu kì. kind: 'device', hoặc 'unsure' khi có thể là thời gian dạy. */
+function readTiming(tokens, mentions, text) {
+  const out = [];
+  const add = (kind, from, to) => { if (!out.some((o) => o.start < to && o.end > from)) out.push({ kind, start: from, end: to, text: text.slice(tokens[from].at, tokens[to - 1].end) }); };
+  const decimal = (k) => /^[.,]$/.test(tokens[k]?.punct ?? '') && /^\d+$/.test(tokens[k - 1]?.word ?? '') && /^\d/.test(tokens[k + 1]?.word ?? '') && tokens[k - 1].end === tokens[k].at && tokens[k + 1].at === tokens[k].end;
+  const stop = (k) => !tokens[k] || (tokens[k].punct && !decimal(k));
+  const states = [...Object.values(LOW_STATES), ...Object.values(HIGH_STATES)].flat();
+  const isDevice = (k) => at(tokens, k, [...TIME_MARKS, ...ON, ...OFF, ...BOTH, 'sáng', ...states]) || mentions.some((m) => m.start <= k && m.end > k);
+
+  tokens.forEach((t, i) => {
+    if (!t.word) return;
+    const glued = /^\d+(ms|s|p|ph|phut|giay|h|h\d{2})$/.exec(t.word);
+    const number = /^\d+$/.test(t.word) ? 1 : longest(tokens, i, TIME_NUMBERS);
+    const unit = !glued && number ? longest(tokens, i + number, TIME_UNITS) : 0;
+    if (!glued && !unit) return;
+    if (at(tokens, i + number, ['tiếng vỗ', 'giờ học'])) return;
+    const end = glued ? i + 1 : i + number + unit;
+    const start = decimal(i - 1) ? i - 2 : i;
+    let left = start - 1;
+    let side = null;
+    // Từ gần nhất nói về dạy học hay về thiết bị, bên trái trước rồi tới bên phải.
+    for (; !stop(left) && !side; left--) side = at(tokens, left, TEACHING) ? 'teach' : isDevice(left) ? 'device' : null;
+    if (side) left += 1;
+    const mark = side === 'device' && at(tokens, left, TIME_MARKS);
+    if (side === 'device' && mark && at(tokens, end, TEACHING)) side = 'teach';
+    for (let k = end; !stop(k) && !side; k++) side = at(tokens, k, TEACHING) ? 'teach' : isDevice(k) ? 'device' : null;
+    const lesson = /^(35|40|45|90)$/.test(t.word) && at(tokens, i + 1, ['phút']);
+    if (lesson && !mark) {
+      let from = start;
+      while (!stop(from - 1)) from -= 1;
+      let taught = !side;
+      for (let k = from; !stop(k); k++) taught ||= at(tokens, k, TEACHING);
+      side = taught ? 'teach' : null;
+    }
+    if (side === 'teach') return;
+    const near = mark && tokens.slice(left, start).length <= 2 ? left : start;
+    add(side ?? 'unsure', near, end);
+  });
+
+  tokens.forEach((t, i) => {
+    const n = longest(tokens, i, RHYTHM);
+    if (!n || (i && at(tokens, i - 1, ['trời']))) return;
+    let clause = i;
+    while (!stop(clause - 1)) clause -= 1;
+    let sentence = i;
+    while (sentence > 0 && !hardStop(tokens[sentence - 1])) sentence -= 1;
+    const says = (from, list) => tokens.slice(from, i).some((_, k) => at(tokens, from + k, list));
+    if (says(sentence, EXPLAIN) || says(clause, AVOID) || (at(tokens, i, ['lần lượt', 'luân phiên', 'một lát', 'một lúc']) && says(clause, TEACHING))) return;
+    add('device', i, i + n);
+  });
+  return out.sort((a, b) => a.start - b.start);
+}
+
+function readConditions(tokens, mentions, text, goal, timing) {
   const mentionAt = new Map(mentions.map((m) => [m.start, m]));
   const devices = mentions.filter((m) => m.kind === 'actuator');
   const inGoal = (t) => Boolean(goal && t.at >= goal.start && t.at < goal.end);
@@ -367,7 +477,8 @@ function readConditions(tokens, mentions, text, goal) {
       const end = tokens.findIndex((t, k) => k > i && t.punct);
       const stop = end < 0 ? tokens.length : end;
       const known = tokens.slice(i, stop).some((_, k) => stateAt(tokens, i + k, mentionAt) || mentionAt.get(i + k)?.kind === 'sensor' || (at(tokens, i + k, [...LOWER, ...HIGHER]) && /^\d/.test(tokens[i + k + 1]?.word ?? '')));
-      if (!known && !inGoal(tokens[i]) && stop > i + 1) unclear.push(text.slice(tokens[i].at, tokens[Math.min(stop, i + 8) - 1].end));
+      const timed = timing.some((x) => x.start < stop && x.end > i);
+      if (!known && !timed && !inGoal(tokens[i]) && stop > i + 1) unclear.push(text.slice(tokens[i].at, tokens[Math.min(stop, i + 8) - 1].end));
     }
     const s = stateAt(tokens, i, mentionAt);
     if (s) {
@@ -406,7 +517,7 @@ function readLevels(tokens, text) {
   tokens.forEach((t, i) => {
     const n = longest(tokens, i, ['ngưỡng', 'mốc', 'mức', 'dưới', 'trên', 'quá', 'hơn', 'vượt', 'bằng', 'xuống', 'lên']);
     if (!n || !/^\d+$/.test(tokens[i + n]?.word ?? '')) return;
-    if (at(tokens, i + n + 1, ['tiết', 'phút', 'giờ', 'nhóm', 'em', 'học sinh', 'máy', 'lần'])) return;
+    if (at(tokens, i + n + 1, [...TIME_UNITS, 'tiết', 'nhóm', 'em', 'học sinh', 'máy', 'lần'])) return;
     const unit = /^\s*(%|°\s*C?|độ(\s*C\b)?|do\b|lux|V\b|mV\b)/iu.exec(text.slice(tokens[i + n].end));
     out.push(text.slice(t.at, tokens[i + n].end + (unit?.[0].length ?? 0)));
   });
@@ -422,7 +533,7 @@ export function readText(request) {
 
   const subjects = [...readLabels(tokens, SUBJECT_WORDS)];
   const short = readLabels(tokens, SUBJECT_SHORT).filter((m) => !subjects.some((s) => s.start <= m.start && s.end > m.start));
-  const grades = readGrades(tokens, [...subjects, ...short]);
+  const { grades, unsure, used } = readGrades(tokens, [...subjects, ...short]);
 
   const mentions = readMentions(tokens);
   readPolarity(tokens, mentions);
@@ -433,9 +544,17 @@ export function readText(request) {
   const named = parts.some((m) => m.kind === 'sensor' && !m.weak && !denied.has(m.id));
   const wanted = parts.filter((m) => !denied.has(m.id) && !(m.weak && named));
 
+  const span = (from, to) => text.slice(tokens[from].at, tokens[to - 1].end);
+  // Chưa có lớp nào chắc chắn thì phải hỏi; đã có lớp khác thì số này là số lượng.
+  const [first] = grades.length ? [] : unsure;
+  const timing = readTiming(tokens, mentions, text);
+
   const blockedNames = new Set(mentions.filter((m) => m.kind === 'blocked').map((m) => m.id));
   return {
     grades,
+    ambiguous: first ? { value: first.value, noun: span(first.start + 1, first.end), text: span(first.start, first.end), device: at(tokens, first.start + 1, DEVICE_NOUNS) } : null,
+    counts: readCounts(tokens, used, text).filter((c) => c.start !== first?.start).map((c) => c.text),
+    timing: timing.map(({ kind, text: said }) => ({ kind, text: said })),
     subjects: labelsOf([...subjects, ...short.filter((m) => m.graded)], SUBJECTS),
     series: labelsOf(readLabels(tokens, SERIES_WORDS), SERIES),
     ...readExperiments(wanted),
@@ -444,7 +563,7 @@ export function readText(request) {
       ...NOT_AVAILABLE.filter((n) => blockedNames.has(n.name)).map(({ name, status, reason }) => ({ name, status, reason })),
       ...readUnknownSensors(tokens, mentions, text),
     ],
-    ...readConditions(tokens, mentions, text, goal),
+    ...readConditions(tokens, mentions, text, goal, timing),
     levels: readLevels(tokens, text),
   };
 }
