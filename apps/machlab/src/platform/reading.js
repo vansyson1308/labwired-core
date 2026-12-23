@@ -394,7 +394,7 @@ const TIME_UNITS = ['giây', 's', 'ms', 'mili giây', 'phút', 'giờ', 'tiếng
 const TIME_NUMBERS = ['nửa', 'vài', 'mấy', 'một', 'hai', 'ba', 'bốn', '=năm', 'sáu', 'bảy', 'tám', 'chín', 'mười'];
 const TIME_MARKS = ['sau', 'trễ', 'chậm', 'giữ', 'kéo dài', 'duy trì', 'chờ', 'đợi', 'mỗi', 'cứ', 'hẹn', 'lặp', 'lúc', 'vào', 'từ', 'thêm', 'liên tục', 'cách nhau', 'chu kì', 'chu kỳ'];
 const TEACHING = ['tiết', 'học', 'dạy', 'thảo luận', 'thực hành', 'nhóm', 'học sinh', 'lớp', 'giảng', 'trình bày', 'kiểm tra', 'dự đoán', 'buổi', 'nghỉ', 'hoạt động nhóm', 'thời lượng', 'báo cáo', 'giới thiệu', 'viết', 'vẽ', 'các em', 'quan sát', 'tổ chức', 'làm bài', 'trao đổi', 'giải lao', 'khởi động', 'em'];
-const RHYTHM = ['nhấp nháy', 'chớp tắt', 'chớp nháy', 'nháy', 'chu kì', 'chu kỳ', 'hẹn giờ', 'định giờ', 'bật trễ', 'tắt trễ', 'trì hoãn', 'sáng dần', 'tắt dần', 'mờ dần', 'nhanh dần', 'chậm dần', 'luân phiên', 'lần lượt', 'theo nhịp', 'một lát', 'một lúc', 'giây lát'];
+const RHYTHM = ['nhấp nháy', 'chớp tắt', 'chớp nháy', 'nháy', 'chu kì', 'chu kỳ', 'hẹn giờ', 'định giờ', 'bật trễ', 'tắt trễ', 'trì hoãn', 'chậm tắt', 'chậm bật', 'tắt chậm', 'bật chậm', 'tắt muộn', 'bật muộn', 'sáng dần', 'tắt dần', 'mờ dần', 'nhanh dần', 'chậm dần', 'luân phiên', 'lần lượt', 'theo nhịp', 'một lát', 'một lúc', 'giây lát'];
 // "vì sao đèn nhấp nháy", "chống nhấp nháy" nói về hiện tượng của bài, không phải yêu cầu.
 const EXPLAIN = ['vì sao', 'tại sao', 'giải thích', 'hiện tượng', 'nguyên nhân'];
 const AVOID = ['chống', 'tránh', 'không', 'hết', 'giảm', 'khắc phục', 'bị', 'ngăn', 'hạn chế', 'đừng'];
