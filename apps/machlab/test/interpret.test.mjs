@@ -197,6 +197,10 @@ test('phủ định thiết bị khác với phủ định hoạt động', asyn
     ['Quạt không chạy khi trời lạnh', 'quat', []],
     ['Không chỉ dùng đèn mà còn dùng cảm biến ánh sáng', 'den', []],
     ['Bật quạt khi nhiệt độ không khí cao', 'quat', []],
+    ['Khi trời sáng, không bật đèn', 'den', []],
+    ['Bơm nước khi đất khô, không bơm khi đất ẩm', 'bom', []],
+    ['Dùng cảm biến ánh sáng, không phải bật đèn mà là kéo rèm', null, ['den']],
+    ['Lớp 8 không bật đèn. Bật quạt khi trời nóng', 'quat', ['den']],
   ], (r, chosen, excluded) => {
     assert.equal(r.draft.actuatorId, chosen);
     assert.deepEqual(r.excluded.map((e) => e.id).sort(), excluded);

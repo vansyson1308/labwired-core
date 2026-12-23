@@ -193,10 +193,21 @@ const USE = ['dùng', 'sử dụng', 'cần', 'có', 'muốn', 'lấy', 'phải'
 const ON = ['bật', 'mở', 'chạy', 'hoạt động', 'quay', 'phát sáng', 'sáng lên', 'bơm', 'tưới', 'kích hoạt'];
 const OFF = ['tắt', 'ngắt', '=dừng', 'ngừng', 'đóng']; // "dung" không dấu hầu như luôn là "dùng"
 const BOTH = ['bật tắt', 'tắt bật', 'đóng ngắt', 'bật và tắt', 'bật hoặc tắt', 'bật hay tắt', 'đóng mở'];
+const WHEN = ['khi', 'nếu', 'lúc', 'hễ', 'mỗi khi'];
 const TURN = ['mà', 'nhưng', 'chỉ', 'bằng', 'hãy', 'thay vào đó', 'cho', 'còn'];
 const FILLER = ['cảm biến', 'cái', 'chiếc', 'các', 'những', 'loại', 'cả', 'cũng', 'thiết bị', 'bóng'];
 const hardStop = (t) => t?.punct && !['-', '/', ':', '(', ')'].includes(t.punct) && t.punct !== ',';
 const isNegation = (tokens, i) => at(tokens, i, NEGATIONS) && !at(tokens, i, NOT_NEGATION);
+
+/** Vế chứa vị trí i, hoặc vế ngay trước nó, có nêu điều kiện hoạt động không. */
+function conditional(tokens, i) {
+  const stop = (k) => !tokens[k] || hardStop(tokens[k]);
+  let start = i;
+  for (let commas = 0; start > 0 && !stop(start - 1); start--) if (tokens[start - 1].punct === ',' && ++commas === 2) break;
+  let end = i;
+  while (!stop(end) && tokens[end].punct !== ',') end += 1;
+  return tokens.slice(start, end).some((_, k) => at(tokens, start + k, [...WHEN, 'thì']));
+}
 
 /** Gắn cho mỗi lần nhắc: 'yes', 'no' (bị loại) hoặc 'unsure'. */
 function readPolarity(tokens, mentions) {
@@ -212,6 +223,8 @@ function readPolarity(tokens, mentions) {
     for (let j = i + (direct || 1); j < tokens.length;) {
       if (hardStop(tokens[j])) break;
       const m = startOf.get(j);
+      // "không bơm khi đất ẩm": bơm ở đây là động từ.
+      if (m && j === i + 1 && !direct && at(tokens, j, ['bơm', 'tưới', 'sưởi']) && conditional(tokens, i)) break;
       if (m) {
         // "không dùng đèn, quạt" nối tiếp; "không dùng đèn, quạt chạy khi" là ý mới.
         const next = tokens[m.end];
@@ -228,7 +241,16 @@ function readPolarity(tokens, mentions) {
         if (at(tokens, j, ['và', 'hay', 'hoặc', 'lẫn'])) { j += 1; continue; }
         break; // động từ mới, "mà", "bằng": hết phạm vi phủ định
       }
-      if (direct || at(tokens, j, [...ON, ...OFF, ...BOTH, ...TURN])) break; // phủ định hoạt động, không phải thiết bị
+      if (direct || at(tokens, j, TURN)) break;
+      const verb = longest(tokens, j, [...ON, ...OFF, ...BOTH]);
+      if (verb) {
+        // "không bật đèn khi trời sáng" phủ định hoạt động. Không kèm điều kiện
+        // nào, như "không phải bật đèn mà là...", thì chưa rõ có muốn dùng đèn.
+        if (conditional(tokens, i) || odd) break;
+        odd += 1;
+        j += verb;
+        continue;
+      }
       const use = longest(tokens, j, USE);
       if (!use && !at(tokens, j, ['học sinh', 'em', 'phải', 'đến', 'tới', 'học', 'sinh'])) odd += 1;
       if (odd > 3) break;
@@ -301,7 +323,6 @@ const LOW_STATES = { 'anh-sang': ['trời tối', '=khi tối', 'tối', 'thiế
 const HIGH_STATES = { 'anh-sang': ['trời sáng', 'ban ngày', 'đủ sáng'], 'do-am-dat': ['đất ẩm', 'đất ướt', 'đủ ẩm', 'ướt'], 'nhiet-do': ['trời nóng', 'nóng'] };
 const LOWER = ['thấp', 'yếu', 'giảm', 'dưới', 'nhỏ hơn', 'xuống', 'kém', 'ít'];
 const HIGHER = ['cao', 'mạnh', 'tăng', 'trên', 'lớn hơn', 'vượt', 'quá', 'lên', 'nhiều'];
-const WHEN = ['khi', 'nếu', 'lúc', 'hễ', 'mỗi khi'];
 
 function stateAt(tokens, i, mentionAt) {
   for (const [value, table] of [[0, LOW_STATES], [1, HIGH_STATES]]) {
