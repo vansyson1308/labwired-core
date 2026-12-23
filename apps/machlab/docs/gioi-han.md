@@ -14,9 +14,18 @@
 - Hiện là **bộ đọc theo quy tắc, không phải AI**. Nó nhận từ ngữ tiếng Việt có trong danh mục, gõ có dấu hoặc không dấu. Câu vòng vo, phủ định hai lần, viết tắt lạ hay lỗi chính tả vẫn có thể bị hiểu sai.
 - Nó chỉ cảnh báo được điều nó nhận ra. Một thiết bị ngoài danh mục và không đi sau chữ "cảm biến" có thể không được nhắc tới. Vì vậy phiếu luôn ghi "Bài này chỉ có" kèm quy tắc thật; giáo viên phải đọc dòng đó.
 - Gõ không dấu thì mơ hồ hơn: "den" có thể là đèn hoặc đến, "dung" có thể là dùng hoặc dừng.
+- "Công nghệ 8 đèn" đọc được hai cách, nên hệ thống hỏi lại. "Công nghệ 8 em…", "Công nghệ 8 bài…" không có dấu phẩy cũng bị hỏi.
+- **Không mô phỏng thời gian.** Firmware quyết định ngay ở từng mẫu, không có trễ, giữ, chu kỳ hay nhấp nháy. Yêu cầu có những điều đó thì giáo viên phải sửa hoặc xác nhận bỏ. Bộ đọc phân biệt "sau 5 giây" với "thảo luận 5 phút" bằng từ đứng cạnh; không chắc thì nó hỏi, nên đôi khi hỏi thừa.
+- Bài chỉ có một cảm biến và một thiết bị. "8 đèn", "các đèn" cũng phải được xác nhận.
 - Nhận ra "Bài 16 Công nghệ 8" không có nghĩa là bài đã bám sách giáo khoa.
 - "Tạo firmware" nghĩa là chọn trong 50 bản đã biên dịch. Trình duyệt không biên dịch C.
 - Chỉ dựng được bài điều khiển theo ngưỡng. Servo, siêu âm, DHT, động cơ, LCD, Bluetooth, ESP32 có mô hình trong LabWired nhưng chưa kiểm chứng ở đây. Hóa học, quang học, cơ học và sinh học chưa làm được.
+
+## Tín hiệu cho CAD3D
+
+- Mốc thời gian là số thứ tự mẫu, không phải giây. Không dùng tệp này để dạy thời gian đáp ứng.
+- Mã băm trong tệp chỉ nói tệp khai báo phiên bản nào. Tệp bị sửa thì phải chạy lại mới biết.
+- Hai lần dịch engine cho hai mã băm khác nhau, nên tệp xuất từ hai bản dựng khác nhau ở `engineSha256` dù `outputs` giống nhau. Lệnh kiểm báo `other-engine` cho trường hợp đó.
 
 ## Chương trình học
 

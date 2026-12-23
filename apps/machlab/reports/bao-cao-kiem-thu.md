@@ -2,6 +2,29 @@
 
 Engine LabWired tại commit `2dbecf71c7d197d217b791b3e06e06512fd8a7a9`, không sửa mã nào trong core.
 
+## Vòng này: hỏi lại khi mơ hồ, xuất tín hiệu PB5
+
+| Bộ kiểm thử | Trước | Sau |
+|---|---|---|
+| Node | 133/133 | 278/278 |
+| Trình duyệt | 14/14 | 19/19 |
+
+Không bỏ hay nới test cũ nào. Kết quả ở từng commit nằm trong thẻ Checks của [PR 2](https://github.com/vansyson1308/labwired-core/pull/2); tệp thật nằm trong artifact `lightdock-traces`.
+
+**Đọc yêu cầu.** Ở `ccbe880d`, "Công nghệ 8 đèn…" và "lớp 8 máy bơm…" mất lớp mà không báo; "…sau 5 giây" không có cảnh báo và vẫn dựng được. `test/pham-vi.test.mjs` viết trước khi sửa. Ảnh: `docs/anh/15-hoi-lop-8-hay-8-den.png`, `16-chua-mo-phong-thoi-gian.png`.
+
+**Tín hiệu.** Đầu ra từ firmware thật, kỳ vọng viết riêng trong test:
+
+| Tệp | Đổi trạng thái | Sát ngưỡng |
+|---|---|---|
+| `light-50.json` | 10 lần, mẫu 2 đến 11 | 80, 50, 49, 50, 49 → 0, 0, 1, 0, 1 |
+| `light-40-60.json` | 2 lần, mẫu 6 và 11 | 80, 40, 39, 40, 59, 60, 59 → 0, 0, 1, 1, 1, 0, 0 |
+
+- 20 lần khởi động lại cho cùng dãy, cùng ADC, cùng chu kỳ. Cả 25 cặp ngưỡng của đèn được thử ngay hai bên ngưỡng.
+- Tệp Chromium lưu khi mất mạng giống từng byte với tệp dòng lệnh. Bản một tệp mở bằng `file://` cũng xuất được.
+- Cố tình phá: 18 kiểu lần chạy hỏng đều không đóng gói được; đổi từng đầu ra trong 11 mẫu, lệnh kiểm đều chỉ đúng mẫu.
+- Phá mã nguồn: bỏ so PB5 với quyết định của firmware, bỏ so hai lần chạy, bỏ băm WASM đang chạy, bỏ bước đối chiếu khi kiểm. Test đều đỏ. Lần đầu, phép phá thứ nhất không bị bắt; đã thêm ca riêng.
+
 ## Kết quả ở commit `62367d88`
 
 | Bộ kiểm thử | GitHub Actions | Dựng sạch cục bộ |

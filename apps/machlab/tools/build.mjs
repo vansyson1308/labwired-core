@@ -3,53 +3,25 @@
 // Gói ứng dụng vào dist/: bản web (chạy offline bằng service worker) và một tệp
 // HTML duy nhất mở được từ USB. Cả hai dùng cùng worker, WASM và ELF.
 import { build } from 'esbuild';
-import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { APP, readLab, sha256 } from './lab-files.mjs';
 
-const APP = resolve(import.meta.dirname, '..');
 const REPO = resolve(APP, '../..');
 const DIST = join(APP, 'dist');
-const BOARD = 'configs/systems/arduino-nano.yaml';
-const CHIP = 'configs/chips/atmega328p.yaml';
 const read = (path) => readFileSync(path);
-const sha256 = (...parts) => parts.reduce((h, p) => h.update(p), createHash('sha256')).digest('hex');
 
-if (!existsSync(join(APP, 'engine/labwired_wasm_bg.wasm'))) {
-  console.error('Chưa có engine/. Chạy: npm run engine');
+let source;
+try {
+  source = readLab();
+} catch (error) {
+  console.error(error.message);
   process.exit(1);
 }
-
-const firmware = JSON.parse(read(join(APP, 'firmware/prebuilt/manifest.json')));
-const elfs = {};
-for (const preset of firmware.presets) {
-  const elf = read(join(APP, 'firmware/prebuilt', preset.file));
-  if (sha256(elf) !== preset.sha256) throw new Error(`${preset.file} khác mã băm trong manifest. Chạy: npm run firmware`);
-  elfs[preset.id] = elf.toString('base64');
-}
-if (sha256(read(join(APP, 'firmware', firmware.source))) !== firmware.sourceSha256) throw new Error('Nguồn firmware đã đổi nhưng ELF chưa dịch lại. Chạy: npm run firmware');
-
-const wasm = read(join(APP, 'engine/labwired_wasm_bg.wasm'));
-const systemYaml = read(join(REPO, BOARD), 'utf8').toString();
-const chipYaml = read(join(REPO, CHIP), 'utf8').toString();
-const boardIo = [{ id: 'status_led', peripheral: 'portb', pin: 5, active_high: true }];
-// Bản sao nhỏ này để cổng kiểm chứng đọc; phải đúng với YAML mà engine nạp.
-if (!/id: "status_led"\s+kind: "led"\s+peripheral: "portb"\s+pin: 5\b[\s\S]*?active_high: true/.test(systemYaml)) throw new Error('status_led trong manifest của bo đã đổi');
-
-const release = {
-  app: JSON.parse(read(join(APP, 'package.json'))).version,
-  engine: { ...JSON.parse(read(join(APP, 'engine/engine.json'))), wasmSha256: sha256(wasm), wasmBytes: wasm.length, wasmGzipBytes: gzipSync(wasm, { level: 9 }).length },
-  board: BOARD,
-  chip: CHIP,
-  boardSha256: sha256(systemYaml, '\0', chipYaml),
-  boardIo,
-  protocol: firmware.protocol,
-  firmwareSourceSha256: firmware.sourceSha256,
-  toolchain: firmware.toolchain,
-  presets: firmware.presets.map(({ id, sense, onPct, offPct, onCode, offCode, sha256: hash }) => ({ id, sense, onPct, offPct, onCode, offCode, sha256: hash })),
-};
-const lab = JSON.stringify({ release, systemYaml, chipYaml, elfs });
+const { wasm, systemYaml, chipYaml, elfs } = source;
+const release = { ...source.release, engine: { ...source.release.engine, wasmGzipBytes: gzipSync(wasm, { level: 9 }).length } };
+const lab = JSON.stringify({ release, systemYaml, chipYaml, elfs: Object.fromEntries(Object.entries(elfs).map(([id, elf]) => [id, Buffer.from(elf).toString('base64')])) });
 
 const common = { bundle: true, minify: true, write: false, absWorkingDir: APP, target: ['chrome92', 'firefox101', 'safari15.4'], jsx: 'automatic', jsxImportSource: 'preact', legalComments: 'none' };
 const text = (r) => r.outputFiles[0].text;

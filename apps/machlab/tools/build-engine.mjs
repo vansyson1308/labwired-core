@@ -4,7 +4,7 @@
 // Không sửa gì trong core. Cần wasm-pack 0.13.1 và target wasm32-unknown-unknown.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 
 const APP = resolve(import.meta.dirname, '..');
 const REPO = resolve(APP, '../..');
@@ -31,7 +31,7 @@ if (dirty) {
 }
 
 // wasm-opt của gói npm binaryen nằm trong node_modules/.bin.
-const env = { ...process.env, PATH: `${join(APP, 'node_modules/.bin')}:${process.env.PATH}` };
+const env = { ...process.env, PATH: `${join(APP, 'node_modules/.bin')}${delimiter}${process.env.PATH}` };
 rmSync(OUT, { recursive: true, force: true });
 execFileSync('wasm-pack', ['build', 'crates/wasm', '--target', 'web', '--release', '--no-typescript', '--no-pack', '--out-dir', OUT], { cwd: REPO, env, stdio: 'inherit' });
 writeFileSync(join(OUT, 'engine.json'), `${JSON.stringify({ commit }, null, 2)}\n`);

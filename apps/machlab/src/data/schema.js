@@ -125,6 +125,16 @@ export function envelope(raw, schema, name) {
   return v;
 }
 
+/** Byte của tệp thành chữ. Byte không phải UTF-8 thì từ chối, không thay bằng ký tự khác. */
+export function readBytes(bytes) {
+  if (bytes.length > MAX_FILE_BYTES) throw new FileError('too-big', `Tệp lớn hơn ${MAX_FILE_BYTES / 1024} KB`);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new FileError('corrupt', 'Tệp hỏng: không phải chữ UTF-8');
+  }
+}
+
 /** Đọc chữ JSON thành dữ liệu, có giới hạn dung lượng. */
 export function readJson(textContent) {
   if (new TextEncoder().encode(textContent).length > MAX_FILE_BYTES) {

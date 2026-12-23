@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # job Windows tải engine từ cùng lượt chạy
 
 concurrency:
   group: machlab-${{ github.event.pull_request.number || github.ref }}
@@ -121,7 +122,40 @@ jobs:
         if: ${{ !cancelled() && hashFiles('apps/machlab/dist/release.json') != '' }}
         env:
           SHOTS: ${{ runner.temp }}/machlab/anh
+          TRACES: ${{ runner.temp }}/lightdock-traces
         run: npm run test:browser 2>&1 | tee "$RUNNER_TEMP/machlab/test-browser.txt"
+
+      - name: Xuất tín hiệu cho CAD3D, đối chiếu dòng lệnh với trình duyệt
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          out="$RUNNER_TEMP/lightdock-traces"
+          npm run export:light-trace -- --out "$out" 2>&1 | tee "$RUNNER_TEMP/machlab/tin-hieu.txt"
+          for f in light-50.json light-40-60.json; do cmp "$out/$f" "$out/tu-trinh-duyet/$f"; done
+          npm run verify:light-trace -- "$out"/light-*.json "$out"/tu-trinh-duyet/*.json | tee -a "$RUNNER_TEMP/machlab/tin-hieu.txt"
+          # Ca phải đỏ: đổi một đầu ra thì lệnh kiểm phải thất bại.
+          sed 's/"outputs":\[0,0,0/"outputs":[0,1,0/' "$out/light-40-60.json" > "$RUNNER_TEMP/sua.json"
+          if cmp -s "$out/light-40-60.json" "$RUNNER_TEMP/sua.json"; then echo "::error::chưa sửa được tệp thử"; exit 1; fi
+          if node tools/light-trace.mjs verify "$RUNNER_TEMP/sua.json"; then echo "::error::tệp bị sửa mà không phát hiện"; exit 1; fi
+
+      - name: "Lưu tín hiệu: lightdock-traces"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightdock-traces
+          path: ${{ runner.temp }}/lightdock-traces
+          if-no-files-found: error
+          overwrite: true # chạy lại cùng lượt vẫn giữ một tên
+          retention-days: 30
+
+      - name: "Lưu engine cho job Windows"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: machlab-engine
+          path: apps/machlab/engine
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
       - name: Tóm tắt
         if: ${{ !cancelled() }}
@@ -129,7 +163,7 @@ jobs:
           cd "$RUNNER_TEMP/machlab" || exit 0
           {
             echo '```text'
-            cat phien-ban.txt ma-bam.txt 2>/dev/null || true
+            cat phien-ban.txt ma-bam.txt tin-hieu.txt 2>/dev/null | grep -v '^$' || true
             for f in npm-test.txt test-browser.txt; do
               [ -f "$f" ] && { echo; echo "$f"; grep -E '^(#|ℹ) (tests|pass|fail|skipped|todo) ' "$f" || true; }
             done
@@ -155,3 +189,45 @@ jobs:
           path: apps/machlab/dist
           if-no-files-found: ignore
           retention-days: 7
+
+  # Cùng engine, máy Windows: dựng bản web, chạy test Node và xuất tín hiệu.
+  windows:
+    name: machlab (Windows)
+    needs: clean-build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: apps/machlab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: "Môi trường: engine và tín hiệu của job Linux"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n machlab-engine -D engine
+          if ($LASTEXITCODE) { exit 1 }
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n lightdock-traces -D ../../linux-traces
+          if ($LASTEXITCODE) { exit 1 }
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Xuất tín hiệu, so từng byte với bản Linux
+        run: |
+          npm run export:light-trace
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($f in 'light-50.json', 'light-40-60.json') {
+            $a = (Get-FileHash "out/light-trace/$f").Hash; $b = (Get-FileHash "../../linux-traces/$f").Hash
+            if ($a -ne $b) { throw "$f khác bản Linux" }
+            "$f giống từng byte: $a"
+          }

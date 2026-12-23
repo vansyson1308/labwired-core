@@ -107,6 +107,7 @@ export async function readRequest(text, interpreter = ruleInterpreter) {
 
   return {
     draft, blocked, options, choices, excluded, guessed, reading,
+    ambiguous: reading.ambiguous,
     problem: problemOf(request, reading, draft),
     interpreter: { id: interpreter.id, label: interpreter.label, usesModel: interpreter.usesModel },
   };
@@ -121,27 +122,44 @@ export function ruleOf(draft) {
   return `${w.device} bật khi ${lower(on)}, tắt khi ${lower(off)}.`;
 }
 
+/** Giáo viên trả lời "8 đèn", không phải lớp 8. */
+export const chooseCount = (draft) => ({ ...draft, grade: null, countNotGrade: true });
+
+const NO_TIMING = 'Mạch Lab chưa mô phỏng thời gian: firmware quyết định ngay ở từng mẫu, không chờ, không giữ, không bật tắt theo nhịp.';
+const quoted = (list) => `"${list.join('", "')}"`;
+
 /**
- * So phiếu đang có trên màn hình với yêu cầu gốc.
- * missing: phải chọn xong mới dựng được. notes: bài khác yêu cầu ở đâu, giáo viên
- * phải xác nhận.
+ * So phiếu đang có trên màn hình với yêu cầu gốc. Mỗi điều cần giáo viên để ý là
+ * một issue {topic, must, text}:
+ *   topic 'lop-mon'   chưa nhận chắc lớp, môn, bộ sách
+ *         'thi-nghiem' chọn cảm biến và thiết bị, phần bị bỏ, quy tắc khác
+ *         'nang-luc'  điều Mạch Lab chưa mô phỏng được
+ *   must  true: phải chọn xong mới dựng được. false: phải xác nhận.
+ * missing và notes là hai danh sách chữ theo must.
  */
 export function scopeOf(result, draft) {
   const { reading, options, choices, blocked, excluded, guessed } = result;
   const rule = ruleOf(draft);
-  const missing = [];
-  const notes = [];
+  const issues = [];
+  const push = (topic, must) => (...texts) => { for (const text of texts) if (!issues.some((i) => i.text === text)) issues.push({ topic, must, text }); };
+  const finish = () => ({ rule, issues, missing: issues.filter((i) => i.must).map((i) => i.text), notes: issues.filter((i) => !i.must).map((i) => i.text) });
+  const missing = { push: push('thi-nghiem', true) };
+  const identity = { push: push('lop-mon', true) };
+  const notes = { push: push('thi-nghiem', false) };
+  const limits = { push: push('nang-luc', false) };
+  const { ambiguous } = reading;
   if (!rule) missing.push('Chọn một cảm biến và một thiết bị.');
-  if (choices.grade.length > 1 && !draft.grade) missing.push(`Yêu cầu nhắc tới lớp ${choices.grade.join(', ')}. Chọn một lớp.`);
-  if (choices.subject.length > 1 && !draft.subject) missing.push(`Yêu cầu nhắc tới nhiều môn: ${choices.subject.join(', ')}. Chọn một môn.`);
-  if (choices.series.length > 1 && !draft.series) missing.push(`Yêu cầu nhắc tới nhiều bộ sách: ${choices.series.join(', ')}. Chọn một bộ.`);
-  if (!rule) return { rule, missing, notes };
+  if (choices.grade.length > 1 && !draft.grade) identity.push(`Yêu cầu nhắc tới lớp ${choices.grade.join(', ')}. Chọn một lớp.`);
+  if (choices.subject.length > 1 && !draft.subject) identity.push(`Yêu cầu nhắc tới nhiều môn: ${choices.subject.join(', ')}. Chọn một môn.`);
+  if (choices.series.length > 1 && !draft.series) identity.push(`Yêu cầu nhắc tới nhiều bộ sách: ${choices.series.join(', ')}. Chọn một bộ.`);
+  if (ambiguous && !draft.grade && !draft.countNotGrade) identity.push(`Yêu cầu ghi "${ambiguous.text}". Thầy cô muốn nói lớp ${ambiguous.value} hay ${ambiguous.text}?`);
+  if (!rule) return finish();
 
   const used = [draft.sensorId, draft.actuatorId];
   for (const o of options) if (!samePair(o, draft)) notes.push(`Không có trong bài: ${lower(pairName(o))}.`);
   for (const c of reading.crossed) if (!samePair(c, draft)) notes.push(`Không có trong bài: ${nameOf(c.actuatorId)} theo ${lower(SENSORS[c.sensorId].quantity)}. Chưa có cặp này.`);
   for (const id of [...reading.loose.sensors, ...reading.loose.actuators]) if (!used.includes(id)) notes.push(`Không có trong bài: ${nameOf(id)}.`);
-  for (const b of blocked) notes.push(`Không có trong bài: ${lower(b.name)}. ${b.reason}`);
+  for (const b of blocked) limits.push(`Không có trong bài: ${lower(b.name)}. ${b.reason}`);
   for (const e of excluded) if (used.includes(e.id)) notes.push(`${deniedText(e)} Phiếu này đang dùng ${nameOf(e.id)}.`);
   if (guessed && samePair(guessed, draft)) notes.push(`Câu gốc không nêu rõ ${lower(pairName(draft))}. Bộ đọc tự suy ra.`);
   const { sense } = pairing(...used);
@@ -150,8 +168,13 @@ export function scopeOf(result, draft) {
   }
   for (const u of reading.unclear) notes.push(`Bộ đọc chưa hiểu điều kiện "${u}". Bài chỉ chạy theo quy tắc ở trên.`);
   const levels = reading.levels.filter((l) => !/(^|\D)50\s*%?$/.test(l));
-  if (levels.length) notes.push(`Yêu cầu nêu mức "${levels.join('", "')}". Bài không dùng mức này: mọi bài bắt đầu ở mốc 50 trên thang quy ước 0 đến 100.`);
-  return { rule, missing, notes: [...new Set(notes)] };
+  if (levels.length) limits.push(`Yêu cầu nêu mức "${levels.join('", "')}". Bài không dùng mức này: mọi bài bắt đầu ở mốc 50 trên thang quy ước 0 đến 100.`);
+  const counts = [...(ambiguous?.device && draft.countNotGrade ? [ambiguous.text] : []), ...reading.counts];
+  if (counts.length) limits.push(`Yêu cầu nêu ${quoted(counts)}. Bài chỉ có một cảm biến và một thiết bị, với một tín hiệu bật tắt.`);
+  const said = (kind) => [...new Set(reading.timing.filter((x) => x.kind === kind).map((x) => x.text))];
+  if (said('device').length) limits.push(`Yêu cầu có ${quoted(said('device'))}. ${NO_TIMING}`);
+  if (said('unsure').length) limits.push(`Chưa rõ ${quoted(said('unsure'))} là thời gian dạy học hay thời gian của thiết bị. Nếu là của thiết bị: ${NO_TIMING}`);
+  return finish();
 }
 
 /** Thành bài học, chưa kiểm chứng. Cổng kiểm chứng vẫn phải chạy sau bước này. */

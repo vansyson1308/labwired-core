@@ -54,6 +54,7 @@ export class Bench {
     this.lineBuffer = '';
     this.count = 0;
     this.lamp = 0;
+    this.pad = 0; // mức PB5 theo máy phân tích logic, không theo lời firmware
     this.cycle = 0;
     this.cursor = 0;
   }
@@ -65,6 +66,7 @@ export class Bench {
     if (typeof watch?.[0]?.value !== 'boolean') {
       throw new BenchError('no-pad', `Không theo dõi được chân PB5: ${watch?.[0]?.error ?? 'không có dữ liệu'}`);
     }
+    this.pad = watch[0].value ? 1 : 0;
     // Đặt A0 rõ ràng trước lệnh đầu tiên: chân thả nổi trong engine đọc 512.
     this.sim.set_adc_channel_millivolts('adc', 0, 0);
     const line = this.#runUntilLine(BOOT_BUDGET_CYCLES);
@@ -102,12 +104,14 @@ export class Bench {
     const { edges } = this.#edges();
     const led = this.#led() ? 1 : 0;
     const wantEdges = before === after ? 0 : 1;
-    if (edges.length !== wantEdges || (wantEdges && Number(edges[0].value) !== after) || pin !== after || led !== after) {
+    if (edges.length) this.pad = edges.at(-1).value ? 1 : 0;
+    if (edges.length !== wantEdges || this.pad !== after || (wantEdges && Number(edges[0].value) !== after) || pin !== after || led !== after) {
       throw new BenchError('pin-mismatch', `Mẫu ${n}: nhật ký ghi ${after}, PINB ${pin}, status_led ${led}, số cạnh ${edges.length}`);
     }
     this.count = n;
     this.lamp = after;
-    return { n, mv, adc, before, after, cycle: this.cycle, edgeCycle: wantEdges ? edges[0].cycle : null };
+    // pin, led, pad là ba cách đọc PB5; after là quyết định firmware ghi ra UART.
+    return { n, mv, adc, before, after, pin, led, pad: this.pad, cycle: this.cycle, edgeCycle: wantEdges ? edges[0].cycle : null };
   }
 
   dispose() {

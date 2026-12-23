@@ -63,6 +63,7 @@ export const NOT_AVAILABLE = [
   unsupported('Cảm biến âm thanh', ['cảm biến âm thanh', 'tiếng vỗ tay', 'vỗ tay'], 'Chưa có bài được kiểm chứng.'),
   unsupported('Cửa, rèm hoặc khóa tự động', ['mở cửa', 'đóng cửa', 'cửa tự động', 'rèm', 'khóa cửa'], 'Cần động cơ hoặc servo, chưa có bài được kiểm chứng.'),
   unsupported('Điều hòa, tủ lạnh hoặc ti vi', ['điều hòa', 'máy lạnh', 'tủ lạnh', 'ti vi'], 'Mạch Lab chỉ có đèn, máy bơm, quạt và máy sưởi.'),
+  unsupported('Điều chỉnh độ sáng hoặc tốc độ', ['điều chỉnh độ sáng', 'độ sáng của đèn', 'độ sáng đèn', 'tốc độ', 'nhanh hơn', 'chậm hơn', 'pwm'], 'Thiết bị trong bài chỉ có bật hoặc tắt.'),
   unsupported('Còi báo', ['còi báo', '=còi', 'chuông', 'buzzer', '=loa'], 'Chưa có đầu ra âm thanh được kiểm chứng.'),
   unsupported('Điện lưới hoặc rơ-le công suất', ['220v', '220 v', 'điện lưới', 'rơ le', 'relay'], 'Mạch Lab không mô phỏng và không điều khiển điện lưới.'),
   unsupported('Wi-Fi, camera hoặc nhận dạng hình ảnh', ['wifi', 'wi-fi', 'camera', 'nhận dạng', 'nhận diện', 'iot'], 'Ngoài phạm vi bản này.'),
