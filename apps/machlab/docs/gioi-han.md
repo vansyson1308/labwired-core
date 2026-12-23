@@ -25,6 +25,7 @@
 
 ## Vận hành
 
+- Dịch engine ở hai máy cho hai tệp WASM không giống từng byte (xem báo cáo kiểm thử). Hành vi được so bằng kiểm thử, không so bằng mã băm.
 - WASM nặng 21,3 MB, nén còn 8,2 MB, vì chứa mọi dòng chip LabWired hỗ trợ. Phần mã chiếm 16,6 MB, dữ liệu 4,6 MB. Cách giảm hợp lý nhất là thêm cargo feature để chỉ dịch AVR; việc đó phải sửa core nên chưa làm. Máy chủ cần bật gzip hoặc brotli.
 - Lưu ngoại tuyến bằng service worker chỉ chạy trên https hoặc localhost. Qua `http://` trong mạng LAN thì dùng bản một tệp.
 - Bản một tệp cần `DecompressionStream`: Chrome hoặc Edge 80, Firefox 113, Safari 16.4 trở lên. Mới thử trên Chromium.

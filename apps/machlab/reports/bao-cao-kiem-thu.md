@@ -1,16 +1,42 @@
 # Báo cáo kiểm thử, 23/12/2026
 
-Bản dựng `4162567c7183b06c`. Engine LabWired tại commit `2dbecf71c7d197d217b791b3e06e06512fd8a7a9`, không sửa mã nào trong core.
+Engine LabWired tại commit `2dbecf71c7d197d217b791b3e06e06512fd8a7a9`, không sửa mã nào trong core.
 
-## Kết quả
+## Kết quả ở commit `62367d88`
 
-| Bộ kiểm thử | Đạt |
-|---|---|
-| Engine, nền tảng, dữ liệu (Node, ELF và WASM thật) | 35/35 |
-| Trình duyệt (Chromium 159) | 11/11 |
-| Dịch lại firmware, so từng byte | 51/51 tệp |
+| Bộ kiểm thử | GitHub Actions | Dựng sạch cục bộ |
+|---|---|---|
+| Engine, nền tảng, dữ liệu, bộ đọc (Node, ELF và WASM thật) | 133/133 | 133/133 |
+| Trình duyệt (Chromium 159) | 14/14 | 14/14 |
+| Dịch lại firmware, so từng byte | 51/51 tệp | 51/51 tệp |
 
-Chạy trên bản clone sạch sau `npm ci`; mã bản dựng trùng với bản gốc. Bản clone dùng lại `engine/` đã dịch trên cùng máy từ cùng commit, chưa dịch engine lại lần thứ hai.
+Số 133 tính cả test con. Trước đợt sửa này là 35 và 11; không bỏ test nào. Commit sau `62367d88` chỉ đổi tài liệu; kết quả CI của nó ở thẻ Checks của pull request.
+
+- Lượt CI: https://github.com/vansyson1308/labwired-core/actions/runs/51291026176. Dịch engine mất 10 phút 54 giây, cả lượt gần 15 phút.
+- Dựng sạch cục bộ: clone mới từ GitHub, `CARGO_HOME` và `target/` mới, không có `engine/` hay `dist/` từ trước. Thứ tự: `npm ci`, `firmware:check`, `engine`, `build`, `test`, `test:browser`.
+
+| Nơi dịch | WASM | Nén gzip | SHA-256 của WASM |
+|---|---|---|---|
+| GitHub Actions | 21.282.163 byte | 8.215.677 byte | `dc9c72eea45fadc038686f325abf374d1d050bd20c905efe31ff3451c22e9cdf` |
+| Dựng sạch cục bộ | 21.291.218 byte | 8.215.635 byte | `dc280077f64ced67833bdeb3561fceb5e67173c167822108c56ee8245253580f` |
+
+**Hai tệp WASM không giống từng byte**, dù cùng commit và cùng công cụ. Trong tệp có đường dẫn thư mục dịch, khác nhau theo máy; đó nhiều khả năng là nguyên nhân, nhưng tôi chưa chứng minh là nguyên nhân duy nhất. Cả hai qua cùng bộ kiểm thử. Phiếu nộp từ một bản engine khác vẫn được chạy lại và đối chiếu.
+
+## Ba lỗi QC tìm thấy ở commit `41705a14`
+
+| Câu | Trước | Sau |
+|---|---|---|
+| "Tôi muốn dạy Bài 16 Công nghệ 8, bộ Kết nối tri thức…" | Lớp: trống | Lớp 8, Công nghệ, Kết nối tri thức, ánh sáng và đèn |
+| "Lớp 8: đo nhiệt độ bật quạt và đo độ ẩm đất bật máy bơm" | Giữ bơm, bỏ quạt, không báo | Liệt kê cả hai, để giáo viên chọn một hoặc tách hai phiếu |
+| "Lớp 8 không dùng đèn, dùng cảm biến ánh sáng" | Chọn đèn, không báo | Không chọn đèn, hỏi lại thiết bị |
+
+Test viết trước khi sửa, và ba câu trên cho đúng kết quả sai mà QC mô tả. Sau đó:
+
+- `test/interpret.test.mjs`: 98 test. Có hai test sinh câu tự động: 1.920 câu ghép hai thí nghiệm và 1.152 câu loại một thiết bị, đủ thứ tự, có dấu và không dấu.
+- `browser-test/pham-vi.test.mjs`: cùng ba câu trên giao diện. Kiểm rằng chưa rõ phạm vi thì không có nút dựng, mở, giao hay in; sửa phiếu hoặc sửa câu yêu cầu thì mất kiểm chứng cũ.
+- Khi rà thêm, tôi tìm ra và sửa một lỗi cùng loại: câu QC 3 gõ không dấu vẫn chọn đèn.
+
+Ảnh: `docs/anh/11-qc1-bai-16-lop-8.png`, `12-qc2-hai-thi-nghiem.png`, `13-qc2-tach-hai-phieu.png`, `14-qc3-khong-dung-den.png`.
 
 ## Bảng của đề bài, kết quả từ ELF trong Web Worker
 
@@ -42,7 +68,7 @@ Ngoài ra đã kiểm: biên ngưỡng theo mã ADC cho cả 50 cấu hình, m�
 
 ## Hiệu năng
 
-Máy ảo đám mây, Intel Xeon 2,80 GHz, 4 nhân, 16 GB RAM, Chromium 159 không giao diện. Số liệu thô: `do-hieu-nang.json`.
+Máy ảo đám mây, Intel Xeon 2,80 GHz, 4 nhân, 16 GB RAM, Chromium 159 không giao diện. Số liệu thô: `do-hieu-nang.json`. Đo ở bản dựng `4162567c7183b06c`, trước đợt sửa bộ đọc; chưa đo lại.
 
 | Phép đo | Cỡ mẫu | p50 | p95 |
 |---|---|---|---|
