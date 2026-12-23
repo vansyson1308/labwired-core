@@ -210,9 +210,16 @@ th, td { padding: 0.2rem 0.7rem; border-bottom: 1px solid var(--grid); text-alig
 .examples button:hover { text-decoration: underline; }
 .spec, .verify { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .spec > .btn { justify-self: start; }
+.spec .verify { margin-top: 0.5rem; }
 .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.8rem; }
 .notice { padding: 0.8rem 1rem; border-radius: 8px; background: #fff3d6; }
+.ask + .notice { margin-top: 1rem; }
 .notice ul { padding-left: 1.2rem; }
+.notice .pick { display: grid; gap: 0.5rem; padding: 0; margin: 0.6rem 0; list-style: none; }
+.pick li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: #fff; }
+.check { display: flex; align-items: flex-start; gap: 0.6rem; margin-top: 0.6rem; font-weight: 700; }
+.check input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.1rem 0 0; }
+.missing { padding-left: 1.2rem; color: var(--bad); }
 .curriculum { color: var(--ink-2); font-size: 0.92rem; }
 .curriculum ul { padding-left: 1.2rem; }
 .checks { display: grid; gap: 0.5rem; list-style: none; }

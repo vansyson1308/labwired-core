@@ -11,7 +11,10 @@
 
 ## Kiến trúc sư bài học
 
-- Hiện là **bộ đọc theo quy tắc, không phải AI**. Nó nhận từ khóa tiếng Việt, có dấu hoặc không dấu, nên sẽ hiểu sai cách nói lạ. Giáo viên phải xem lại phiếu đặc tả.
+- Hiện là **bộ đọc theo quy tắc, không phải AI**. Nó nhận từ ngữ tiếng Việt có trong danh mục, gõ có dấu hoặc không dấu. Câu vòng vo, phủ định hai lần, viết tắt lạ hay lỗi chính tả vẫn có thể bị hiểu sai.
+- Nó chỉ cảnh báo được điều nó nhận ra. Một thiết bị ngoài danh mục và không đi sau chữ "cảm biến" có thể không được nhắc tới. Vì vậy phiếu luôn ghi "Bài này chỉ có" kèm quy tắc thật; giáo viên phải đọc dòng đó.
+- Gõ không dấu thì mơ hồ hơn: "den" có thể là đèn hoặc đến, "dung" có thể là dùng hoặc dừng.
+- Nhận ra "Bài 16 Công nghệ 8" không có nghĩa là bài đã bám sách giáo khoa.
 - "Tạo firmware" nghĩa là chọn trong 50 bản đã biên dịch. Trình duyệt không biên dịch C.
 - Chỉ dựng được bài điều khiển theo ngưỡng. Servo, siêu âm, DHT, động cơ, LCD, Bluetooth, ESP32 có mô hình trong LabWired nhưng chưa kiểm chứng ở đây. Hóa học, quang học, cơ học và sinh học chưa làm được.
 

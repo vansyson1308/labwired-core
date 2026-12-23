@@ -1,57 +1,42 @@
 // SPDX-License-Identifier: MIT
-// Đọc yêu cầu bằng tiếng Việt thành phiếu đặc tả NHÁP.
+// Từ yêu cầu bằng lời tới bài học, qua ba bước:
+//
+//   readRequest()   đọc thành phiếu NHÁP và liệt kê điều phải hỏi lại
+//   scopeOf()       so phiếu đang sửa với yêu cầu gốc: còn thiếu gì, khác gì
+//   approveDraft()  cửa duy nhất để thành bài; từ chối khi còn thiếu, hoặc khi
+//                   bài khác yêu cầu mà giáo viên chưa xác nhận
 //
 // Bộ đọc là một cổng thay được: {id, label, usesModel, interpret(text)}. Bản này
-// chỉ có bộ đọc theo quy tắc, chạy trên máy, không gọi dịch vụ nào. Một bộ đọc
-// dùng mô hình ngôn ngữ sau này cũng chỉ được trả về nháp cùng dạng; nháp vẫn
-// phải qua sanitizeDraft(), danh mục năng lực và cổng kiểm chứng như mọi nháp.
-import { ACTUATORS, NOT_AVAILABLE, PAIRINGS, SENSORS } from './registry.js';
+// chỉ có bộ đọc theo quy tắc, chạy trên máy, không gọi dịch vụ nào. Bộ đọc khác
+// chỉ được trả về nháp cùng dạng. Việc xét phạm vi (reading.js) luôn do ứng dụng
+// làm trên câu gốc, nên bộ đọc nào bỏ sót hay chọn bừa cũng không giấu được.
+import { FileError } from '../data/schema.js';
+import { ACTUATORS, PAIRINGS, SENSORS, pairing, wordsFor } from './registry.js';
 import { SERIES, SUBJECTS } from './curriculum.js';
+import { draftToLesson } from './lesson.js';
+import { goalSpan, readText } from './reading.js';
 
 export const MAX_REQUEST = 1000;
 
-export const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
-
-const has = (folded, word) => new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`).test(folded);
-const findAll = (folded, map) => Object.values(map).filter((item) => item.match.some((w) => has(folded, w)));
-
-const SUBJECT_WORDS = { 'Công nghệ': ['cong nghe'], 'Khoa học tự nhiên': ['khoa hoc tu nhien', 'khtn'], 'Tin học': ['tin hoc'], 'Vật lí': ['vat li', 'vat ly'], 'Hóa học': ['hoa hoc'], 'Sinh học': ['sinh hoc'], 'Toán': ['mon toan', 'toan hoc'] };
-const SERIES_WORDS = { 'Kết nối tri thức với cuộc sống': ['ket noi tri thuc', 'kntt'], 'Chân trời sáng tạo': ['chan troi sang tao', 'ctst'], 'Cánh Diều': ['canh dieu'] };
-const pickKey = (folded, table) => Object.keys(table).find((k) => table[k].some((w) => has(folded, w))) ?? null;
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+const nameOf = (id) => lower((SENSORS[id] ?? ACTUATORS[id]).name);
+export const pairName = ({ sensorId, actuatorId }) => `${ACTUATORS[actuatorId].name} theo ${lower(SENSORS[sensorId].quantity)}`;
+const samePair = (a, b) => a.sensorId === b.sensorId && a.actuatorId === b.actuatorId;
+const only = (list) => (list.length === 1 ? list[0] : null);
 
 function objectivesOf(text) {
-  const m = /mục\s+tiêu[^:\n]*:\s*([^\n]+(?:\n\s*[-•*].+)*)/iu.exec(text.normalize('NFC'));
-  if (!m) return [];
-  return m[1].split(/\n|;|(?:^|\s)[-•*]\s+/u).map((s) => s.trim().replace(/[.,]$/, '')).filter((s) => s.length > 3).slice(0, 5).map((s) => s.slice(0, 240));
+  const goal = goalSpan(text.normalize('NFC'));
+  if (!goal) return [];
+  return goal.body.split(/\n|;|(?:^|\s)[-•*]\s+/u).map((s) => s.trim().replace(/[.,]$/, '')).filter((s) => s.length > 3).slice(0, 5).map((s) => s.slice(0, 240));
 }
 
 export const ruleInterpreter = {
-  id: 'quy-tac-1',
+  id: 'quy-tac-2',
   label: 'Bộ đọc theo quy tắc, chạy trên máy này. Chưa nối mô hình AI.',
   usesModel: false,
   async interpret(text) {
-    const folded = fold(text);
-    const grade = /(?:lop|khoi)\s*(\d{1,2})(?!\d)/.exec(folded);
-    // "độ ẩm đất" chứa tên khác ngắn hơn, nên xét linh kiện chưa hỗ trợ sau khi
-    // đã bỏ các cụm đã nhận ra.
-    const sensors = findAll(folded, SENSORS);
-    const actuators = findAll(folded, ACTUATORS);
-    let sensor = sensors[0]?.id ?? null;
-    let actuator = actuators[0]?.id ?? null;
-    if (sensor && !PAIRINGS.some((p) => p.sensorId === sensor && p.actuatorId === actuator)) {
-      const alt = PAIRINGS.find((p) => sensors.some((s) => s.id === p.sensorId) && actuators.some((a) => a.id === p.actuatorId));
-      if (alt) ({ sensorId: sensor, actuatorId: actuator } = alt);
-    }
-    return {
-      sensorId: sensor,
-      actuatorId: actuator,
-      grade: grade ? Number(grade[1]) : null,
-      subject: pickKey(folded, SUBJECT_WORDS),
-      series: pickKey(folded, SERIES_WORDS),
-      objectives: objectivesOf(text),
-      title: '',
-      question: '',
-    };
+    const r = readText(text);
+    return { ...only(r.options), grade: only(r.grades), subject: only(r.subjects), series: only(r.series), objectives: objectivesOf(text), title: '', question: '' };
   },
 };
 
@@ -73,27 +58,106 @@ export function sanitizeDraft(raw, request) {
   };
 }
 
+const deniedText = (e) => (e.both ? `Yêu cầu vừa nói dùng, vừa nói không dùng ${nameOf(e.id)}.` : e.sure ? `Yêu cầu ghi không dùng ${nameOf(e.id)}.` : `Chưa rõ yêu cầu có muốn dùng ${nameOf(e.id)} hay không.`);
+const devicesFor = (sensorId) => PAIRINGS.filter((p) => p.sensorId === sensorId).map((p) => nameOf(p.actuatorId)).join(' hoặc ');
+
+/** Câu hỏi cho giáo viên khi chưa xác định được đúng một thí nghiệm. */
+function problemOf(request, r, draft) {
+  if (!request) return 'Thầy cô hãy mô tả bài muốn dạy.';
+  if (r.options.length > 1) return `Yêu cầu này có ${r.options.length} thí nghiệm. Mỗi mô phỏng chỉ có một cảm biến và một thiết bị. Thầy cô chọn một, hoặc tách thành ${r.options.length} phiếu riêng.`;
+  if (draft.sensorId && draft.actuatorId) return null;
+  const said = r.excluded.map(deniedText);
+  if (r.crossed.length) {
+    return [...said, ...r.crossed.map((c) => `${SENSORS[c.sensorId].name} chưa có bài với ${nameOf(c.actuatorId)}. Hiện có: ${devicesFor(c.sensorId)}.`)].join(' ');
+  }
+  if (draft.sensorId) return [...said, `Thầy cô muốn điều khiển thiết bị nào? ${SENSORS[draft.sensorId].name} hiện chỉ có bài với ${devicesFor(draft.sensorId)}.`].join(' ');
+  if (draft.actuatorId) {
+    const sensors = PAIRINGS.filter((p) => p.actuatorId === draft.actuatorId).map((p) => nameOf(p.sensorId)).join(' hoặc ');
+    return [...said, `Yêu cầu chưa nói đo gì. ${ACTUATORS[draft.actuatorId].name} hiện đi với ${sensors}. Thầy cô chọn cảm biến để xác nhận.`].join(' ');
+  }
+  if (r.sensors.length > 1 || r.actuators.length > 1) return [...said, 'Chưa rõ cảm biến nào điều khiển thiết bị nào. Thầy cô chọn trong phiếu bên dưới.'].join(' ');
+  if (r.blocked.length) return [...said, 'Yêu cầu này nằm ngoài những gì Mạch Lab đã kiểm chứng.'].join(' ');
+  return [...said, 'Chưa nhận ra hiện tượng cần đo. Bản này dựng được bài về ánh sáng, độ ẩm đất và nhiệt độ.'].join(' ');
+}
+
 /**
- * @returns {{draft: object, blocked: {name: string, status: string, reason: string}[], problem: string|null}}
- * problem: lí do chưa dựng được phần nào, null nếu có một thí nghiệm dựng được.
+ * problem: câu hỏi khi chưa có đúng một thí nghiệm, null nếu đã có.
+ * options: mọi thí nghiệm dựng được mà yêu cầu nêu. choices: các lớp, môn, bộ
+ * sách được nhắc tới; hơn một thì giáo viên phải chọn.
  */
 export async function readRequest(text, interpreter = ruleInterpreter) {
   const request = text.trim().slice(0, MAX_REQUEST);
   const draft = sanitizeDraft(await interpreter.interpret(request), request);
-  const folded = fold(request);
-  // Danh sách chưa hỗ trợ luôn do ứng dụng xét, không giao cho bộ đọc.
-  const blocked = NOT_AVAILABLE.filter((n) => n.match.some((w) => has(folded, w))).map(({ name, status, reason }) => ({ name, status, reason }));
-  let problem = null;
-  if (!request) problem = 'Thầy cô hãy mô tả bài muốn dạy.';
-  else if (!draft.sensorId) problem = blocked.length ? 'Yêu cầu này nằm ngoài những gì Mạch Lab đã kiểm chứng.' : 'Chưa nhận ra hiện tượng cần đo. Bản này dựng được bài về ánh sáng, độ ẩm đất và nhiệt độ.';
+  const reading = readText(request);
+  const { options, excluded, blocked } = reading;
+  const choices = { grade: reading.grades, subject: reading.subjects, series: reading.series };
+  for (const [key, found] of Object.entries(choices)) if (found.length) draft[key] = only(found);
+
+  const denied = (id) => excluded.some((e) => e.id === id);
+  let guessed = null;
+  if (options.length === 1) Object.assign(draft, options[0]);
+  else if (options.length > 1 || reading.crossed.length) Object.assign(draft, { sensorId: null, actuatorId: null });
   else {
-    const usable = PAIRINGS.filter((p) => p.sensorId === draft.sensorId);
-    if (!usable.some((p) => p.actuatorId === draft.actuatorId)) {
-      const names = usable.map((p) => ACTUATORS[p.actuatorId].name.toLowerCase()).join(' hoặc ');
-      problem = draft.actuatorId
-        ? `${SENSORS[draft.sensorId].name} chưa có bài với ${ACTUATORS[draft.actuatorId].name.toLowerCase()}. Hiện có: ${names}.`
-        : `Chưa rõ thiết bị cần điều khiển. Với ${SENSORS[draft.sensorId].name.toLowerCase()}, hiện có: ${names}.`;
-    }
+    if (denied(draft.sensorId)) draft.sensorId = null;
+    if (denied(draft.actuatorId)) draft.actuatorId = null;
+    if (pairing(draft.sensorId, draft.actuatorId)) guessed = { sensorId: draft.sensorId, actuatorId: draft.actuatorId };
+    else Object.assign(draft, { sensorId: only(reading.sensors), actuatorId: reading.sensors.length ? null : only(reading.actuators) });
   }
-  return { draft, blocked, problem, interpreter: { id: interpreter.id, label: interpreter.label, usesModel: interpreter.usesModel } };
+  if (reading.crossed.length === 1 && !options.length) draft.sensorId = reading.crossed[0].sensorId;
+
+  return {
+    draft, blocked, options, choices, excluded, guessed, reading,
+    problem: problemOf(request, reading, draft),
+    interpreter: { id: interpreter.id, label: interpreter.label, usesModel: interpreter.usesModel },
+  };
+}
+
+/** Quy tắc mà bài thật sự chạy, viết bằng lời. */
+export function ruleOf(draft) {
+  const pair = pairing(draft.sensorId, draft.actuatorId);
+  if (!pair) return null;
+  const w = wordsFor(pair);
+  const [on, off] = pair.sense ? [w.high, w.low] : [w.low, w.high];
+  return `${w.device} bật khi ${lower(on)}, tắt khi ${lower(off)}.`;
+}
+
+/**
+ * So phiếu đang có trên màn hình với yêu cầu gốc.
+ * missing: phải chọn xong mới dựng được. notes: bài khác yêu cầu ở đâu, giáo viên
+ * phải xác nhận.
+ */
+export function scopeOf(result, draft) {
+  const { reading, options, choices, blocked, excluded, guessed } = result;
+  const rule = ruleOf(draft);
+  const missing = [];
+  const notes = [];
+  if (!rule) missing.push('Chọn một cảm biến và một thiết bị.');
+  if (choices.grade.length > 1 && !draft.grade) missing.push(`Yêu cầu nhắc tới lớp ${choices.grade.join(', ')}. Chọn một lớp.`);
+  if (choices.subject.length > 1 && !draft.subject) missing.push(`Yêu cầu nhắc tới nhiều môn: ${choices.subject.join(', ')}. Chọn một môn.`);
+  if (choices.series.length > 1 && !draft.series) missing.push(`Yêu cầu nhắc tới nhiều bộ sách: ${choices.series.join(', ')}. Chọn một bộ.`);
+  if (!rule) return { rule, missing, notes };
+
+  const used = [draft.sensorId, draft.actuatorId];
+  for (const o of options) if (!samePair(o, draft)) notes.push(`Không có trong bài: ${lower(pairName(o))}.`);
+  for (const c of reading.crossed) if (!samePair(c, draft)) notes.push(`Không có trong bài: ${nameOf(c.actuatorId)} theo ${lower(SENSORS[c.sensorId].quantity)}. Chưa có cặp này.`);
+  for (const id of [...reading.loose.sensors, ...reading.loose.actuators]) if (!used.includes(id)) notes.push(`Không có trong bài: ${nameOf(id)}.`);
+  for (const b of blocked) notes.push(`Không có trong bài: ${lower(b.name)}. ${b.reason}`);
+  for (const e of excluded) if (used.includes(e.id)) notes.push(`${deniedText(e)} Phiếu này đang dùng ${nameOf(e.id)}.`);
+  if (guessed && samePair(guessed, draft)) notes.push(`Câu gốc không nêu rõ ${lower(pairName(draft))}. Bộ đọc tự suy ra.`);
+  const { sense } = pairing(...used);
+  for (const r of reading.rules) {
+    if (r.sensorId === draft.sensorId && (!r.actuatorId || r.actuatorId === draft.actuatorId) && r.sense !== sense) notes.push(`Yêu cầu ghi "${r.text}", ngược với quy tắc của bài.`);
+  }
+  for (const u of reading.unclear) notes.push(`Bộ đọc chưa hiểu điều kiện "${u}". Bài chỉ chạy theo quy tắc ở trên.`);
+  const levels = reading.levels.filter((l) => !/(^|\D)50\s*%?$/.test(l));
+  if (levels.length) notes.push(`Yêu cầu nêu mức "${levels.join('", "')}". Bài không dùng mức này: mọi bài bắt đầu ở mốc 50 trên thang quy ước 0 đến 100.`);
+  return { rule, missing, notes: [...new Set(notes)] };
+}
+
+/** Thành bài học, chưa kiểm chứng. Cổng kiểm chứng vẫn phải chạy sau bước này. */
+export function approveDraft(result, draft, { accepted, id }) {
+  const { missing, notes } = scopeOf(result, draft);
+  if (missing.length) throw new FileError('invalid', missing.join(' '));
+  if (notes.length && !accepted) throw new FileError('invalid', 'Bài khác với yêu cầu. Thầy cô cần xác nhận trước khi dựng.');
+  return draftToLesson({ ...draft, objectives: draft.objectives.map((o) => o.trim()).filter(Boolean) }, id);
 }

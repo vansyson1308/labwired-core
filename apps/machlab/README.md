@@ -62,6 +62,8 @@ npm test
 npx playwright install chromium && npm run test:browser
 ```
 
+Workflow `.github/workflows/machlab.yml` chạy lại đúng các bước trên từ checkout sạch cho mỗi pull request, không dùng cache.
+
 `npm run measure` đo hiệu năng, `npm run samples` sinh lại 20 phiếu thử trong `samples/`. Các phiếu này do máy tạo và có nhãn dữ liệu thử.
 
 ## Tài liệu

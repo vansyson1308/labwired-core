@@ -11,7 +11,15 @@ export const SHOTS = process.env.SHOTS; // đặt thư mục để lưu ảnh ch
 export async function lab(t) {
   const { server, url } = await serve();
   const browser = await chromium.launch();
-  t.after(async () => { await browser.close(); server.closeAllConnections(); server.close(); });
+  t.after(async () => {
+    // Test đỏ: chụp mọi trang đang mở để xem được chuyện gì đã xảy ra.
+    if (SHOTS && !t.passed) {
+      const pages = browser.contexts().flatMap((c) => c.pages());
+      for (const [i, page] of pages.entries()) await shot(page, `loi-${t.name.replace(/[^\p{L}\d]+/gu, '-').slice(0, 60)}-${i + 1}`, { fullPage: true }).catch(() => {});
+    }
+    await browser.close(); server.closeAllConnections();
+    server.close();
+  });
   const problems = [];
   return {
     url, server, browser, problems,

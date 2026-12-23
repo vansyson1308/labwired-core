@@ -16,14 +16,18 @@ test('mô tả bằng lời, kiểm chứng, giao tệp, học sinh mở ở má
   // Yêu cầu ngoài khả năng: nói rõ, không có nút dựng.
   await ask.fill('Cánh tay robot dùng servo và cảm biến siêu âm, lớp 9');
   await read.click();
-  await teacher.getByRole('heading', { name: 'Phần chưa làm được' }).waitFor();
+  await teacher.getByText(/nằm ngoài những gì Mạch Lab đã kiểm chứng/).waitFor();
+  const refused = await teacher.getByRole('list', { name: 'Phần chưa làm được' }).innerText();
+  assert.match(refused, /siêu âm[\s\S]*Servo/, 'nêu tên và lí do từng phần');
   assert.equal(await teacher.getByRole('button', { name: 'Dựng và kiểm chứng' }).count(), 0);
   assert.equal(await teacher.getByRole('link', { name: 'Mở thử bài' }).count(), 0);
   await shot(teacher, '5-ngoai-kha-nang', { fullPage: true });
 
   await ask.fill('Lớp 8 Công nghệ, tưới cây tự động khi đất khô, thêm màn hình LCD. Mục tiêu: giải thích vì sao bơm đóng ngắt liên tục');
   await read.click();
-  await teacher.getByText('Màn hình LCD.').waitFor();
+  await teacher.getByText(/Không có trong bài: màn hình LCD/i).waitFor();
+  assert.equal(await teacher.getByRole('button', { name: 'Dựng và kiểm chứng' }).count(), 0, 'chưa xác nhận thì chưa dựng');
+  await teacher.getByLabel(/Tôi đã đọc và đồng ý/).check();
   await teacher.getByRole('button', { name: 'Dựng và kiểm chứng' }).click();
   await teacher.getByRole('link', { name: 'Mở thử bài' }).waitFor({ timeout: 30000 });
   assert.equal(await teacher.locator('.checks .is-ok').count(), 8);

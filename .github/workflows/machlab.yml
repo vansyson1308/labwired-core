@@ -134,7 +134,10 @@ jobs:
               [ -f "$f" ] && { echo; echo "$f"; grep -E '^(#|ℹ) (tests|pass|fail|skipped|todo) ' "$f" || true; }
             done
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY" > tom-tat.md
+          # Cùng nội dung ở dạng annotation, đọc được từ API check-run.
+          body="$(grep -v '```' tom-tat.md | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+          echo "::notice title=machlab::$body"
 
       - name: Lưu log và ảnh chụp
         if: ${{ !cancelled() }}

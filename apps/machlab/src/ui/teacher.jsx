@@ -5,8 +5,8 @@ import { groupOf, groupsFor, mergeSubmissions, segmentOf, suggestDiscussion, ver
 import { FileError, newId } from '../data/schema.js';
 import { FileTransport } from '../data/store.js';
 import { curriculumStatement, findReferences } from '../platform/curriculum.js';
-import { compileLesson, draftToLesson, parseLesson } from '../platform/lesson.js';
-import { MAX_REQUEST, readRequest, ruleInterpreter } from '../platform/interpret.js';
+import { compileLesson, parseLesson } from '../platform/lesson.js';
+import { MAX_REQUEST, approveDraft, pairName, readRequest, ruleInterpreter, ruleOf, scopeOf } from '../platform/interpret.js';
 import { verifyLesson } from '../platform/gate.js';
 import { ACTUATORS, BOARDS, NOT_AVAILABLE, PAIRINGS, SENSORS } from '../platform/registry.js';
 import { SERIES, SUBJECTS } from '../platform/curriculum.js';
@@ -72,19 +72,16 @@ const EXAMPLES = [
 
 function Architect({ engine, engineState, mine, saveMine }) {
   const [text, setText] = useState('');
-  const [read, setRead] = useState(null);
-  const [draft, setDraft] = useState(null);
-  const [lesson, setLesson] = useState(null);
-  const change = (p) => { setDraft({ ...draft, ...p }); setLesson(null); };
+  const [read, setRead] = useState(null); // {text, result, sheets: [{key, draft, split}]}
   const submit = async (e) => {
     e.preventDefault();
     const result = await readRequest(text);
-    setRead(result);
-    setDraft(result.draft);
-    setLesson(null);
+    setRead({ text, result, sheets: [{ key: newId('phieu'), draft: result.draft }] });
   };
-  const pair = draft && PAIRINGS.find((p) => p.sensorId === draft.sensorId && p.actuatorId === draft.actuatorId);
-  const refs = draft ? findReferences(draft) : [];
+  const take = (options, split) => setRead({ ...read, sheets: options.map((o) => ({ key: newId('phieu'), draft: { ...read.result.draft, ...o }, split })) });
+  const { result, sheets = [] } = read ?? {};
+  // Sửa câu yêu cầu thì phiếu và kết quả kiểm chứng cũ không còn đúng nữa.
+  const stale = read && read.text !== text;
   return (
     <>
       <form class="ask" onSubmit={submit}>
@@ -101,31 +98,73 @@ function Architect({ engine, engineState, mine, saveMine }) {
           {EXAMPLES.map((x) => <button type="button" key={x} onClick={() => setText(x)}>{x}</button>)}
         </div>
       )}
-      {read && (
-        <div class="spec">
-          {read.blocked.length > 0 && (
+      {stale && <p class="notice" role="status">Yêu cầu đã đổi. Bấm Đọc yêu cầu để lập phiếu mới.</p>}
+      {read && !stale && (
+        <>
+          {result.problem && (
             <div class="notice" role="status">
-              <h2>Phần chưa làm được</h2>
-              <ul>{read.blocked.map((b) => <li key={b.name}><b>{b.name}.</b> {b.reason}</li>)}</ul>
-              {pair && <p>Bài bên dưới sẽ không có các phần này.</p>}
+              <h2>Cần thầy cô quyết định</h2>
+              <p>{result.problem}</p>
+              {result.blocked.length > 0 && <ul aria-label="Phần chưa làm được">{result.blocked.map((b) => <li key={b.name}><b>{b.name}.</b> {b.reason}</li>)}</ul>}
+              {result.options.length > 1 && (
+                <>
+                  <ul class="pick">
+                    {result.options.map((o) => <li key={o.actuatorId}><span><b>{pairName(o)}.</b> {ruleOf(o)}</span><button type="button" class="btn small" onClick={() => take([o])}>Chỉ làm bài này</button></li>)}
+                  </ul>
+                  <button type="button" class="btn" onClick={() => take(result.options, true)}>Tách thành {result.options.length} phiếu riêng</button>
+                </>
+              )}
             </div>
           )}
-          {read.problem && !pair && <p class="alert" role="alert">{read.problem}</p>}
-          <h2>Phiếu đặc tả, thầy cô xem và sửa</h2>
-          <div class="spec-grid">
-            <Select label="Cảm biến" value={draft.sensorId} onChange={(v) => change({ sensorId: v, actuatorId: PAIRINGS.some((p) => p.sensorId === v && p.actuatorId === draft.actuatorId) ? draft.actuatorId : null })} options={Object.values(SENSORS).map((s) => [s.id, s.name])} />
-            <Select label="Thiết bị điều khiển" value={draft.actuatorId} onChange={(v) => change({ actuatorId: v })} options={PAIRINGS.filter((p) => !draft.sensorId || p.sensorId === draft.sensorId).map((p) => [p.actuatorId, ACTUATORS[p.actuatorId].name])} />
-            <Select label="Lớp" value={draft.grade} onChange={(v) => change({ grade: v && Number(v) })} options={[6, 7, 8, 9, 10, 11, 12].map((g) => [g, String(g)])} />
-            <Select label="Môn" value={draft.subject} onChange={(v) => change({ subject: v })} options={SUBJECTS.map((s) => [s, s])} />
-            <Select label="Bộ sách" value={draft.series} onChange={(v) => change({ series: v })} options={SERIES.map((s) => [s, s])} />
-          </div>
-          <label class="field"><span>Mục tiêu, mỗi dòng một mục tiêu</span><textarea rows={2} value={draft.objectives.join('\n')} onInput={(e) => change({ objectives: e.currentTarget.value.split('\n').slice(0, 5) })} /></label>
-          <Curriculum refs={refs} />
-          {pair && !lesson && <button type="button" class="btn primary" onClick={() => setLesson(draftToLesson({ ...draft, objectives: draft.objectives.map((o) => o.trim()).filter(Boolean) }, newId('bai')))}>Dựng và kiểm chứng</button>}
+          {sheets.map((s, i) => <SpecSheet key={s.key} {...{ engine, engineState, mine, saveMine, result, split: s.split }} first={s.draft} no={s.split && `Phiếu ${i + 1} trong ${sheets.length}`} />)}
+        </>
+      )}
+    </>
+  );
+}
+
+const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** Một phiếu, một mô phỏng. Sửa bất cứ ô nào là bỏ xác nhận và kiểm chứng cũ. */
+function SpecSheet({ engine, engineState, mine, saveMine, result, first, split, no }) {
+  const [draft, setDraft] = useState(first);
+  const [accepted, setAccepted] = useState(false);
+  const [lesson, setLesson] = useState(null);
+  const change = (p) => { setDraft({ ...draft, ...p }); setAccepted(false); setLesson(null); };
+  const { rule, missing, notes } = scopeOf(result, draft);
+  const heading = no ? (rule ? `${no}: ${lowerFirst(pairName(draft))}` : no) : 'Phiếu đặc tả, thầy cô xem và sửa';
+  const ready = !missing.length && (!notes.length || accepted);
+  const found = (key, label) => (result.choices[key].length > 1 && !draft[key] ? `${label} (cần chọn)` : label);
+  return (
+    <section class="spec" aria-label={heading}>
+      <h2>{heading}</h2>
+      <div class="spec-grid">
+        <Select label="Cảm biến" value={draft.sensorId} onChange={(v) => change({ sensorId: v, actuatorId: !v || PAIRINGS.some((p) => p.sensorId === v && p.actuatorId === draft.actuatorId) ? draft.actuatorId : null })} options={Object.values(SENSORS).map((s) => [s.id, s.name])} />
+        <Select label="Thiết bị điều khiển" value={draft.actuatorId} onChange={(v) => change({ actuatorId: v })} options={PAIRINGS.filter((p) => !draft.sensorId || p.sensorId === draft.sensorId).map((p) => [p.actuatorId, ACTUATORS[p.actuatorId].name])} />
+        <Select label={found('grade', 'Lớp')} value={draft.grade} onChange={(v) => change({ grade: v && Number(v) })} options={Array.from({ length: 12 }, (_, i) => [i + 1, String(i + 1)])} />
+        <Select label={found('subject', 'Môn')} value={draft.subject} onChange={(v) => change({ subject: v })} options={SUBJECTS.map((s) => [s, s])} />
+        <Select label={found('series', 'Bộ sách')} value={draft.series} onChange={(v) => change({ series: v })} options={SERIES.map((s) => [s, s])} />
+      </div>
+      <label class="field"><span>Mục tiêu, mỗi dòng một mục tiêu</span><textarea rows={2} value={draft.objectives.join('\n')} onInput={(e) => change({ objectives: e.currentTarget.value.split('\n').slice(0, 5) })} /></label>
+      <Curriculum refs={findReferences(draft)} />
+      {rule && (
+        <div class="scope">
+          <h3>Bài này chỉ có</h3>
+          <p><b>{rule}</b> Một cảm biến, một thiết bị, một bo Arduino Nano. Điều gì không ghi ở đây thì không có trong bài.</p>
         </div>
       )}
+      {notes.length > 0 && (
+        <div class="notice">
+          <h3>Khác với yêu cầu của thầy cô</h3>
+          <ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+          {split && <p>Các phiếu khác được dựng, kiểm chứng và giao riêng.</p>}
+          <label class="check"><input type="checkbox" checked={accepted} onChange={(e) => { setAccepted(e.currentTarget.checked); setLesson(null); }} /> Tôi đã đọc và đồng ý dựng bài trong phạm vi này.</label>
+        </div>
+      )}
+      {missing.length > 0 && <ul class="missing">{missing.map((m) => <li key={m}>{m}</li>)}</ul>}
+      {ready && !lesson && <button type="button" class="btn primary" onClick={() => setLesson(approveDraft(result, draft, { accepted, id: newId('bai') }))}>Dựng và kiểm chứng</button>}
       {lesson && <Verify key={lesson.id} {...{ engine, engineState, lesson, mine, saveMine }} />}
-    </>
+    </section>
   );
 }
 
