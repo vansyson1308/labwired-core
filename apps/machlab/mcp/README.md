@@ -103,18 +103,57 @@ Vì vậy đây là lớp mỏng gọi đúng worker, WASM và ELF của bản w
 
 ## Nối với MCP của CAD3D
 
-Chép `integration/config.example.json`, điền đường dẫn thật và tên công cụ nhập của CAD, rồi:
+Phép thử chạy hai máy chủ thật trong cùng một lần. Mạch Lab chạy firmware và xuất hai tín hiệu; CAD3D nhập, rồi trả từng khung LightDock. Không cần đăng nhập Claude hay Codex.
+
+Cần: Node 22 trở lên, engine đã dựng (`npm run engine`), Rust, và một checkout của [cad3d](https://github.com/vansyson1308/cad3d) ở nhánh có LightDock. Checkout đó chỉ để đọc.
+
+Linux, macOS, đứng ở `apps/machlab/mcp`:
 
 ```bash
-npm run integration -- --config cau-hinh.json --report bao-cao.json
+npm run integration:real -- --cad-checkout "/home/ban/du an/cad3d" --out out/hai-mcp
 ```
 
-Trong `cad.steps`, `"$trace"` là đối tượng JSON, `"$text"` là nguyên văn tệp, `"$file"` là đường dẫn tệp tạm. Kịch bản chạy firmware, đưa tín hiệu cho CAD, rồi đòi CAD trả lại đúng 11 giá trị `outputs`, đổi ở mẫu 6 và 11.
+Windows PowerShell:
 
-| `status` | Nghĩa | Mã thoát |
-|---|---|---|
-| `passed` | CAD trả lại đúng dãy của firmware | 0 |
-| `skipped` | CAD chưa sẵn sàng, xem `reason` | 0 |
-| `failed` | CAD hoặc firmware trả sai | 1 |
+```powershell
+node integration/two-servers.mjs --require-real --cad-checkout "C:\Users\ban\Du an\cad3d" --out out\hai-mcp
+```
 
-**Trạng thái ngày 23/12/2026: `skipped`, lí do "cad_capabilities chưa khai hsa.light-trace".** Đã chạy với `cad3d-mcp` thật, dựng từ `cad3d` ở `db9f72d`: hai máy chủ cùng kết nối, firmware chạy và xuất tín hiệu, nhưng CAD chưa có công cụ nhập. Test tự động dùng máy chủ giả ghi nhãn `fixture-khong-phai-cad3d`, không phải bằng chứng đã nối.
+Muốn dùng tệp cấu hình thì chép `integration/config.example.json` (Windows: `config.example.windows.json`) rồi thay `--cad-checkout` bằng `--config`.
+
+Kịch bản tự dựng `cad3d-mcp` và `plate-studio` bằng `cargo build --release --locked`, để biết chắc tệp chạy khớp commit. Lần đầu mất vài phút.
+
+### Kiểm những gì
+
+- 22 khung: 11 mẫu, hai cấu hình. Trạng thái đèn đọc từ `led.on` của `cad_light_frame`, không từ `outputs` mà CAD dội lại khi nhập.
+- Mỗi khung phải đúng dự án, đúng tín hiệu, đúng số mẫu, đúng mức sáng, và dự án không đổi phiên bản.
+- Mẫu 7 cùng mức 51: một ngưỡng tắt, hai ngưỡng sáng.
+- 10 ảnh, mẫu 1, 3, 6, 7, 11. Đèn sáng hay tắt được đếm bằng điểm ảnh, không đọc chữ trên ảnh.
+- 44 ca phải bị từ chối: sai SHA, sửa mẫu 7, nhầm dự án, sai số mẫu, 22 tệp âm của CAD3D và 12 cách viết JSON sai.
+
+Sửa mẫu 7 rồi **tính lại SHA** thì CAD nhận, vì tệp vẫn nguyên vẹn theo SHA mới. Chỉ `lab_verify_trace` phát hiện được, vì nó chạy lại firmware.
+
+### Kết quả
+
+| `status` | Nghĩa | Mã thoát thường | Với `--require-real` |
+|---|---|---|---|
+| `passed` | Luồng đúng và đủ bằng chứng hai bên là bản thật | 0 | 0 |
+| `unproven` | Luồng đúng nhưng thiếu bằng chứng, ví dụ máy chủ giả hoặc còn tệp chưa commit | 0 | 1 |
+| `skipped` | Chưa chạy được vì thiếu CAD | 0 | 1 |
+| `failed` | Có gì đó sai, xem `reason` | 1 | 1 |
+
+Bằng chứng là commit sạch của hai repo, tệp CAD do cargo vừa dựng từ checkout đó, và mã băm engine, ELF, bo khớp tệp trên đĩa. Tên mà máy chủ tự xưng không được tính.
+
+Thư mục `--out` có `report.json`, `log.txt`, stderr của hai máy chủ, hai tín hiệu nguyên văn, 10 ảnh và `SHA256SUMS`. Tiến trình con chỉ nhận biến hệ thống cần thiết, không nhận toàn bộ môi trường của bạn.
+
+`--explore` chỉ liệt kê công cụ của máy chủ CAD. `--timeout` là hạn giờ mỗi lần gọi, mặc định 120 giây.
+
+Phép kiểm thứ hai, do bên QC viết riêng:
+
+```bash
+node integration/lightdock-qc.mjs "$PWD/server.mjs" "/home/ban/du an/cad3d/apps/target/release/cad3d-mcp" out/qc
+```
+
+Workflow [`machlab-two-mcp`](../../../.github/workflows/machlab-two-mcp.yml) chạy cả hai phép kiểm trên Linux và Windows, ở SHA cố định. Nó tùy chọn, không phải điều kiện của bài học.
+
+Lịch sử các cặp đã thử: [`docs/hardware-studio-progress.md`](../../../docs/hardware-studio-progress.md). `npm test` dùng máy chủ giả để thử chính kịch bản; xanh ở đó không phải bằng chứng đã nối.

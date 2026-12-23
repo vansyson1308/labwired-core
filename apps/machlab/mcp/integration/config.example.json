@@ -1,17 +1,3 @@
 {
-  "mcpServers": {
-    "lab": {
-      "command": "node",
-      "args": ["/duong/dan/labwired-core/apps/machlab/mcp/server.mjs"]
-    },
-    "cad": {
-      "command": "/duong/dan/toi/may-chu-mcp-cad3d",
-      "args": []
-    }
-  },
-  "cad": {
-    "steps": [
-      { "tool": "ten_cong_cu_nhap_cua_cad", "arguments": { "trace": "$trace" } }
-    ]
-  }
+  "cadCheckout": "/home/ban/du an/cad3d"
 }

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { LIGHT_EXPERIMENT, captureLightTrace, formatLightTrace, isLightLesson, packLightTrace, parseLightTrace, readLightTrace, verifyLightTrace } from '../src/data/light-trace.js';
 import { EngineClient } from '../src/data/engine.js';
 import { APP, readLab } from '../tools/lab-files.mjs';
@@ -74,6 +75,34 @@ describe('hợp đồng light-trace/v1', () => {
     assert.throws(() => readLightTrace(JSON.stringify(golden).padEnd(64 * 1024 + 1)), { code: 'too-big' });
     assert.throws(() => readLightTrace(new Uint8Array([0x7b, 0xff, 0x7d])), { code: 'corrupt' });
     for (const text of ['', '{', '[]', 'null', '1']) assert.throws(() => readLightTrace(text), { name: 'FileError' }, text);
+  });
+  // cad3d/ là bản sao nguyên văn từ repo CAD3D. Hai bên phải nhận và từ chối cùng một tập tệp.
+  const cad = new Ajv2020({ strict: true }).compile(json('cad3d/schema.json'));
+  const OUTSIDE_SCHEMA = ['thresholds-crossed', 'missing-sample']; // hai luật JSON Schema không diễn đạt được
+  const theirs = json('cad3d/rejected.json');
+  test('bộ ca âm của CAD3D đủ 22 tệp', () => assert.equal(theirs.length, 22));
+  for (const { name, file } of theirs) {
+    test(`từ chối tệp âm của CAD3D: ${name}`, () => {
+      assert.throws(() => readLightTrace(file), { name: 'FileError' });
+      assert.throws(() => readLightTrace(new TextEncoder().encode(file)), { name: 'FileError' });
+      const outside = OUTSIDE_SCHEMA.includes(name);
+      assert.deepEqual([schema(JSON.parse(file)), cad(JSON.parse(file))], [outside, outside]);
+    });
+  }
+  test('hai schema cho cùng phán quyết trên mọi tệp mẫu và mọi ca sửa', () => {
+    const files = [...readdirSync(DIR).filter((n) => n.startsWith('fixture')).map(json), ...Object.values(bad).map((change) => ({ ...golden, ...change }))];
+    for (const key of Object.keys(golden)) files.push(Object.fromEntries(Object.entries(golden).filter(([k]) => k !== key)));
+    for (const file of files) assert.equal(cad(file), schema(file), JSON.stringify(file));
+    assert.deepEqual(Object.keys(json('cad3d/schema.json').properties).sort(), Object.keys(golden).sort());
+  });
+  for (const { name, file } of json('rejected-text.json')) {
+    test(`từ chối cách viết mà CAD3D không nhận: ${name}`, () => {
+      assert.throws(() => readLightTrace(file), { name: 'FileError' });
+      assert.throws(() => readLightTrace(new TextEncoder().encode(file)), { name: 'FileError' });
+    });
+  }
+  test('khoảng trắng và xuống dòng không làm tệp hỏng', () => {
+    for (const text of [JSON.stringify(golden, null, 2), `${JSON.stringify(golden)} \r\n`]) assert.deepEqual(readLightTrace(text), golden);
   });
   test('thiếu bất kỳ trường nào cũng bị từ chối', () => {
     for (const key of Object.keys(golden)) {

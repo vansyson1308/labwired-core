@@ -11,7 +11,8 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "integration": "node integration/two-servers.mjs"
+    "integration": "node integration/two-servers.mjs",
+    "integration:real": "node integration/two-servers.mjs --require-real"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

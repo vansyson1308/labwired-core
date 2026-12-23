@@ -1,129 +1,144 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-// Nối hai máy chủ MCP: Mạch Lab chạy firmware và đóng gói tín hiệu, CAD nhập vào.
+// Chạy hai máy chủ MCP thật trong cùng một lần: Mạch Lab chạy firmware và đóng gói
+// tín hiệu, CAD3D nhập rồi phát lại từng mẫu trên LightDock.
 //
-//   node integration/two-servers.mjs --config cau-hinh.json [--report bao-cao.json]
+//   node integration/two-servers.mjs --config cau-hinh.json [--out thu-muc]
+//   node integration/two-servers.mjs --cad-checkout duong/dan/cad3d --require-real
+//   node integration/two-servers.mjs --config cau-hinh.json --explore
 //
-// Kết quả: passed | skipped | failed. CAD chưa sẵn sàng là skipped, có lý do; không
-// bao giờ tính là đạt. Không nằm trong CI bắt buộc.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// status:
+//   passed    luồng đúng VÀ đủ bằng chứng hai bên là bản thật
+//   unproven  luồng đúng nhưng thiếu bằng chứng, ví dụ máy chủ giả
+//   skipped   chưa chạy được vì thiếu CAD
+//   failed    có gì đó sai
+// --require-real: mọi thứ khác passed đều thoát mã 1. Không nằm trong CI bắt buộc.
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { SERVER, buildCad, labEvidence, missingEvidence } from './evidence.mjs';
+import { CAD_TOOLS, LAB_TOOLS, runLightFlow, sha256 } from './light-flow.mjs';
+import { Session } from './session.mjs';
 
-const SAMPLES = [80, 49, 51, 48, 52, 20, 51, 49, 52, 48, 80];
-const EXPECTED = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0];
-const CONTRACT = 'hsa.light-trace';
-const { values } = parseArgs({ options: { config: { type: 'string' }, report: { type: 'string' } } });
-if (!values.config) {
-  console.error('Dùng: node integration/two-servers.mjs --config cau-hinh.json [--report bao-cao.json]. Mẫu: integration/config.example.json');
-  process.exit(2);
-}
+const text = { type: 'string' };
+const flag = { type: 'boolean', default: false };
+const { values } = parseArgs({ options: { config: text, 'cad-checkout': text, out: text, timeout: { ...text, default: '120' }, 'require-real': flag, explore: flag } });
+const CONTRACTS = resolve(import.meta.dirname, '../../tests/contracts/light-trace-v1');
+const CAD_CONTRACTS = 'apps/lightdock/tests/contracts/light-trace-v1';
 
 class Skip extends Error {}
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const check = (condition, message) => { if (!condition) throw new Error(message); };
-const clients = [];
+const usage = (message) => { console.error(`${message}\nMẫu cấu hình: integration/config.example.json`); process.exit(2); };
+if (!values.config && !values['cad-checkout']) usage('Cần --config hoặc --cad-checkout.');
+const timeoutMs = Number(values.timeout) * 1000;
+if (!(timeoutMs > 0)) usage('--timeout: cần số giây lớn hơn 0.');
 
-async function connect(role, spec) {
-  const client = new Client({ name: 'machlab-two-servers', version: '1' });
-  clients.push(client);
-  await client.connect(new StdioClientTransport({ command: spec.command, args: spec.args ?? [], env: { ...process.env, ...spec.env }, cwd: spec.cwd, stderr: 'inherit' }), { timeout: 30000 });
-  report.servers[role] = client.getServerVersion();
-  return client;
+let config;
+try {
+  config = values.config ? JSON.parse(readFileSync(values.config, 'utf8')) : {};
+} catch (error) {
+  usage(`Không đọc được cấu hình: ${error.message}`);
 }
+const servers = config.mcpServers ?? {};
+for (const [role, spec] of Object.entries(servers)) if (spec.env) usage(`mcpServers.${role}.env: không hỗ trợ. Tiến trình con chỉ nhận biến hệ thống cần thiết.`);
+if (config.cad?.steps) usage('cad.steps là cấu hình cũ. Bỏ đi: luồng LightDock giờ có sẵn trong kịch bản.');
+const checkout = values['cad-checkout'] ?? config.cadCheckout;
 
-/** Kết quả có cấu trúc, hoặc JSON trong khối chữ đầu tiên. */
-async function call(client, name, args) {
-  const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 120000 });
-  const text = result.content?.find((c) => c.type === 'text')?.text ?? '';
-  if (result.isError) throw new Error(`${name}: ${text.slice(0, 500)}`);
-  if (result.structuredContent) return result.structuredContent;
-  try { return JSON.parse(text); } catch { return { text }; }
-}
-
-/** Tìm mọi giá trị của một trường, ở bất kỳ độ sâu nào. */
-function* find(value, key) {
-  if (value === null || typeof value !== 'object') return;
-  for (const [k, v] of Object.entries(value)) {
-    if (k === key) yield v;
-    yield* find(v, key);
-  }
-}
-
-const fill = (value, vars) => {
-  if (typeof value === 'string') return Object.hasOwn(vars, value) ? vars[value] : value;
-  if (Array.isArray(value)) return value.map((v) => fill(v, vars));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, vars)]));
-  return value;
-};
+const out = resolve(values.out ?? 'out/hai-mcp');
+mkdirSync(out, { recursive: true });
+const logFile = join(out, 'log.txt');
+writeFileSync(logFile, '');
+const log = (line) => { appendFileSync(logFile, `${line}\n`); console.error(line); };
+const checksums = {};
+const save = (name, data) => { writeFileSync(join(out, name), data); checksums[name] = sha256(data); };
 
 const report = {
-  schema: 'machlab.two-servers-report', version: 1, status: 'failed', reason: null, servers: {}, steps: [],
-  rerun: `node integration/two-servers.mjs --config ${values.config}${values.report ? ` --report ${values.report}` : ''}`,
+  schema: 'machlab.two-servers-report', version: 2, status: 'failed', reason: null, missingEvidence: [],
+  startedAt: new Date().toISOString(), platform: `${process.platform}-${process.arch}`, node: process.version,
+  scope: 'Mô phỏng firmware và khung hình CAD. Không phải bo thật, không phải vỏ đã gia công.',
+  lab: null, cad: null, steps: [], result: null, files: checksums,
+  rerun: `node integration/two-servers.mjs ${process.argv.slice(2).map((a) => (/^[\w./:\\=-]+$/.test(a) ? a : JSON.stringify(a))).join(' ')}`,
 };
-const done = (step, detail) => { report.steps.push({ step, ...detail }); console.error(`  đạt  ${step}`); };
-const work = mkdtempSync(join(tmpdir(), 'light-trace-'));
+const step = (name, detail = {}) => { report.steps.push({ step: name, ...detail }); log(`  đạt  ${name}`); };
 
+const work = mkdtempSync(join(tmpdir(), 'hai-mcp-'));
+const sessions = [];
+const cancel = new AbortController();
+const stop = () => { cancel.abort(); for (const s of sessions) s.close(); };
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);
+
+async function open(role, spec, tools) {
+  const session = new Session(role, spec, { log: join(out, `${role}.stderr.txt`), timeoutMs });
+  sessions.push(session);
+  const server = await session.open();
+  report[role] = { ...report[role], server };
+  const missing = tools.filter((t) => !session.tools.includes(t));
+  return { session, missing };
+}
+
+/** Bản sao hợp đồng trong repo này phải giống từng byte bản của checkout CAD. */
+function badFiles() {
+  const read = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+  if (checkout) {
+    for (const name of ['rejected.json', 'schema.json']) {
+      if (read(join(CONTRACTS, 'cad3d', name)) !== read(join(checkout, CAD_CONTRACTS, name))) throw new Error(`Bản sao ${name} khác hợp đồng trong checkout CAD3D`);
+    }
+  }
+  return ['cad3d/rejected.json', 'rejected-text.json'].flatMap((name) => JSON.parse(read(join(CONTRACTS, name))));
+}
+
+const evidence = {};
+const labSpec = servers.lab ?? { command: process.execPath, args: [SERVER] };
+let cadSpec = servers.cad;
 try {
-  const config = JSON.parse(readFileSync(values.config, 'utf8'));
-  check(config.mcpServers?.lab?.command, 'Cấu hình thiếu mcpServers.lab');
+  evidence.lab = await labEvidence();
+  const { firmware: _, ...shown } = evidence.lab;
+  report.lab = shown;
+  if (checkout) {
+    if (!existsSync(join(checkout, 'apps/cad3d-mcp/Cargo.toml'))) throw new Skip(`Checkout CAD3D không có apps/cad3d-mcp: ${checkout}`);
+    log('Dựng cad3d-mcp và plate-studio bằng cargo…');
+    const built = await buildCad(checkout, { log: (t) => appendFileSync(logFile, t), signal: cancel.signal });
+    evidence.cad = { ...built.evidence, command: built.command };
+    report.cad = built.evidence;
+    cadSpec ??= { command: built.command };
+  }
+  const lab = await open('lab', labSpec, LAB_TOOLS);
+  if (lab.missing.length) throw new Error(`Mạch Lab thiếu công cụ ${lab.missing.join(', ')}`);
 
-  const lab = await connect('lab', config.mcpServers.lab);
-  const run = await call(lab, 'lab_run_light', { preset: 'bat40-tat60', samples: SAMPLES });
-  check(same(run.outputs, EXPECTED) && same(run.changesAt, [6, 11]), `lab_run_light trả ${JSON.stringify(run.outputs)}`);
-  done('lab_run_light', { outputs: run.outputs, changesAt: run.changesAt });
-  const exported = await call(lab, 'lab_export_trace', { preset: 'bat40-tat60', samples: SAMPLES });
-  check(exported.trace.source === 'labwired-wasm' && same(exported.trace.outputs, run.outputs), 'Tín hiệu xuất ra khác lần chạy');
-  done('lab_export_trace', { sha256: exported.sha256, engineSha256: exported.trace.engineSha256 });
-
-  const spec = config.mcpServers.cad;
-  if (!spec?.command) throw new Skip('Cấu hình chưa có mcpServers.cad');
+  if (!cadSpec?.command) throw new Skip('Chưa có CAD3D: thêm cadCheckout hoặc mcpServers.cad');
   let cad;
   try {
-    cad = await connect('cad', spec);
+    cad = await open('cad', { ...cadSpec, args: [...(cadSpec.args ?? []), '--data-dir', join(work, 'cad')] }, CAD_TOOLS);
   } catch (error) {
     throw new Skip(`Không mở được máy chủ CAD: ${error.message}`);
   }
-  const names = [];
-  let cursor;
-  do {
-    const page = await cad.listTools({ cursor });
-    names.push(...page.tools.map((t) => t.name));
-    cursor = page.nextCursor;
-  } while (cursor);
-  if (!names.includes('cad_capabilities')) throw new Skip('Máy chủ CAD chưa có cad_capabilities');
-  if (!JSON.stringify(await call(cad, 'cad_capabilities', {})).includes(CONTRACT)) throw new Skip(`cad_capabilities chưa khai ${CONTRACT}`);
-  const steps = config.cad?.steps;
-  if (!steps?.length) throw new Skip(`CAD đã khai ${CONTRACT}. Điền cad.steps trong cấu hình; công cụ hiện có: ${names.join(', ')}`);
-  const missing = steps.filter((s) => !names.includes(s.tool)).map((s) => s.tool);
-  if (missing.length) throw new Skip(`Máy chủ CAD chưa có công cụ ${missing.join(', ')}`);
-
-  const file = join(work, exported.fileName);
-  writeFileSync(file, exported.text);
-  const answers = [];
-  for (const step of steps) {
-    answers.push(await call(cad, step.tool, fill(step.arguments ?? {}, { $trace: exported.trace, $text: exported.text, $file: file })));
-    done(step.tool, {});
+  if (values.explore) {
+    report.cad.tools = cad.session.tools;
+    if (cad.session.tools.includes('cad_capabilities')) {
+      const { images: _images, ...capabilities } = await cad.session.call('cad_capabilities');
+      report.cad.capabilities = capabilities;
+    }
+    throw new Skip('Chế độ khám phá: chỉ liệt kê công cụ, không đối chiếu gì');
   }
-  const outputs = [...find(answers, 'outputs')];
-  check(outputs.length, 'CAD đã nhận tệp nhưng không trả "outputs", nên không đối chiếu được. Thêm một bước đọc lại vào cad.steps.');
-  for (const seen of outputs) check(same(seen, EXPECTED), `CAD phát lại khác firmware: ${JSON.stringify(seen)}`);
-  const last = outputs.at(-1);
-  const changes = last.flatMap((v, i) => (v === (i ? last[i - 1] : 0) ? [] : [i + 1]));
-  check(last.length === 11 && same(changes, [6, 11]), 'CAD không đổi trạng thái ở mẫu 6 và 11');
-  done('đối chiếu 11 đầu ra, mẫu 6 và 11', { outputs: last, changesAt: changes });
-  report.status = 'passed';
+  if (cad.missing.includes('cad_capabilities') || cad.missing.length > 1) throw new Skip(`Máy chủ CAD thiếu ${cad.missing.join(', ')}`);
+  if (cad.missing.length) throw new Error(`Máy chủ CAD thiếu ${cad.missing.join(', ')}, không đọc được đèn`);
+
+  report.result = await runLightFlow({ lab: lab.session, cad: cad.session, save, step }, badFiles());
+  report.missingEvidence = missingEvidence({ ...evidence, labSpec, cadSpec, flow: report.result });
+  report.status = report.missingEvidence.length ? 'unproven' : 'passed';
+  report.reason = report.missingEvidence.length ? `Luồng đúng, nhưng chưa phải bằng chứng thật: ${report.missingEvidence.join('; ')}` : null;
 } catch (error) {
   report.status = error instanceof Skip ? 'skipped' : 'failed';
   report.reason = error.message;
 } finally {
-  await Promise.allSettled(clients.map((c) => c.close()));
-  rmSync(work, { recursive: true, force: true });
+  await Promise.allSettled(sessions.map((s) => s.close()));
+  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
-if (values.report) writeFileSync(resolve(values.report), `${JSON.stringify(report, null, 2)}\n`);
+for (const [role, s] of Object.entries({ lab: report.lab, cad: report.cad })) if (s?.commit) log(`${role}  ${s.commit}${s.clean ? '' : ' (có tệp chưa commit)'}`);
+log(`${report.status}${report.reason ? `: ${report.reason}` : ''}`);
+writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+writeFileSync(join(out, 'SHA256SUMS'), Object.entries(checksums).map(([name, sha]) => `${sha}  ${name}\n`).join(''));
 console.log(JSON.stringify(report, null, 2));
-process.exitCode = report.status === 'failed' ? 1 : 0;
+process.exitCode = report.status === 'failed' || (values['require-real'] && report.status !== 'passed') ? 1 : 0;
