@@ -13,7 +13,7 @@ Bên đọc phải tự kiểm ba điều này:
 2. `onBelow` ≤ `offAtOrAbove`.
 3. `samples` và `outputs` dài bằng nhau.
 
-Không ép kiểu: `true`, `"1"` và `1.5` đều bị từ chối.
+Không ép kiểu: `true`, `"1"` và `1.5` đều bị từ chối. Cách viết cũng tính: `80.0`, `8e1`, `-0`, khóa ghi hai lần và BOM ở đầu đều bị từ chối, vì có bộ đọc JSON nhận, có bộ đọc không. Các ca đó ở `rejected-text.json`; bộ ca âm của CAD3D ở `cad3d/`.
 
 ## Cách đọc
 

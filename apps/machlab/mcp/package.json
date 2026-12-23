@@ -1,0 +1,24 @@
+{
+  "name": "machlab-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP qua STDIO: chạy bài đèn Mạch Lab bằng firmware thật",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "integration": "node integration/two-servers.mjs",
+    "integration:real": "node integration/two-servers.mjs --require-real"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}
