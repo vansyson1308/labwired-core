@@ -86,10 +86,13 @@ Mọi kết quả có `apiVersion: 1` và `outputSchema`. Tham số lạ bị t�
 | `lab_compare_light` | Cùng một dãy, hai cặp ngưỡng, mẫu nào khác nhau |
 | `lab_export_trace` | Tín hiệu [hsa.light-trace v1](../tests/contracts/light-trace-v1/README.md), nguyên văn và mã băm |
 | `lab_verify_trace` | Chạy lại firmware theo một tín hiệu, chỉ mẫu bị sửa |
+| `lab_run_digit` | Thử nghiệm [MORPH ONE](../morph-one/README.md): một chữ số bảy đoạn, mức bảy chân từng mẫu |
+| `lab_export_segment_trace` | Thử nghiệm: tín hiệu [hsa.segment-trace v1](../tests/contracts/segment-trace-v1/README.md) |
+| `lab_verify_segment_trace` | Thử nghiệm: chạy lại firmware chữ số theo một tín hiệu |
 
 Giới hạn: 24 mẫu mỗi lần, hai phiên chạy cùng lúc, tám phiên chờ, 20 giây mỗi lần, tin tối đa 1 MiB.
 
-Máy chủ không nhận mã, đường dẫn, địa chỉ hay lệnh; không ghi tệp và không đọc bài làm của học sinh. Nó chỉ chạy ELF trong `firmware/prebuilt`, đã khớp mã băm. Log ra stderr.
+Máy chủ không nhận mã, đường dẫn, địa chỉ hay lệnh; không ghi tệp và không đọc bài làm của học sinh. Nó chỉ chạy ELF trong `firmware/prebuilt` và `morph-one/firmware/prebuilt`, đã khớp mã băm. Log ra stderr.
 
 ## Vì sao không dùng `@labwired/mcp`
 
@@ -146,7 +149,7 @@ Bằng chứng là commit sạch của hai repo, tệp CAD do cargo vừa dựng
 
 Thư mục `--out` có `report.json`, `log.txt`, stderr của hai máy chủ, hai tín hiệu nguyên văn, 10 ảnh và `SHA256SUMS`. Tiến trình con chỉ nhận biến hệ thống cần thiết, không nhận toàn bộ môi trường của bạn.
 
-`--explore` chỉ liệt kê công cụ của máy chủ CAD. `--timeout` là hạn giờ mỗi lần gọi, mặc định 120 giây.
+`--flow digit` (hoặc `npm run integration:digit`) chạy luồng chữ số thay cho đèn; CAD3D chưa có phần này nên hiện trả `skipped`. `--explore` chỉ liệt kê công cụ của máy chủ CAD. `--timeout` là hạn giờ mỗi lần gọi, mặc định 120 giây.
 
 Phép kiểm thứ hai, do bên QC viết riêng:
 

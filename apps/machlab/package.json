@@ -10,7 +10,8 @@
   },
   "scripts": {
     "firmware": "node firmware/build.mjs",
-    "firmware:check": "node firmware/build.mjs --check",
+    "firmware:morph": "node morph-one/firmware/build.mjs",
+    "firmware:check": "node firmware/build.mjs --check && node morph-one/firmware/build.mjs --check",
     "engine": "node tools/build-engine.mjs",
     "build": "node tools/build.mjs",
     "serve": "node tools/serve.mjs",
@@ -18,6 +19,8 @@
     "test:browser": "node --test browser-test/*.test.mjs",
     "export:light-trace": "node tools/light-trace.mjs export",
     "verify:light-trace": "node tools/light-trace.mjs verify",
+    "export:segment-trace": "node morph-one/cli.mjs export",
+    "verify:segment-trace": "node morph-one/cli.mjs verify",
     "samples": "node tools/make-samples.mjs",
     "measure": "node tools/measure.mjs"
   },

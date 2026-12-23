@@ -6,6 +6,7 @@
 //   node integration/two-servers.mjs --config cau-hinh.json [--out thu-muc]
 //   node integration/two-servers.mjs --cad-checkout duong/dan/cad3d --require-real
 //   node integration/two-servers.mjs --config cau-hinh.json --explore
+//   --flow digit: chữ số bảy đoạn MORPH ONE thay cho đèn
 //
 // status:
 //   passed    luồng đúng VÀ đủ bằng chứng hai bên là bản thật
@@ -18,18 +19,21 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { SERVER, buildCad, labEvidence, missingEvidence } from './evidence.mjs';
-import { CAD_TOOLS, LAB_TOOLS, runLightFlow, sha256 } from './light-flow.mjs';
+import * as digit from './digit-flow.mjs';
+import * as light from './light-flow.mjs';
 import { Session } from './session.mjs';
 
 const text = { type: 'string' };
 const flag = { type: 'boolean', default: false };
-const { values } = parseArgs({ options: { config: text, 'cad-checkout': text, out: text, timeout: { ...text, default: '120' }, 'require-real': flag, explore: flag } });
+const { values } = parseArgs({ options: { config: text, 'cad-checkout': text, out: text, timeout: { ...text, default: '120' }, 'require-real': flag, explore: flag, flow: { ...text, default: 'light' } } });
+const flow = { light, digit }[values.flow];
 const CONTRACTS = resolve(import.meta.dirname, '../../tests/contracts/light-trace-v1');
 const CAD_CONTRACTS = 'apps/lightdock/tests/contracts/light-trace-v1';
 
 class Skip extends Error {}
 const usage = (message) => { console.error(`${message}\nMẫu cấu hình: integration/config.example.json`); process.exit(2); };
 if (!values.config && !values['cad-checkout']) usage('Cần --config hoặc --cad-checkout.');
+if (!flow) usage('--flow: light hoặc digit.');
 const timeoutMs = Number(values.timeout) * 1000;
 if (!(timeoutMs > 0)) usage('--timeout: cần số giây lớn hơn 0.');
 
@@ -50,10 +54,10 @@ const logFile = join(out, 'log.txt');
 writeFileSync(logFile, '');
 const log = (line) => { appendFileSync(logFile, `${line}\n`); console.error(line); };
 const checksums = {};
-const save = (name, data) => { writeFileSync(join(out, name), data); checksums[name] = sha256(data); };
+const save = (name, data) => { writeFileSync(join(out, name), data); checksums[name] = light.sha256(data); };
 
 const report = {
-  schema: 'machlab.two-servers-report', version: 2, status: 'failed', reason: null, missingEvidence: [],
+  schema: 'machlab.two-servers-report', version: 2, flow: values.flow, status: 'failed', reason: null, missingEvidence: [],
   startedAt: new Date().toISOString(), platform: `${process.platform}-${process.arch}`, node: process.version,
   scope: 'Mô phỏng firmware và khung hình CAD. Không phải bo thật, không phải vỏ đã gia công.',
   lab: null, cad: null, steps: [], result: null, files: checksums,
@@ -85,6 +89,7 @@ function badFiles() {
       if (read(join(CONTRACTS, 'cad3d', name)) !== read(join(checkout, CAD_CONTRACTS, name))) throw new Error(`Bản sao ${name} khác hợp đồng trong checkout CAD3D`);
     }
   }
+  if (flow === digit) return JSON.parse(read(join(CONTRACTS, '../segment-trace-v1/rejected.json')));
   return ['cad3d/rejected.json', 'rejected-text.json'].flatMap((name) => JSON.parse(read(join(CONTRACTS, name))));
 }
 
@@ -103,13 +108,13 @@ try {
     report.cad = built.evidence;
     cadSpec ??= { command: built.command };
   }
-  const lab = await open('lab', labSpec, LAB_TOOLS);
+  const lab = await open('lab', labSpec, flow.LAB_TOOLS);
   if (lab.missing.length) throw new Error(`Mạch Lab thiếu công cụ ${lab.missing.join(', ')}`);
 
   if (!cadSpec?.command) throw new Skip('Chưa có CAD3D: thêm cadCheckout hoặc mcpServers.cad');
   let cad;
   try {
-    cad = await open('cad', { ...cadSpec, args: [...(cadSpec.args ?? []), '--data-dir', join(work, 'cad')] }, CAD_TOOLS);
+    cad = await open('cad', { ...cadSpec, args: [...(cadSpec.args ?? []), '--data-dir', join(work, 'cad')] }, flow.CAD_TOOLS);
   } catch (error) {
     throw new Skip(`Không mở được máy chủ CAD: ${error.message}`);
   }
@@ -124,7 +129,7 @@ try {
   if (cad.missing.includes('cad_capabilities') || cad.missing.length > 1) throw new Skip(`Máy chủ CAD thiếu ${cad.missing.join(', ')}`);
   if (cad.missing.length) throw new Error(`Máy chủ CAD thiếu ${cad.missing.join(', ')}, không đọc được đèn`);
 
-  report.result = await runLightFlow({ lab: lab.session, cad: cad.session, save, step }, badFiles());
+  report.result = await flow.run({ lab: lab.session, cad: cad.session, save, step }, badFiles());
   report.missingEvidence = missingEvidence({ ...evidence, labSpec, cadSpec, flow: report.result });
   report.status = report.missingEvidence.length ? 'unproven' : 'passed';
   report.reason = report.missingEvidence.length ? `Luồng đúng, nhưng chưa phải bằng chứng thật: ${report.missingEvidence.join('; ')}` : null;

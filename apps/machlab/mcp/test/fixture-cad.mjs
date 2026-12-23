@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { crc32, deflateSync } from 'node:zlib';
+import { readSegmentTrace } from '../../morph-one/segment-trace.js';
 import { readLightTrace } from '../../src/data/light-trace.js';
 
 const mode = process.argv[2];
@@ -71,6 +72,26 @@ const tools = {
     };
   },
 };
+if (mode.startsWith('digit')) {
+  tools.cad_create_digit = () => ({ project, version, contentHash });
+  tools.cad_import_segment_trace = ({ json, sha256: given }) => {
+    if (given !== sha256(json)) refuse('traceAltered');
+    let content;
+    try { content = readSegmentTrace(json); } catch { refuse('traceValue'); }
+    const id = `t-${given.slice(0, 16)}`;
+    traces.set(id, content);
+    return { trace: id, sha256: given };
+  };
+  tools.cad_digit_frame = ({ project: wanted, trace: id, sample, stateOnly }) => {
+    const trace = traces.get(id);
+    if (wanted !== project || !trace || !(sample >= 1 && sample <= trace.digits.length)) refuse('notFound');
+    const mask = trace.masks[sample - 1];
+    const segments = Array.from({ length: 7 }, (_, i) => ((mask >> i) & 1) === 1);
+    if (mode === 'digit-one-segment' && sample === 7) segments[6] = !segments[6];
+    if (mode === 'digit-reversed') segments.reverse();
+    return { project, version, contentHash, trace: { trace: id }, frame: { sample, digit: trace.digits[sample - 1], mask }, segments, ...(!stateOnly && { image: picture(segments[0], { sample: String(sample) }) }) };
+  };
+}
 if (mode === 'none') for (const name of Object.keys(tools)) delete tools[name];
 if (mode === 'echo-only') delete tools.cad_light_frame;
 
