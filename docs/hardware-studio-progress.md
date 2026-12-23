@@ -9,8 +9,9 @@ Phạm vi: Mạch Lab (`apps/machlab`), tín hiệu đèn cho CAD3D và MCP. C�
 | B. Xuất tín hiệu PB5 | `claude/machlab-light-trace` | [PR 2](https://github.com/vansyson1308/labwired-core/pull/2) | Đạt trên máy, CI xem thẻ Checks |
 | C. MCP qua STDIO | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | Đạt, CI xem thẻ Checks |
 | D. Hai MCP thật với nhau | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | **Đạt với CAD3D thật**, Linux; CI xem thẻ Checks |
+| E. MORPH ONE, một chữ số bảy đoạn | `claude/machlab-morph-one` | PR nháp nhắm vào nhánh C và D | Mạch Lab đạt. CAD3D: `skipped`, chưa có công cụ |
 
-PR của A và B nhắm vào nhánh của PR 1; PR của C nhắm vào nhánh A và B. Không gộp tự động.
+PR của A và B nhắm vào nhánh của PR 1; PR của C và D nhắm vào nhánh A và B; PR của E nhắm vào nhánh C và D. Thứ tự gộp: A/B, C/D, E, sau PR 1. Không gộp tự động.
 
 ## A. Trải nghiệm giáo viên
 
@@ -83,8 +84,23 @@ Lỗi đã sửa trong vòng này:
 
 CAD nhận tệp bị sửa nếu SHA cũng được tính lại, vì tệp đó nguyên vẹn. Chỉ `lab_verify_trace` phát hiện, do chạy lại firmware.
 
+## E. MORPH ONE, một chữ số bảy đoạn
+
+Thử nghiệm, ngoài danh mục bài học và ngoài bản web. Chi tiết: [`apps/machlab/morph-one`](../apps/machlab/morph-one/README.md). Hợp đồng: [`segment-trace-v1`](../apps/machlab/tests/contracts/segment-trace-v1/README.md).
+
+```bash
+cd apps/machlab && npm run export:segment-trace && node --test test/segment-trace.test.mjs
+```
+
+- Firmware thật cho đúng vector của đặc tả: `63 6 91 79 102 109 125 7 127 111 63`. Thêm chuỗi ngược, hai số 8 liền nhau và mọi cặp chữ số.
+- Bảy đoạn nằm trên hai cổng, nên đoạn g đổi muộn một chu kỳ. Mạch Lab chỉ chụp sau khi firmware xác nhận.
+- Đảo từng đoạn trong firmware: tín hiệu ghi đúng cái sai, chứng tỏ mã JavaScript không thay mức chân bằng bảng.
+- Engine hỗ trợ đủ `PD2`..`PD7` và `PB0`; không cần đổi chân trong hợp đồng.
+- Với CAD3D `17d37d3f`, `npm run integration:digit` trả `skipped` và thoát mã 1: CAD chưa có `cad_create_digit`, `cad_import_segment_trace`, `cad_digit_frame`.
+
 ## Chưa có bằng chứng
 
 - Bo Arduino Nano thật, người dùng thật, Firefox và Safari.
 - Vỏ LightDock gia công thật; ánh sáng thật qua cửa sổ nắp. Ảnh CAD chỉ tô màu đèn theo tín hiệu.
+- Chữ số MORPH ONE trên CAD, và kiểm từng đoạn bằng điểm ảnh.
 - Codex nối vào MCP; Claude Code hoặc Codex trên Windows; trợ lý tự gọi công cụ.
