@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import Ajv from 'ajv';
+import { EnginePool } from '../pool.mjs';
+import { RawClient } from './raw-client.mjs';
+
+const APP = resolve(import.meta.dirname, '../..');
+const SAMPLES = [80, 49, 51, 48, 52, 20, 51, 49, 52, 48, 80];
+const WIDE = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0];
+const FLICKER = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0];
+const TOOLS = ['lab_capabilities', 'lab_compare_light', 'lab_export_trace', 'lab_list_presets', 'lab_run_light', 'lab_verify_trace'];
+const sha = (x) => createHash('sha256').update(x).digest('hex');
+
+describe('máy chủ thật, client viết tay', () => {
+  let c;
+  let hello;
+  let tools;
+  before(async () => { c = new RawClient(); hello = await c.start(); tools = (await c.request('tools/list')).result.tools; });
+  after(async () => {
+    assert.deepEqual(await c.stop(), { code: 0, signal: null }, 'client đóng stdin thì máy chủ thoát sạch');
+    for (const line of c.lines) assert.equal(JSON.parse(line).jsonrpc, '2.0', 'stdout chỉ có JSON-RPC');
+    assert.match(c.stderr, /sẵn sàng/, 'log nằm ở stderr');
+  });
+  /** Gọi và kiểm kết quả theo đúng outputSchema máy chủ đã khai. */
+  const ok = async (name, args) => {
+    const result = await c.call(name, args);
+    assert.ok(!result.isError, result.content?.[0]?.text);
+    const validate = new Ajv({ strict: false, validateFormats: false }).compile({ ...tools.find((t) => t.name === name).outputSchema, $schema: undefined });
+    assert.ok(validate(result.structuredContent), JSON.stringify(validate.errors));
+    assert.equal(result.structuredContent.apiVersion, 1);
+    assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+    return result.structuredContent;
+  };
+  const refused = async (name, args, pattern) => {
+    const result = await c.call(name, args);
+    assert.equal(result.isError, true, JSON.stringify(result).slice(0, 200));
+    assert.match(result.content[0].text, pattern);
+  };
+
+  test('initialize và tools/list', () => {
+    assert.equal(hello.serverInfo.name, 'machlab-light');
+    assert.equal(hello.protocolVersion, '2025-06-18');
+    assert.deepEqual(tools.map((t) => t.name).sort(), TOOLS);
+    for (const t of tools) {
+      assert.equal(t.inputSchema.additionalProperties, false, t.name);
+      assert.equal(t.outputSchema.additionalProperties, false, t.name);
+      assert.equal(t.annotations.readOnlyHint, true, t.name);
+      assert.doesNotMatch(JSON.stringify(t.inputSchema.properties ?? {}), /"(path|file|command|url|code|firmware)"/, `${t.name}: không nhận đường dẫn hay mã`);
+    }
+  });
+
+  test('khả năng và danh sách cấu hình', async () => {
+    const caps = await ok('lab_capabilities');
+    assert.deepEqual(caps.tools.toSorted(), TOOLS);
+    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }]);
+    const { presets } = await ok('lab_list_presets');
+    assert.equal(presets.length, 25);
+    for (const p of presets) assert.equal(p.elfSha256, sha(readFileSync(join(APP, 'firmware/prebuilt', JSON.parse(readFileSync(join(APP, 'firmware/prebuilt/manifest.json'))).presets.find((x) => x.id === p.id).file))));
+  });
+
+  test('chạy bài chạng vạng', async () => {
+    const run = await ok('lab_run_light', { preset: 'bat40-tat60', samples: SAMPLES });
+    assert.deepEqual([run.outputs, run.changesAt], [WIDE, [6, 11]]);
+    assert.deepEqual(run.adc, [819, 501, 522, 491, 532, 204, 522, 501, 532, 491, 819]);
+    assert.equal(run.engineSha256, sha(readFileSync(join(APP, 'engine/labwired_wasm_bg.wasm'))));
+  });
+
+  test('so một ngưỡng với hai ngưỡng', async () => {
+    const both = await ok('lab_compare_light', { presetA: 'bat50-tat50', presetB: 'bat40-tat60', samples: SAMPLES });
+    assert.deepEqual([both.a.outputs, both.b.outputs], [FLICKER, WIDE]);
+    assert.deepEqual(both.differsAt, [2, 4, 7, 9]);
+  });
+
+  test('tín hiệu giống dòng lệnh từng byte', { skip: !existsSync(join(APP, 'dist/release.json')) && 'cần dist/: npm run build' }, async (t) => {
+    const out = mkdtempSync(join(tmpdir(), 'mcp-'));
+    t.after(() => rmSync(out, { recursive: true, force: true }));
+    execFileSync(process.execPath, [join(APP, 'tools/light-trace.mjs'), 'export', '--out', out]);
+    for (const preset of ['bat50-tat50', 'bat40-tat60']) {
+      const x = await ok('lab_export_trace', { preset, samples: SAMPLES });
+      const file = readFileSync(join(out, x.fileName));
+      assert.equal(x.text, file.toString());
+      assert.equal(x.sha256, sha(file));
+      assert.deepEqual(x.trace, JSON.parse(x.text));
+    }
+  });
+
+  test('kiểm tín hiệu: thật, bị sửa, tệp mẫu, sai hợp đồng', async () => {
+    const { trace } = await ok('lab_export_trace', { preset: 'bat40-tat60', samples: SAMPLES });
+    const verify = (change) => ok('lab_verify_trace', { trace: { ...trace, ...change } });
+    assert.equal((await verify({})).status, 'match');
+    const bad = await verify({ outputs: trace.outputs.with(3, 1) });
+    assert.deepEqual([bad.ok, bad.status, bad.firstMismatch], [false, 'mismatch', 4]);
+    const fixture = JSON.parse(readFileSync(join(APP, 'tests/contracts/light-trace-v1/fixture-40-60.json')));
+    assert.deepEqual([(await verify(fixture)).ok, (await verify(fixture)).status], [false, 'fixture']);
+    for (const change of [{ version: 2 }, { lop: '8A' }, { samples: [] }, { outputs: 'x' }]) assert.deepEqual([(await verify(change)).ok, (await verify(change)).status], [false, 'invalid']);
+  });
+
+  test('từ chối cấu hình lạ, tham số lạ, đầu vào ngoài giới hạn', async () => {
+    await refused('lab_run_light', { preset: 'bat41-tat60', samples: SAMPLES }, /unknown-preset/);
+    const { presets } = JSON.parse(readFileSync(join(APP, 'firmware/prebuilt/manifest.json')));
+    await refused('lab_run_light', { preset: presets.find((p) => p.sense === 1).id, samples: SAMPLES }, /unknown-preset/); // bài quạt không phải đèn
+    await refused('lab_compare_light', { presetA: 'bat40-tat60', presetB: '../x', samples: SAMPLES }, /unknown-preset/);
+    await refused('lab_run_light', { preset: 'bat40-tat60', samples: SAMPLES, elf: '/tmp/x.elf' }, /Unrecognized key/);
+    for (const samples of [[], Array(25).fill(1), [101], [-1], [1.5], ['80'], [true], 'x']) await refused('lab_run_light', { preset: 'bat40-tat60', samples }, /validation/i);
+    await refused('lab_shell', { command: 'id' }, /not found/i);
+    assert.deepEqual((await ok('lab_run_light', { preset: 'bat40-tat60', samples: [80, 51, 20, 51, 80] })).outputs, [0, 0, 1, 1, 0], 'lỗi trước không ảnh hưởng lần sau');
+  });
+});
+
+test('mười lần gọi song song đúng, lần thứ 11 báo bận', async () => {
+  const c = new RawClient();
+  await c.start();
+  const jobs = Array.from({ length: 11 }, (_, i) => c.prepare('tools/call', { name: 'lab_run_light', arguments: { preset: i % 2 ? 'bat50-tat50' : 'bat40-tat60', samples: SAMPLES } }));
+  c.write(...jobs.map((j) => j.message)); // một lần ghi: tới máy chủ cùng lúc
+  const results = (await Promise.all(jobs.map((j) => j.answer))).map((m) => m.result);
+  results.slice(0, 10).forEach((r, i) => assert.deepEqual(r.structuredContent?.outputs, i % 2 ? FLICKER : WIDE, `lần ${i + 1}`));
+  assert.match(results[10].content[0].text, /^busy:/);
+  await c.stop();
+});
+
+test('hủy: không trả lời lần đã hủy, trả lại chỗ, lần sau chạy đúng', async () => {
+  const c = new RawClient();
+  await c.start();
+  const jobs = Array.from({ length: 10 }, () => c.prepare('tools/call', { name: 'lab_run_light', arguments: { preset: 'bat50-tat50', samples: SAMPLES } }));
+  c.write(...jobs.map((j) => j.message), ...jobs.map((j) => ({ method: 'notifications/cancelled', params: { requestId: j.id, reason: 'thử hủy' } })));
+  const again = await Promise.all(Array.from({ length: 10 }, () => c.call('lab_run_light', { preset: 'bat40-tat60', samples: SAMPLES })));
+  for (const r of again) assert.deepEqual(r.structuredContent?.outputs, WIDE);
+  const answered = new Set(c.lines.map((l) => JSON.parse(l).id));
+  assert.deepEqual(jobs.filter((j) => answered.has(j.id)), []);
+  await c.stop();
+});
+
+test('giết tiến trình rồi mở lại: cùng kết quả, cùng mã băm', async () => {
+  const args = { preset: 'bat40-tat60', samples: SAMPLES };
+  const first = new RawClient();
+  await first.start();
+  const before = await first.call('lab_export_trace', args);
+  first.write(first.prepare('tools/call', { name: 'lab_run_light', arguments: args }).message);
+  first.child.kill('SIGKILL');
+  await first.exited;
+  const second = new RawClient();
+  await second.start();
+  assert.equal((await second.call('lab_export_trace', args)).structuredContent.sha256, before.structuredContent.sha256);
+  await second.stop();
+});
+
+test('tin hỏng hoặc quá lớn không làm máy chủ trả kết quả sai', async () => {
+  const c = new RawClient();
+  await c.start();
+  c.child.stdin.write('không phải json\n');
+  assert.equal((await c.call('lab_list_presets')).structuredContent.presets.length, 25);
+  c.child.stdin.on('error', () => {}); // máy chủ có thể đóng trước khi ghi xong
+  c.child.stdin.write('x'.repeat(2 * 1024 * 1024));
+  assert.equal((await c.exited).code, 0);
+  assert.match(c.stderr, /exceeded maximum size/);
+});
+
+test('thiếu engine: thoát với lỗi rõ ở stderr, không in gì ra stdout', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-thieu-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const app = join(dir, 'apps/machlab');
+  for (const part of ['src', 'tools', 'firmware', 'package.json', 'mcp']) cpSync(join(APP, part), join(app, part), { recursive: true });
+  // Worker nhập engine/ khi chạy, còn máy chủ phải dừng trước đó.
+  const c = new RawClient(process.execPath, [join(app, 'mcp/server.mjs')]);
+  assert.equal((await c.exited).code, 1);
+  assert.match(c.stderr, /Chưa có engine/);
+  assert.deepEqual(c.lines, []);
+});
+
+describe('hàng chờ', () => {
+  const pool = (options) => new EnginePool(() => ({ dispose() {} }), { size: 1, maxWaiting: 1, timeoutMs: 1000, ...options });
+  test('quá giờ thì dừng và trả lại chỗ', async () => {
+    const p = pool({ timeoutMs: 30 });
+    const stuck = (_e, signal) => new Promise((_, no) => { signal.addEventListener('abort', () => no(signal.reason)); });
+    await assert.rejects(p.run(stuck), { code: 'timeout' });
+    assert.equal(await p.run(async () => 'xong'), 'xong');
+  });
+  test('hủy khi đang chờ không mất chỗ', async () => {
+    const p = pool();
+    let release;
+    const holding = p.run(() => new Promise((ok) => { release = ok; }));
+    const stop = new AbortController();
+    const waiting = p.run(async () => 'không được chạy', stop.signal);
+    await assert.rejects(p.run(async () => {}), { code: 'busy' });
+    stop.abort();
+    await assert.rejects(waiting, { name: 'AbortError' });
+    release('một');
+    assert.equal(await holding, 'một');
+    assert.equal(await p.run(async () => 'hai'), 'hai');
+  });
+});

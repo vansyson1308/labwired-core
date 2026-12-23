@@ -117,6 +117,13 @@ jobs:
       - name: npm test
         run: npm test 2>&1 | tee "$RUNNER_TEMP/machlab/npm-test.txt"
 
+      - name: "mcp: npm ci, npm test"
+        if: ${{ !cancelled() && hashFiles('apps/machlab/dist/release.json') != '' }}
+        run: |
+          cd mcp
+          npm ci
+          npm test 2>&1 | tee "$RUNNER_TEMP/machlab/test-mcp.txt"
+
       - name: "npm run test:browser"
         # Vẫn chạy khi npm test đỏ, để một lượt cho biết đủ lỗi.
         if: ${{ !cancelled() && hashFiles('apps/machlab/dist/release.json') != '' }}
@@ -164,7 +171,7 @@ jobs:
           {
             echo '```text'
             cat phien-ban.txt ma-bam.txt tin-hieu.txt 2>/dev/null | grep -v '^$' || true
-            for f in npm-test.txt test-browser.txt; do
+            for f in npm-test.txt test-mcp.txt test-browser.txt; do
               [ -f "$f" ] && { echo; echo "$f"; grep -E '^(#|ℹ) (tests|pass|fail|skipped|todo) ' "$f" || true; }
             done
             echo '```'
@@ -222,6 +229,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: "mcp: npm ci, npm test"
+        working-directory: apps/machlab/mcp
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          npm test
       - name: Xuất tín hiệu, so từng byte với bản Linux
         run: |
           npm run export:light-trace
