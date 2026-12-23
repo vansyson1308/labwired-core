@@ -1,0 +1,157 @@
+# Mạch Lab (apps/machlab): dựng từ checkout sạch rồi chạy toàn bộ kiểm thử.
+#
+# Cố ý KHÔNG dùng cache cho engine, target/ hay dist/: mỗi lượt đều dịch lại
+# WebAssembly từ mã nguồn, để lượt xanh chứng minh được rằng người clone mới
+# cũng dựng được. Không có bí mật nào, và không dùng pull_request_target.
+#
+# Tên bước bắt đầu bằng "Môi trường" là cài công cụ. Bước đó đỏ thì lỗi nằm ở
+# runner hoặc mạng, chưa nói gì về ứng dụng.
+name: machlab
+
+on:
+  pull_request:
+    paths:
+      - "apps/machlab/**"
+      - ".github/workflows/machlab.yml"
+      # Những gì đi vào engine WebAssembly.
+      - "crates/**"
+      - "configs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: machlab-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22.24.0"
+  WASM_PACK_VERSION: "0.13.1"
+
+jobs:
+  clean-build:
+    name: machlab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/machlab
+    steps:
+      - name: "Môi trường: checkout đủ lịch sử"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tools/build-engine.mjs cần commit cuối cùng chạm vào engine
+          persist-credentials: false
+
+      - name: "Môi trường: Node"
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: "Môi trường: Rust theo rust-toolchain.toml, target wasm32"
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' ../../rust-toolchain.toml)"
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
+
+      - name: "Môi trường: wasm-pack"
+        run: cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
+
+      - name: "Môi trường: bộ dịch AVR"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-avr=1:7.3.0+Atmel3.7.0-1 \
+            avr-libc=1:2.0.0+Atmel3.7.0-1 \
+            binutils-avr=2.26.20160125+Atmel3.7.0-2
+
+      - name: Checkout sạch, không có engine hay bản dựng sẵn
+        run: |
+          mkdir -p "$RUNNER_TEMP/machlab"
+          for d in engine dist node_modules ../../target; do
+            if [ -e "$d" ]; then echo "::error::$d đã có trước khi dựng"; exit 1; fi
+          done
+          if git ls-files | grep -E '\.wasm$'; then echo "::error::có WASM nằm trong git"; exit 1; fi
+          test -z "$(git status --porcelain)"
+          {
+            echo "checkout     $(git rev-parse HEAD)"
+            echo "pr head      ${{ github.event.pull_request.head.sha }}"
+            echo "runner       ${ImageOS:-?} ${ImageVersion:-?}, $(nproc) nhân"
+            echo "node         $(node --version), npm $(npm --version)"
+            echo "rustc        $(rustc --version)"
+            echo "wasm-pack    $(wasm-pack --version)"
+            dpkg-query -W -f '${Package} ${Version}\n' gcc-avr avr-libc binutils-avr
+          } | tee "$RUNNER_TEMP/machlab/phien-ban.txt"
+
+      - name: npm ci
+        run: npm ci
+
+      - name: "Môi trường: Chromium của Playwright"
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright --version | tee -a "$RUNNER_TEMP/machlab/phien-ban.txt"
+
+      - name: "npm run firmware:check"
+        run: npm run firmware:check 2>&1 | tee "$RUNNER_TEMP/machlab/firmware.txt"
+
+      - name: "npm run engine (dịch WebAssembly từ mã nguồn)"
+        run: npm run engine 2>&1 | tee "$RUNNER_TEMP/machlab/engine.txt"
+
+      - name: npm run build
+        run: |
+          npm run build 2>&1 | tee "$RUNNER_TEMP/machlab/build.txt"
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("dist/release.json", "utf8"));
+            if (!/^[0-9a-f]{40}$/.test(r.engine.commit)) throw new Error("commit engine rỗng hoặc sai dạng");
+            console.log(`bản dựng     ${r.buildId}\nengine       ${r.engine.commit}\nwasm sha256  ${r.engine.wasmSha256}\nwasm         ${r.engine.wasmBytes} byte, gzip ${r.engine.wasmGzipBytes} byte\ncấu hình     ${r.presets.length} ELF`);
+          ' | tee "$RUNNER_TEMP/machlab/ma-bam.txt"
+          git cat-file -e "$(node -p 'require("./engine/engine.json").commit')^{commit}"
+
+      - name: npm test
+        run: npm test 2>&1 | tee "$RUNNER_TEMP/machlab/npm-test.txt"
+
+      - name: "npm run test:browser"
+        # Vẫn chạy khi npm test đỏ, để một lượt cho biết đủ lỗi.
+        if: ${{ !cancelled() && hashFiles('apps/machlab/dist/release.json') != '' }}
+        env:
+          SHOTS: ${{ runner.temp }}/machlab/anh
+        run: npm run test:browser 2>&1 | tee "$RUNNER_TEMP/machlab/test-browser.txt"
+
+      - name: Tóm tắt
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/machlab" || exit 0
+          {
+            echo '```text'
+            cat phien-ban.txt ma-bam.txt 2>/dev/null || true
+            for f in npm-test.txt test-browser.txt; do
+              [ -f "$f" ] && { echo; echo "$f"; grep -E '^(#|ℹ) (tests|pass|fail|skipped|todo) ' "$f" || true; }
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY" > tom-tat.md
+          # Cùng nội dung ở dạng annotation, đọc được từ API check-run.
+          body="$(grep -v '```' tom-tat.md | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+          echo "::notice title=machlab::$body"
+
+      - name: Lưu log và ảnh chụp
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: machlab-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/machlab
+          retention-days: 30
+
+      - name: Lưu bản dựng khi có lỗi
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: machlab-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/machlab/dist
+          if-no-files-found: ignore
+          retention-days: 7
