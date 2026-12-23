@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { APP, lab, save, shot } from './helpers.js';
 
 const CLI = join(APP, 'tools/light-trace.mjs');
@@ -58,6 +59,16 @@ test('xuất hai tệp, mất mạng vẫn xuất được, giống tệp của 
   for (const file of [wide, fifty]) writeFileSync(join(kept, file.name), file.buffer);
   assert.equal(spawnSync(process.execPath, [CLI, 'verify', join(kept, wide.name), join(kept, fifty.name)]).status, 0);
   assert.equal(spawnSync(process.execPath, [CLI, 'verify', edited]).status, 1);
+  assert.deepEqual(l.problems, []);
+});
+
+test('bản một tệp, mở bằng file:// không mạng, khung điện thoại', async (t) => {
+  const l = await lab(t);
+  const page = await l.session({ offline: true, viewport: { width: 390, height: 844 } });
+  const main = await build(page, { url: pathToFileURL(join(APP, 'dist/mach-lab-mot-tep.html')).href }, 'Lớp 8, đèn bật khi trời tối');
+  const file = await save(page, main.getByRole('button', EXPORT));
+  assert.deepEqual(JSON.parse(file.buffer).outputs, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0]);
+  assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'không tràn ngang');
   assert.deepEqual(l.problems, []);
 });
 

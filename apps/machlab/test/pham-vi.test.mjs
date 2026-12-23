@@ -118,6 +118,7 @@ test('thời gian của thiết bị: báo chưa mô phỏng, chặn tới khi x
     ['Đèn sáng dần khi trời tối', /sáng dần/],
     ['Quạt chạy khi trời nóng, giữ chạy thêm 30 s', /30 s/],
     ['Đèn bật khi trời tối, đợi một lát rồi tắt', /một lát/],
+    ['Lớp 8 đèn chậm tắt khi trời sáng', /chậm tắt/],
     ['Không dùng quạt, đèn nhấp nháy khi trời tối', /nhấp nháy/],
     ['Đèn bật khi trời tối, tắt sau 1.5 giây', /sau 1\.5 giây/],
     ['Tiết học 45 phút, đèn bật khi trời tối sau 5 giây', /sau 5 giây/],
