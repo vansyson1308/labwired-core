@@ -4,8 +4,9 @@ const WATCHDOG_MS = 30000;
 
 export class EngineClient {
   /** @param {{createWorker: () => Worker, loadAssets: () => Promise<object>}} source */
-  constructor(source) {
+  constructor(source, { watchdogMs = WATCHDOG_MS } = {}) {
     this.source = source;
+    this.watchdogMs = watchdogMs;
     this.pending = new Map();
     this.next = 1;
     this.ready = null;
@@ -56,7 +57,7 @@ export class EngineClient {
     const promise = new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#teardown(Object.assign(new Error('Engine không trả lời, đã khởi động lại'), { code: 'hung' }));
-      }, WATCHDOG_MS);
+      }, this.watchdogMs);
       this.pending.set(id, { resolve, reject, timer });
       this.worker.postMessage({ id, op, ...payload });
     });
@@ -73,11 +74,19 @@ export class EngineClient {
     };
   }
 
-  /** @param {AbortSignal=} signal */
-  async run(presetId, samples, signal) {
+  /** Tắt worker. Lần gọi sau tự mở worker mới. */
+  dispose() {
+    this.#teardown(Object.assign(new Error('Engine đã tắt'), { code: 'closed' }));
+  }
+
+  /**
+   * @param {AbortSignal=} signal
+   * @param {{identify?: boolean}=} options identify: kèm mã băm của engine, ELF và bo đang chạy
+   */
+  async run(presetId, samples, signal, { identify = false } = {}) {
     await this.init();
     signal?.throwIfAborted();
-    const { id, promise } = this.#send('run', { presetId, samples });
+    const { id, promise } = this.#send('run', { presetId, samples, identify });
     const abort = () => this.worker?.postMessage({ op: 'cancel', target: id });
     signal?.addEventListener('abort', abort, { once: true });
     try {

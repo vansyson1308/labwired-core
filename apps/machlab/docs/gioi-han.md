@@ -21,6 +21,12 @@
 - "Tạo firmware" nghĩa là chọn trong 50 bản đã biên dịch. Trình duyệt không biên dịch C.
 - Chỉ dựng được bài điều khiển theo ngưỡng. Servo, siêu âm, DHT, động cơ, LCD, Bluetooth, ESP32 có mô hình trong LabWired nhưng chưa kiểm chứng ở đây. Hóa học, quang học, cơ học và sinh học chưa làm được.
 
+## Tín hiệu cho CAD3D
+
+- Mốc thời gian là số thứ tự mẫu, không phải giây. Không dùng tệp này để dạy thời gian đáp ứng.
+- Mã băm trong tệp chỉ nói tệp khai báo phiên bản nào. Tệp bị sửa thì phải chạy lại mới biết.
+- Hai lần dịch engine cho hai mã băm khác nhau, nên tệp xuất từ hai bản dựng khác nhau ở `engineSha256` dù `outputs` giống nhau. Lệnh kiểm báo `other-engine` cho trường hợp đó.
+
 ## Chương trình học
 
 - Hai tham chiếu (Công nghệ 8, Cánh Diều bài 14 và Kết nối tri thức bài 16) lấy từ trang loigiaihay.com. Chưa đối chiếu với sách giáo khoa hay văn bản chương trình, nên giao diện chỉ ghi "có thể liên quan".

@@ -212,6 +212,8 @@ th, td { padding: 0.2rem 0.7rem; border-bottom: 1px solid var(--grid); text-alig
 .spec > .btn { justify-self: start; }
 .spec .verify { margin-top: 0.5rem; }
 .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.8rem; }
+.signal { display: grid; gap: 0.6rem; justify-items: start; margin-top: 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.signal .spec-grid { width: 100%; }
 .notice h3:not(:first-child), .notice div + div h3 { margin-top: 0.6rem; }
 .notice { padding: 0.8rem 1rem; border-radius: 8px; background: #fff3d6; }
 .ask + .notice { margin-top: 1rem; }

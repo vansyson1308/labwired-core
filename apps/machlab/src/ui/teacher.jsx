@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { isStandalone, saveOffline } from '../assets.js';
 import { groupOf, groupsFor, mergeSubmissions, segmentOf, suggestDiscussion, verifySubmission } from '../data/classset.js';
+import { isLightLesson } from '../data/light-trace.js';
 import { FileError, newId } from '../data/schema.js';
 import { FileTransport } from '../data/store.js';
 import { curriculumStatement, findReferences } from '../platform/curriculum.js';
@@ -14,6 +15,7 @@ import { TEMPLATES } from '../templates/index.js';
 import { lessonFromFile } from './assignment.jsx';
 import { Chart } from './chart.jsx';
 import { Inspector, laneOf } from './lab.jsx';
+import { SignalExport } from './signal.jsx';
 import { ChallengeForm, slug } from './student.jsx';
 import { observationLines, ruleText } from './words.js';
 
@@ -235,6 +237,7 @@ function Verify({ engine, engineState, lesson, mine, saveMine }) {
             <a class="btn" href={`#/phieu-in/${lesson.id}`} onClick={keep}>Phiếu in một trang</a>
           </div>
           {note && <p class="ok" role="status">{note}</p>}
+          {isLightLesson(lesson.experiment) && <SignalExport engine={engine} lesson={lesson} />}
           <Guide lesson={lesson} result={result} />
         </>
       )}

@@ -12,6 +12,7 @@ const MAX_SESSIONS = 4;
 
 let assets = null; // {release, systemYaml, chipYaml, elfs: {presetId: Uint8Array}}
 const verified = new Set();
+let engineHash = null;
 const sessions = new Map();
 const cancelled = new Set();
 
@@ -46,11 +47,31 @@ function openBench(presetId) {
   }
 }
 
+/**
+ * Mã băm của chính những byte đang chạy ở đây, không chép từ release. Bản web tải
+ * WASM và danh mục bằng hai yêu cầu, nên hai thứ có thể lệch phiên bản.
+ */
+function identityOf(presetId) {
+  engineHash ??= sha256Hex(new Uint8Array(assets.wasm));
+  const identity = {
+    presetId,
+    engineSha256: engineHash,
+    elfSha256: sha256Hex(assets.elfs[presetId]),
+    boardSha256: sha256Hex(new TextEncoder().encode(`${assets.systemYaml}\0${assets.chipYaml}`)),
+  };
+  if (identity.engineSha256 !== assets.release.engine.wasmSha256 || identity.boardSha256 !== assets.release.boardSha256) {
+    throw new BenchError('bad-engine', 'Engine đang chạy không khớp bộ bài. Tải lại trang rồi thử lại.');
+  }
+  return identity;
+}
+
 const ops = {
-  async init({ wasm, ...rest }) {
+  async init({ id: _id, op: _op, ...rest }) {
     assets = rest;
+    engineHash = null;
+    verified.clear();
     const t0 = performance.now();
-    await init({ module_or_path: wasm });
+    await init({ module_or_path: assets.wasm });
     return { initMs: performance.now() - t0 };
   },
   async open({ presetId }) {
@@ -72,7 +93,7 @@ const ops = {
     return { closed: sessions.delete(sessionId) };
   },
   /** Cả chuỗi một lượt, từ trạng thái đầu. Dùng khi giáo viên chạy lại phiếu. */
-  async run({ id, presetId, samples }) {
+  async run({ id, presetId, samples, identify }) {
     if (samples.length > MAX_SAMPLES) throw new BenchError('too-long', `Chuỗi dài hơn ${MAX_SAMPLES} mẫu`);
     const { bench } = openBench(presetId);
     try {
@@ -82,7 +103,7 @@ const ops = {
         if (cancelled.delete(id)) throw new BenchError('cancelled', 'Đã hủy lần chạy');
         records.push(bench.samplePct(pct));
       }
-      return { records, adc: records.map((r) => r.adc), outputs: records.map((r) => r.after) };
+      return { records, adc: records.map((r) => r.adc), outputs: records.map((r) => r.after), ...(identify && { identity: identityOf(presetId) }) };
     } finally {
       bench.dispose();
     }

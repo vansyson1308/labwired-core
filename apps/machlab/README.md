@@ -69,6 +69,7 @@ Workflow `.github/workflows/machlab.yml` chạy lại đúng các bước trên 
 ## Tài liệu
 
 - [Kiến trúc và cách thêm bài, linh kiện, môn học](docs/kien-truc.md)
+- [Xuất tín hiệu đèn cho mô hình CAD3D](docs/tin-hieu-cad.md)
 - [Giới hạn đã biết](docs/gioi-han.md)
 - [Giáo án 45 phút](docs/giao-an-45-phut.md)
 - [Báo cáo kiểm thử và hiệu năng](reports/bao-cao-kiem-thu.md)
