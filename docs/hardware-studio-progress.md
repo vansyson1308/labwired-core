@@ -65,6 +65,8 @@ Hai tiến trình STDIO trong cùng một lần: `server.mjs` của repo này v�
 | 23/12/2026 | `7b3390f5` | `db9f72d` | Kịch bản cũ | `skipped`: `cad_capabilities` chưa khai `hsa.light-trace` |
 | 23/12/2026 | `e56552c5` | `17d37d3f` | `lightdock-qc.mjs` của QC, nguyên bản | `passed`, 22 khung |
 | 23/12/2026 | `f7dc6979` | `17d37d3f` | `two-servers.mjs --require-real` và `lightdock-qc.mjs` | `passed`, 22 khung, 10 ảnh, 44 ca bị từ chối |
+| 23/12/2026 | `e4c4eb3e` | `17d37d3f` | Như trên, CI [Linux và Windows](https://github.com/vansyson1308/labwired-core/actions/runs/51372579204) | `passed` cả hai hệ |
+| 23/12/2026 | `e4c4eb3e` | `8967f047` | Như trên, và `labwired.mjs` của repo CAD3D; Linux, chạy trên máy | `passed` cả ba phép kiểm |
 
 | Mẫu | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -96,7 +98,7 @@ cd apps/machlab && npm run export:segment-trace && node --test test/segment-trac
 - Bảy đoạn nằm trên hai cổng, nên đoạn g đổi muộn một chu kỳ. Mạch Lab chỉ chụp sau khi firmware xác nhận.
 - Đảo từng đoạn trong firmware: tín hiệu ghi đúng cái sai, chứng tỏ mã JavaScript không thay mức chân bằng bảng.
 - Engine hỗ trợ đủ `PD2`..`PD7` và `PB0`; không cần đổi chân trong hợp đồng.
-- Với CAD3D `17d37d3f`, `npm run integration:digit` trả `skipped` và thoát mã 1: CAD chưa có `cad_create_digit`, `cad_import_segment_trace`, `cad_digit_frame`.
+- Với CAD3D `17d37d3f` và `8967f047`, `npm run integration:digit` trả `skipped` và thoát mã 1: CAD chưa có `cad_create_digit`, `cad_import_segment_trace`, `cad_digit_frame`.
 
 ## Chưa có bằng chứng
 
