@@ -55,6 +55,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(17rem, 24rem) minma
 .question { margin-top: 0.7rem; }
 .answer { padding: 0.5rem 0.7rem; margin-top: 0.4rem; background: var(--lamp-pale); border-radius: 8px; }
 details { border-top: 1px solid var(--line); padding-top: 0.7rem; }
+details:only-child { border-top: 0; padding-top: 0; }
 
 .stage { display: grid; gap: 0.8rem; min-height: 26rem; align-content: start; }
 .say { font-weight: 700; }

@@ -5,7 +5,7 @@
 //
 //   node clients.mjs GÓI BẰNG_CHỨNG THƯ_MỤC_CÓ_LỆNH_claude_VÀ_codex
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gone, log, newHome, openBrowser, openPage, out, plainEnv, report, start, stateOf, step, trial, until, untouched, windows } from './harness.mjs';
@@ -19,12 +19,20 @@ mkdirSync(env.LOCALAPPDATA, { recursive: true });
 mkdirSync(env.APPDATA, { recursive: true });
 
 const SHELLS = windows ? { 'Windows PowerShell 5.1': join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), 'PowerShell 7': join(process.env.ProgramFiles, 'PowerShell/7/pwsh.exe') } : { bash: '/bin/bash' };
-/** Dán cả khối vào một cửa sổ dòng lệnh. Trả đầu ra và mã thoát của lệnh cuối. */
+/** Dán cả khối vào một cửa sổ dòng lệnh. Trả đầu ra và mã thoát của lệnh cuối. Không được
+ *  chặn vòng lặp: máy chủ đóng kết nối rảnh sau 5 giây, và yêu cầu kế tiếp sẽ hỏng oan. */
 function paste(shell, text) {
   const file = join(out, windows ? 'dan.ps1' : 'dan.sh');
   writeFileSync(file, windows ? `\ufeff[Console]::OutputEncoding=[Text.Encoding]::UTF8\r\n${text.replaceAll('\n', '\r\n')}\r\nexit $LASTEXITCODE\r\n` : text);
   const args = windows ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file] : [file];
-  try { return { code: 0, said: execFileSync(SHELLS[shell], args, { cwd: user, env: plainEnv(env), encoding: 'utf8', stdio: 'pipe', timeout: 120000, windowsHide: true }) }; } catch (error) { return { code: error.status, said: `${error.stdout}${error.stderr}` }; }
+  return new Promise((done) => {
+    const from = Date.now();
+    const child = execFile(SHELLS[shell], args, { cwd: user, env: plainEnv(env), encoding: 'utf8', timeout: 120000, windowsHide: true }, (error, stdout, stderr) => {
+      log(`     ${shell}, ${text.split('\n')[0].split(' ').slice(0, 3).join(' ')}…: ${Date.now() - from} ms`);
+      done({ code: error ? error.code : 0, said: error ? `${stdout}${stderr}` : stdout });
+    });
+    child.stdin.end();
+  });
 }
 const shells = Object.keys(SHELLS);
 
@@ -48,38 +56,38 @@ await trial(async () => {
     const one = shells[0];
     const two = shells.at(-1);
     // Cấu hình người dùng đã có từ trước, không liên quan.
-    const theirs = paste(one, `${client} mcp add ${client === 'claude' ? '--scope user ' : ''}cad3d '--' 'cua-nguoi-dung'`);
+    const theirs = await paste(one, `${client} mcp add ${client === 'claude' ? '--scope user ' : ''}cad3d '--' 'cua-nguoi-dung'`);
     assert.equal(theirs.code, 0, theirs.said);
     let seen = await askApp(client);
     assert.ok(seen.installed, seen.say);
     assert.deepEqual(statuses(seen), ['none', 'none']);
 
     for (const shell of shells) {
-      const added = paste(shell, c.add);
+      const added = await paste(shell, c.add);
       assert.equal(added.code, 0, added.said);
       seen = await askApp(client);
       assert.deepEqual(statuses(seen), ['same', 'same'], JSON.stringify([shell, seen, servers]));
-      const checked = paste(shell, c.check);
+      const checked = await paste(shell, c.check);
       assert.equal(checked.code, 0, checked.said);
       if (client === 'claude') assert.equal(checked.said.match(/Connected/g)?.length, 2, checked.said);
       if (shell === one) report.clients[client] = { version: seen.version, check: checked.said };
-      const removed = paste(shell, c.remove);
+      const removed = await paste(shell, c.remove);
       assert.equal(removed.code, 0, removed.said);
       assert.deepEqual(statuses(await askApp(client)), ['none', 'none']);
     }
     step(`${client} ${seen.version}: thêm, kiểm, gỡ bằng ${shells.join(' và ')}; ứng dụng đọc đúng từng trạng thái${client === 'claude' ? '; chính claude mở được cả hai máy chủ' : ''}`);
 
     // Hồ sơ cũ cùng tên, trỏ chỗ khác, như sau khi chuyển thư mục cài.
-    const stale = paste(two, c.add.replaceAll('app', 'app-cu'));
+    const stale = await paste(two, c.add.replaceAll('app', 'app-cu'));
     assert.equal(stale.code, 0, stale.said);
     assert.deepEqual(statuses(await askApp(client)), ['other', 'other']);
     await page.locator(`#${client} .notice`).first().waitFor();
     await page.screenshot({ path: join(out, `${client}-ho-so-cu.png`), fullPage: true });
-    if (client === 'claude') { const again = paste(two, c.add); assert.match(again.said, /already exists/); assert.deepEqual(statuses(await askApp(client)), ['other', 'other']); }
-    paste(two, c.remove);
-    assert.equal(paste(two, c.add).code, 0);
+    if (client === 'claude') { const again = await paste(two, c.add); assert.match(again.said, /already exists/); assert.deepEqual(statuses(await askApp(client)), ['other', 'other']); }
+    await paste(two, c.remove);
+    assert.equal((await paste(two, c.add)).code, 0);
     assert.deepEqual(statuses(await askApp(client)), ['same', 'same']);
-    const kept = paste(one, `${client} mcp get cad3d`);
+    const kept = await paste(one, `${client} mcp get cad3d`);
     assert.match(kept.said, /cua-nguoi-dung/, 'Cấu hình của người dùng bị đụng');
     step(`${client}: hồ sơ cũ cùng tên bị chỉ ra, gỡ rồi thêm lại thì đúng; cấu hình "cad3d" có sẵn không bị đụng`);
   }
