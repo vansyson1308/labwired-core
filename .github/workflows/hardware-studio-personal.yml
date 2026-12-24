@@ -15,13 +15,14 @@ concurrency:
 
 jobs:
   do:
-    name: dò ${{ matrix.dll }}
+    name: dò ${{ matrix.noi }}
     runs-on: windows-2025
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        dll: [gnu, llvm]
+        dll: [llvm]
+        noi: ['C:\ProgramData\HardwareStudioAI-build', 'C:\ProgramData\Hardware Studio AI']
     defaults:
       run:
         shell: pwsh
@@ -33,7 +34,7 @@ jobs:
         run: |
           $git = Split-Path (Get-Command git).Source
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$git"
-          $t = "$env:RUNNER_TEMP\Nhà Ân 8"
+          $t = "${{ matrix.noi }}"
           New-Item -ItemType Directory $t | Out-Null
           $env:RUSTUP_HOME = "$t\rustup"; $env:CARGO_HOME = "$t\cargo"
           $c = Get-Date
