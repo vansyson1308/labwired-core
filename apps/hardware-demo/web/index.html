@@ -25,8 +25,9 @@
 <p id="wrong" class="alert" role="alert" hidden></p>
 
 <main id="home" class="page" hidden>
-  <div class="picks">
-    <a href="#/ban-ve"><b>Thiết kế từ bản vẽ</b><span>Đưa ảnh PNG, để Claude Code hoặc Codex đọc số, hoặc tự nhập. Bạn duyệt rồi mới lưu mốc.</span></a>
+  <section class="card" id="ways-pick"></section>
+  <div class="picks" id="next" hidden>
+    <a href="#/ban-ve"><b>Thiết kế từ bản vẽ</b><span>Đưa ảnh PNG vào, dựng bản nháp, duyệt rồi mới lưu mốc.</span></a>
     <a href="#/du-an"><b>Mở dự án</b><span id="home-projects">Các tấm, vỏ đèn và chữ số đã lưu trên máy này</span></a>
     <a href="#/chu-so"><b>Bài mẫu: chữ số lật</b><span>Bảy thanh cơ khí lật theo bảy chân của firmware</span></a>
     <a href="#/den"><b>Bài mẫu: đèn thông minh</b><span>Đèn tự bật khi trời tối, so hai cách đặt ngưỡng</span></a>
@@ -47,8 +48,8 @@
   <div id="drawing-head"></div>
   <div class="ways" id="ways">
     <section class="card" id="way-ai"></section>
-    <section class="card">
-      <h2>Tự nhập số</h2>
+    <details class="card" id="way-hand">
+      <summary>Tự nhập số</summary>
       <p>Không cần AI hay mạng. Nhập đúng số ghi trên bản vẽ, đơn vị mm. Thiếu số nào thì hỏi người vẽ, đừng đo trên ảnh.</p>
       <form id="manual" autocomplete="off">
         <label>Tên dự án <input name="name" maxlength="80"></label>
@@ -56,7 +57,7 @@
         <div id="manual-figures" class="figures"></div>
         <button class="primary">Dựng thử mô hình</button>
       </form>
-    </section>
+    </details>
   </div>
 </main>
 
@@ -78,10 +79,11 @@
 </main>
 
 <main id="connect" class="page" hidden>
-  <p class="notice"><b>Trước khi dùng AI:</b> Claude Code và Codex CLI là chương trình riêng, bạn tự cài và đăng nhập. Khi bạn đưa ảnh hay câu hỏi cho chúng, nội dung đó đi tới dịch vụ của Anthropic hoặc OpenAI theo tài khoản của bạn. Ứng dụng này không gửi gì ra ngoài và không giữ thông tin đăng nhập.</p>
+  <p class="notice"><b>Chỉ cần một client.</b> Claude Code hoặc Codex CLI, cái nào cũng làm trọn được từ ảnh tới hồ sơ. Đó là chương trình riêng, bạn tự cài và đăng nhập. Khi bạn đưa ảnh hay câu hỏi cho nó, nội dung đó đi tới Anthropic hoặc OpenAI theo tài khoản của bạn. Ứng dụng này không gửi gì ra ngoài và không giữ thông tin đăng nhập.</p>
   <section class="card" id="self-test"></section>
   <section class="card" id="claude"></section>
   <section class="card" id="codex"></section>
+  <button type="button" id="other-client" hidden></button>
   <section class="card" id="folders"></section>
 </main>
 

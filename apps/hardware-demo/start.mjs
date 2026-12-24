@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util';
 import { LAB_SERVER, dataHome, manifest, servers, studioProgram, workspace } from './layout.mjs';
 import { claim } from './lock.mjs';
 
-// Chạy ẩn thì đầu ra có thể không có ai đọc; đó không phải lỗi của ứng dụng.
+// Đầu ra có thể không có ai đọc; đó không phải lỗi của ứng dụng.
 for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {});
 
 const { values } = parseArgs({ options: { cad: { type: 'string' } } });
@@ -34,9 +34,9 @@ function show(url) {
   spawn(command, args, { detached: true, stdio: 'ignore' }).on('error', () => console.log(`Mở trình duyệt tại ${url}`)).unref();
 }
 
-/** Lỗi trước khi có trang: ứng dụng chạy ẩn, nên phải nói bằng một trang tĩnh. */
+/** Lỗi trước khi có trang: nói trong cửa sổ, và bằng một trang tĩnh. */
 function giveUp(error) {
-  console.error(error);
+  console.error(`Không mở được Hardware Studio AI: ${error.message}`);
   const page = join(tmpdir(), 'hardware-studio-loi.html');
   const text = String(error.message).replace(/[&<]/g, (c) => ({ '&': '&amp;', '<': '&lt;' })[c]);
   try { writeFileSync(page, `<!doctype html><meta charset="utf-8"><title>Không mở được Hardware Studio AI</title><body style="font:18px/1.6 system-ui;max-width:40rem;margin:4rem auto"><h1>Không mở được Hardware Studio AI</h1><p>${text}</p>`); show(pathToFileURL(page).href); } catch { /* đã ghi ra stderr */ }
@@ -57,11 +57,14 @@ try {
   const [{ Studio }, { serve }, { Workshop }, { Connect }, { atWork }] = await Promise.all(['studio', 'http', 'workshop', 'connect', 'at-work'].map((n) => import(`./${n}.mjs`)));
   const session = join(home, `phien-${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`);
   mkdirSync(session);
+  // Mở xong thì chỉ ghi vào nhật ký: bôi chữ trong cửa sổ dòng lệnh Windows làm lệnh ghi ra đó
+  // đứng lại, và cả ứng dụng đứng theo.
+  let quiet = false;
   const log = createWriteStream(join(session, 'nhat-ky.txt'));
   const note = (text) => log.write(`${new Date().toISOString()} ${text}\n`);
   for (const level of ['log', 'error']) {
     const said = console[level];
-    console[level] = (...args) => { note(args.map((a) => a?.stack ?? a).join(' ')); said(...args); };
+    console[level] = (...args) => { note(args.map((a) => a?.stack ?? a).join(' ')); if (!quiet) said(...args); };
   }
 
   // Kho thiết kế dùng đúng lệnh đưa cho client ngoài. Bài mẫu có kho riêng trong phiên.
@@ -125,7 +128,8 @@ try {
     else leave();
   });
   lock.ready(web.port);
-  console.log(`Hardware Studio AI: ${web.url}`);
+  console.log(`Hardware Studio AI đang chạy tại ${web.url}\nNhật ký: ${join(session, 'nhat-ky.txt')}\n\nĐóng cửa sổ này, hoặc bấm “Tắt ứng dụng” trên trang, là tắt. Dự án đã lưu vẫn còn.`);
+  quiet = true;
   show(web.url);
   await studio.open();
 } catch (error) {

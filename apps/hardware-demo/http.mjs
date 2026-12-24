@@ -57,16 +57,18 @@ export function serve({ studio, workshop, connect, about, instance, port = 0, qu
     '/api/quit': () => { setTimeout(quit, 50); return {}; },
     ...(workshop && {
       '/api/refresh': async () => { await workshop.refresh(); return {}; },
-      '/api/link': async (body) => { workshop.link(body); return {}; },
+      '/api/link': async (body) => { await workshop.link(body); return {}; },
       '/api/create': (body) => workshop.create(body),
-      '/api/approve': async (body) => { await workshop.approve(body); return {}; },
       '/api/revision': (body) => workshop.saveRevision(body),
       '/api/export': (body) => workshop.export(body),
+      '/api/check': (body) => workshop.check(body),
       '/api/compare': (body) => workshop.compare(body),
     }),
     ...(connect && {
       '/api/self-test': () => connect.selfTest(),
       '/api/client': (body) => connect.check(body),
+      '/api/way': (body) => connect.choose(body),
+      '/api/ready': () => connect.ready(),
       '/api/old': () => connect.findOld(),
       '/api/import': (body) => connect.import(body),
       '/api/open-old': (body) => connect.openOld(body),
@@ -114,7 +116,7 @@ export function serve({ studio, workshop, connect, about, instance, port = 0, qu
           send(200, 'png', bytes);
         } else if (project) send(200, 'png', await workshop.picture(project, hash));
         else {
-          const { name, bytes } = workshop.packageOf(packed, revision);
+          const { name, bytes } = await workshop.packageOf(packed, revision);
           send(200, 'zip', bytes, { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` });
         }
         return;

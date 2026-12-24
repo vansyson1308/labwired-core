@@ -1,6 +1,6 @@
 # Hardware Studio AI, bản xem thử
 
-Một ứng dụng trên máy của bạn: đưa ảnh bản vẽ vào, tự nhập số hoặc nhờ Claude Code, Codex CLI đọc, duyệt từng số, lưu mốc và xuất hồ sơ STEP. Kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired: chữ số lật và đèn tự bật.
+Một ứng dụng trên máy của bạn: đưa ảnh bản vẽ vào, tự nhập số hoặc nhờ Claude Code hay Codex CLI đọc, duyệt trên trang CAD3D, lưu mốc và xuất hồ sơ STEP. Chỉ cần một trong ba cách. Kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired: chữ số lật và đèn tự bật.
 
 Ứng dụng không gọi mạng ngoài, không có tài khoản, không gọi AI. Claude Code và Codex là hai client MCP riêng do người dùng cài; ứng dụng chỉ đưa ra lệnh để họ tự dán.
 
@@ -10,6 +10,12 @@ Một ứng dụng trên máy của bạn: đưa ảnh bản vẽ vào, tự nh�
 | Bài mẫu, nhật ký, tự kiểm | `…\phien-<giờ mở>` | Chỉ ứng dụng |
 
 Đường dẫn và hai lệnh chỉ định nghĩa một lần, trong [`layout.mjs`](layout.mjs).
+
+## Duyệt nằm ở CAD3D
+
+Ứng dụng không tự duyệt và không đoán số nào do máy tự điền. Nguồn của từng số và trạng thái duyệt đều đọc từ CAD3D, qua một chỗ duy nhất là [`contract.mjs`](contract.mjs). Bản CAD3D chưa khai đủ khả năng thì ứng dụng chỉ cho xem và đo, ghi "cần cập nhật", và khóa lưu mốc, xuất và tải.
+
+Hợp đồng là `hsa.plate-approval/v1`, tệp `docs/round7-contract.json` trong repo `cad3d`. Ứng dụng đưa ảnh gốc cho CAD3D giữ cùng dự án; lời duyệt ở đó gắn với đúng ảnh và đúng số.
 
 ## Chạy từ mã nguồn
 
@@ -33,16 +39,19 @@ Gồm cả 100 cặp chữ số liền nhau bằng firmware thật. Khi một kh
 
 ## Gói Windows
 
-Workflow [`hardware-studio-demo.yml`](../../.github/workflows/hardware-studio-demo.yml) dựng `cad3d` ở SHA cố định và repo này ở commit đang chạy, đóng ZIP, rồi mở ZIP đó trên một máy Windows khác. Bốn phép thử chạy trên bốn máy. Artifact `Hardware-Studio-AI-win-x64.zip` chỉ có khi cả bốn đạt, và là đúng tệp đã thử.
+Workflow [`hardware-studio-demo.yml`](../../.github/workflows/hardware-studio-demo.yml) dựng `cad3d` ở SHA cố định và repo này ở commit đang chạy, đóng ZIP, đối chiếu nguồn từng tệp, xem chữ ký và quét bằng Microsoft Defender. Đạt hết mới mở ZIP trên bốn máy Windows khác. Artifact `cach-ly-chua-duyet` chỉ để kiểm tra, **không phải bản mời tải**. Việc giao do [`hardware-studio-giao.yml`](../../.github/workflows/hardware-studio-giao.yml) xét theo `package/phan-phoi.json`; hiện đang BLOCKED.
 
 | Tệp | Việc |
 |---|---|
 | `package/build.mjs` | Đóng gói; tải Node chính thức và đối chiếu SHA-256; dừng nếu một `.exe` cần cài thêm DLL |
+| `package/audit.mjs`, `audit-windows.ps1` | Đối chiếu tĩnh; chữ ký và Defender |
+| `package/gate.mjs`, `phan-phoi.json` | Cổng giao: còn thiếu bằng chứng nào, ai duyệt đúng tệp nào |
+| `package/sbom.mjs` | Bảng thành phần CycloneDX |
 | `package/licenses.mjs` | Gom giấy phép của các crate Rust có trong tệp chạy |
 | `package/CAN-XEM-LAI.txt` | Việc phải giải quyết trước khi phát hành công khai |
-| `package/thu-ai/` | Hướng dẫn thử với AI thật và script gom bằng chứng đã lọc |
+| `package/thu-ai/` | Hướng dẫn thử với một client AI thật, script gom bằng chứng đã lọc, và `so-sanh/` để đo hai client |
 | `e2e/driver.mjs` | Hai bài mẫu: mở gói như người dùng, bấm, tắt ngang, phá tệp |
-| `e2e/design.mjs` | Bài HS-06 và biến thể: trang cùng hai tiến trình MCP độc lập, tắt mở lại, xung đột, kho chỉ đọc |
+| `e2e/design.mjs` | Chọn một client, bài HS-06 và biến thể: trang cùng hai tiến trình MCP độc lập, tắt mở lại, xung đột, kho chỉ đọc |
 | `e2e/cold.mjs` | 30 lần mở nguội |
 | `e2e/clients.mjs` | Dán lệnh cấu hình vào `claude` và `codex` thật, nhà tạm, không đăng nhập |
 

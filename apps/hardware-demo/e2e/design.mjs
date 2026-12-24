@@ -55,18 +55,33 @@ async function holesOnPage(page, want) {
   assert.deepEqual(Object.fromEntries(rows.map(([id, ...n]) => [id, n.map(read)])), want);
 }
 
+/** Người vận hành duyệt trên trang CAD3D, rồi trang của ứng dụng tự thấy. */
+async function approve(page, id) {
+  // Phép thử đứng thay người bấm, đúng theo hợp đồng của CAD3D: bấm nút thật trên trang thật.
+  const [cad] = await Promise.all([context.waitForEvent('page'), page.click('#review')]);
+  try {
+    await cad.locator('#state[data-state="pending"], #state[data-state="stale"]').waitFor({ timeout: 15000 });
+    for (const box of await cad.locator('input[data-confirm]').all()) await box.check();
+    await shot(cad, `trang-duyet-${id}`);
+    await cad.click('#approve');
+    await cad.locator('#state[data-state="approved"]').waitFor({ timeout: 15000 });
+  } finally { await cad.close(); }
+  await page.bringToFront();
+  await page.locator('#approval.good').waitFor({ timeout: 15000 });
+}
+
 await trial(async () => {
   await openBrowser();
   const home = newHome();
+  report.home = home;
 
   // 0. Kho của bản trước, có một tấm hai mốc. Dựng bằng chính CAD3D của gói.
   const oldFolder = join(home, 'phien-20260101000000000', 'cad');
   mkdirSync(join(home, 'phien-20260101000000000'), { recursive: true });
   const old = await client('kho-cu', { command: program('cad3d-mcp'), args: ['--data-dir', oldFolder] });
   const before = await old.call('cad_create_plate', { name: 'Tấm cũ của bé Ân', set: { 'plate.thickness': 7 } });
-  await old.call('cad_save_revision', { project: before.project, version: before.version, contentHash: before.contentHash, name: 'Mốc cũ' });
-  // Số tự điền của CAD3D mà bảng duyệt dựa vào: đo lại trên đúng binary này.
-  const plain = await old.call('cad_create_plate', { name: 'Không cho số nào' });
+  // CAD3D có luật duyệt thì không lưu được mốc ở đây; khi đó dự án cũ chỉ có bản nháp.
+  const kept0 = await old.refusal('cad_save_revision', { project: before.project, version: before.version, contentHash: before.contentHash, name: 'Mốc cũ' }) ? 0 : 1;
   await old.bye();
   const oldBytes = () => readdirSync(join(oldFolder, 'projects')).sort().map((f) => [f, sha256(readFileSync(join(oldFolder, 'projects', f)))]);
   const oldBefore = oldBytes();
@@ -74,10 +89,25 @@ await trial(async () => {
   // 1. Đưa ảnh vào. Ứng dụng chỉ giữ ảnh, không nói số nào.
   let app = await start(home);
   assert.ok(Object.values(app.state.parts).every((p) => p.status === 'ready'), JSON.stringify(app.state.parts));
-  assert.deepEqual(app.state.workshop.filled, Object.fromEntries(Object.keys(app.state.workshop.filled).map((k) => { const [a, b] = k.split('.'); return [k, plain.draft.spec[a][b]]; })), 'Số CAD3D tự điền đã đổi');
+  // CAD3D có đủ hợp đồng R7 hay không quyết định hai luồng khác nhau. Thiếu thì phép này chỉ
+  // chứng minh ứng dụng khóa lưu và xuất, không chứng minh luồng duyệt.
+  const { contract } = await until('ứng dụng đọc khả năng của CAD3D', async () => { const { workshop } = await stateOf(app.port); return workshop.contract && workshop; });
+  const r7 = contract.ok;
+  report.contract = contract;
+  log(`     hợp đồng R7 của CAD3D: ${r7 ? 'đủ' : `THIẾU ${contract.say.join('; ')}`}`);
   const folder = join(home, 'workspaces', 'v1', 'cad');
   assert.equal(app.state.workshop.folder, folder);
   let page = await openPage(app.port);
+  // Chưa chọn cách làm thì chưa có gì khác; chọn Claude Code, máy này không có nó.
+  assert.ok(await page.locator('#next').isHidden());
+  await page.click('[data-way="claude"]');
+  await page.locator('#next').waitFor();
+  await page.click('#ready');
+  await page.locator('#ready-mcp.good').waitFor({ timeout: 60000 });
+  await page.locator('#ready-client').filter({ hasText: 'Không chạy được lệnh claude' }).waitFor({ timeout: 60000 });
+  assert.deepEqual(Object.keys((await stateOf(app.port)).connect.clients), ['claude'], 'Chọn Claude Code mà lại hỏi client khác');
+  await shot(page, '00-chon-cach-lam');
+  step('Chọn một cách làm: chỉ kiểm đúng client đó và hai MCP; thiếu client vẫn vào được mọi màn');
   await page.getByRole('link', { name: /Thiết kế từ bản vẽ/ }).click();
   await page.locator('#picture').waitFor(); // điền được cả ô còn ẩn, trước khi trang nghe
   await page.setInputFiles('#picture', HS06);
@@ -86,6 +116,13 @@ await trial(async () => {
   assert.deepEqual([drawing.sha256, readdirSync(drawing.folder), sha256(readFileSync(drawing.path))], [sha256(readFileSync(HS06)), ['HS-06.png'], sha256(readFileSync(HS06))]);
   assert.equal(await page.locator('#figures').count(), 0);
   assert.match(await page.locator('#drawing-head').innerText(), /chưa đọc số nào trong ảnh/);
+  // Lệnh gửi ảnh cho AI chỉ hiện sau khi đồng ý, và chỉ của client đã chọn.
+  assert.ok(await page.locator('#way-ai pre').first().isHidden());
+  await page.check('[data-agree="claude"]');
+  const asked = await page.locator('#way-ai').innerText();
+  assert.match(asked, /Anthropic/);
+  assert.match(asked, /Đợi tôi duyệt trên app/);
+  assert.doesNotMatch(asked, /codex|OpenAI/i);
   await shot(page, '01-ban-ve');
   step('Ảnh PNG được chép nguyên từng byte vào một thư mục chỉ có nó; trang không hiện số nào', { sha256: drawing.sha256 });
 
@@ -106,21 +143,26 @@ await trial(async () => {
   close(o.evaluation.expectedVolumeMm3, 74619.823);
   close(o.evaluation.tightestBetweenHoles.value, Math.sqrt(250) - 5);
   close(o.evaluation.tightestToEdge.value, 12);
-  assert.equal(await page.locator('#figures tr').count(), 13);
+  assert.equal(await page.locator('#figures tbody tr').count(), 13);
+  const origins = () => page.locator('#figures tbody tr').evaluateAll((rows) => Object.fromEntries(rows.map((r) => [r.dataset.figure, r.dataset.origin])));
+  assert.deepEqual([...new Set(Object.values(await origins()))], [r7 ? 'provided' : 'unknown']);
   assert.match(await page.locator('#numbers').innerText(), /X sang phải, Y lên trên/);
   await page.waitForFunction(() => { const i = document.querySelector('#model-picture'); return i?.complete && i.naturalWidth > 0; });
   step('Client lập dự án, trang tự nhận ra theo mã bản vẽ: đủ 8 tâm lỗ, thể tích, khoảng cách', { project: id, version: o.version, contentHash: o.contentHash, volume: o.evaluation.expectedVolumeMm3 });
 
   // 3. Chưa duyệt đủ bảng thì chưa lưu được mốc.
   assert.ok(await page.locator('#save-revision').isDisabled());
-  const boxes = page.locator('#figures input');
-  for (let i = 0; i < 12; i += 1) await boxes.nth(i).check();
-  assert.ok(await page.locator('#approve').isDisabled());
+  assert.equal(await page.locator('#approve').count(), 0, 'Ứng dụng không được tự duyệt thay CAD3D');
   await shot(page, '02-bang-so-can-duyet');
-  await boxes.nth(12).check();
-  await page.click('#approve');
-  await page.locator('#approval.good').waitFor();
-  assert.ok(await page.locator('#save-revision').isEnabled());
+  const early = await post(app.port, '/api/revision', { project: id, contentHash: o.contentHash, name: 'sớm' });
+  assert.deepEqual([early.status, early.code], [409, r7 ? 'approval_required' : 'outdated']);
+  if (r7) {
+    assert.equal(await one.refusal('cad_save_revision', { project: id, version: o.version, contentHash: o.contentHash, name: 'sớm' }), 'approval_required');
+    assert.equal((await one.call('cad_open', { project: id })).revisions.length, 0);
+    await approve(page, id);
+    assert.ok(await page.locator('#save-revision').isEnabled());
+    o = await agree(app.port, page, one, id);
+  } else await page.locator('#outdated').waitFor();
   const saved = await one.call('cad_save_revision', { project: id, version: o.version, contentHash: o.contentHash, name: 'Bản đầu' });
   assert.equal(saved.revision, 'R1');
   o = await agree(app.port, page, one, id);
@@ -128,20 +170,27 @@ await trial(async () => {
   const zip1 = (await one.call('cad_export_verified', { project: id, revision: 'R1', contentHash: r1.contentHash })).artifact;
   assert.equal(sha256(readFileSync(zip1.file)), zip1.sha256);
   verify(zip1.file);
-  await page.click('[data-export="R1"]');
+  await page.click('[data-recheck="R1"]');
   await page.locator('[data-check="true"]').waitFor();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /^Tải .*_R1\.zip$/ }).click()]);
-  await download.saveAs(join(out, 'HS-06-R1.zip'));
-  assert.equal(sha256(readFileSync(join(out, 'HS-06-R1.zip'))), zip1.sha256);
+  if (r7) {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /^Tải .*_R1\.zip$/ }).click()]);
+    await download.saveAs(join(out, 'HS-06-R1.zip'));
+    assert.equal(sha256(readFileSync(join(out, 'HS-06-R1.zip'))), zip1.sha256);
+  } else {
+    assert.equal(await page.getByRole('link', { name: /^Tải / }).count(), 0);
+    assert.equal((await fetch(`http://127.0.0.1:${app.port}/ho-so/${id}/R1`)).status, 409);
+    assert.equal((await post(app.port, '/api/export', { project: id, revision: 'R1' })).code, 'outdated');
+  }
   await shot(page, '03-R1-da-xuat');
-  step('Duyệt đủ 13 dòng mới lưu được; R1 xuất ra, plate-studio verify đạt, tệp tải về đúng SHA-256', { r1: r1.contentHash, zip: zip1.sha256 });
+  step(r7 ? 'Chưa duyệt thì trang và MCP đều không lưu được; duyệt ở CAD3D xong R1 lưu và xuất, verify đạt, tệp tải về đúng SHA-256' : 'CAD3D THIẾU hợp đồng R7: ứng dụng nói cần cập nhật, không cho lưu, xuất hay tải; chưa chứng minh được luồng duyệt', { r1: r1.contentHash, zip: zip1.sha256 });
 
   // 4. Màn Kết nối: tự kiểm bằng tiến trình mới, và khi trỏ sai thì chỉ đúng chỗ sai.
   await page.getByRole('link', { name: 'Kết nối AI', exact: true }).click();
   await page.click('#run-test');
   await page.locator('#test-result').waitFor({ timeout: 60000 });
   assert.match(await page.locator('#test-result').innerText(), /^MCP tự kiểm OK/);
-  assert.match(await page.locator('[data-status="Client đã cấu hình"]').first().innerText(), /Chưa hỏi/);
+  assert.ok(await page.locator('#codex').isHidden(), 'Đã chọn Claude Code thì không bày Codex ra');
+  assert.match(await page.locator('#claude [data-status="Client đã cấu hình"]').innerText(), /Không chạy được lệnh claude/);
   assert.match(await page.locator('[data-status="Đã có cuộc gọi từ client"]').first().innerText(), /Chưa thấy lần ghi nào/);
   await shot(page, '04-ket-noi');
   const { selfTest } = await import(pathToFileURL(join(root, 'app/lab/apps/hardware-demo/self-test.mjs')));
@@ -168,7 +217,7 @@ await trial(async () => {
   page = await openPage(app.port, `#/du-an/${id}`);
   o = await agree(app.port, page, two, id);
   assert.deepEqual([o.revisions.length, o.revisions[0].contentHash], [1, r1.contentHash]);
-  await page.locator('#approval.good').waitFor();
+  if (r7) await page.locator('#approval.good').waitFor();
 
   // Chỉ đổi độ dày, xem trước khi áp dụng.
   const thick = await two.call('cad_propose', { project: id, version: o.version, set: { 'plate.thickness': 8 }, unlock: ['thickness'], label: 'Dày 8 mm' });
@@ -178,8 +227,14 @@ await trial(async () => {
   assert.deepEqual(holesOf(o), HOLES06);
   assert.deepEqual({ ...o.draft.spec, plate: { ...o.draft.spec.plate, thickness: 6 } }, made.draft.spec);
   close(o.evaluation.expectedVolumeMm3, 99493.097);
-  assert.match(await page.locator('#approval').innerText(), /đã đổi sau lần duyệt trước/);
   assert.ok(await page.locator('#save-revision').isDisabled());
+  if (r7) {
+    await page.locator('#approval[data-approval="stale"]').waitFor();
+    assert.equal(await two.refusal('cad_save_revision', { project: id, version: o.version, contentHash: o.contentHash, name: 'Dày 8 mm' }), 'stale_approval');
+    assert.equal((await origins())['plate.thickness'], 'edited');
+    await approve(page, id);
+    o = await agree(app.port, page, two, id);
+  }
   await two.call('cad_save_revision', { project: id, version: o.version, contentHash: o.contentHash, name: 'Dày 8 mm' });
   o = await agree(app.port, page, two, id);
   const [, r2] = o.revisions;
@@ -191,9 +246,7 @@ await trial(async () => {
   await page.locator('[data-revision="R2"]').waitFor();
   await page.click('#compare');
   assert.match(await page.locator('#compared').innerText(), /^R1 sang R2: [^;]*6[^;]*8[^;]*\. Không lỗ nào dịch chỗ\.$/);
-  for (const box of await page.locator('#figures input').all()) await box.check();
-  await page.click('#approve');
-  await page.locator('#approval.good').waitFor();
+  if (r7) assert.deepEqual(await page.locator('#revision-list tr').evaluateAll((rows) => rows.map((r) => r.dataset.approval)), ['approved', 'approved']);
   await shot(page, '05-R1-R2');
   step('Tắt cả hai rồi mở lại: client kia thấy R1, chỉ đổi độ dày thành 8, R2 xuất được, R1 còn nguyên từng byte', { r2: r2.contentHash, zip: zip2.sha256, volume: o.evaluation.expectedVolumeMm3 });
 
@@ -205,6 +258,7 @@ await trial(async () => {
   o = await agree(app.port, page, two, id);
   assert.match(await page.locator('#findings').innerText(), /A\.NE[\s\S]*B\.NE/);
   await shot(page, '06-hai-lo-cat-nhau');
+  if (r7) { await approve(page, id); o = await agree(app.port, page, two, id); }
   await two.call('cad_save_revision', { project: id, version: o.version, contentHash: o.contentHash, name: 'Thử dời cụm B' });
   o = await agree(app.port, page, two, id);
   assert.equal(await two.refusal('cad_export_verified', { project: id, revision: 'R3', contentHash: o.revisions[2].contentHash }), 'blocked');
@@ -239,6 +293,7 @@ await trial(async () => {
   await page.setInputFiles('#picture', HS07);
   await page.locator('#waiting').waitFor();
   const variant = (await stateOf(app.port)).workshop.drawings.find((d) => d.file === 'HS-07.png');
+  await page.click('#way-hand summary');
   for (const [k, v] of Object.entries(SET07)) if (k !== 'plate.thickness') await page.fill(`#manual [name="${k}"]`, String(v).replace('.', ','));
   await page.click('#manual button');
   await page.locator('#wrong').filter({ hasText: 'Chưa có số: Tấm, dày. Hỏi lại người vẽ' }).waitFor();
@@ -248,8 +303,8 @@ await trial(async () => {
   const invented = Object.keys(forgot.startingValues);
   assert.ok(invented.includes('plate.thickness') && !invented.some((k) => k !== 'plate.thickness' && k in SET07), JSON.stringify(invented));
   await page.locator('#figures').waitFor({ timeout: 15000 });
-  assert.match(await page.locator('[data-figure="plate.thickness"]').innerText(), /trùng số CAD3D tự điền/);
-  step('Nhập tay thiếu độ dày: gọi đúng tên số thiếu, không tạo gì. Client bỏ sót: CAD3D nêu tên số nó tự điền, bảng duyệt đánh dấu dòng đó', { filled: forgot.draft.spec.plate.thickness });
+  assert.deepEqual([(await origins())['plate.thickness'], (await origins())['a.pitchX']], r7 ? ['defaulted', 'provided'] : ['unknown', 'unknown']);
+  step('Nhập tay thiếu độ dày: gọi đúng tên số thiếu, không tạo gì. Client bỏ sót: CAD3D nêu tên số nó tự điền, bảng số lấy nguồn từ CAD3D, thiếu dữ liệu thì ghi chưa rõ', { filled: forgot.draft.spec.plate.thickness });
 
   // 9. Chiều ngược lại, trên bản vẽ biến thể, trong khi HS-06 vẫn mở ở thẻ khác.
   const other = forgot.project;
@@ -263,15 +318,18 @@ await trial(async () => {
   await holesOnPage(page, HOLES07);
   close(v.evaluation.expectedVolumeMm3, 5 * (120 * 80 - 4 * Math.PI * (2.5 ** 2 + 1.75 ** 2)));
   await holesOnPage(hs06, HOLES06);
-  for (const box of await page.locator('#figures input').all()) await box.check();
-  await page.click('#approve');
-  await page.locator('#approval.good').waitFor();
-  await page.fill('#revision-name', 'Biến thể');
-  await page.click('#save-revision');
-  await page.locator('[data-export="R1"]').click();
-  await page.locator('[data-check="true"]').waitFor();
+  if (r7) {
+    await approve(page, other);
+    await page.fill('#revision-name', 'Biến thể');
+    await page.click('#save-revision');
+    await page.locator('[data-export="R1"]').click();
+    await page.locator('[data-check="true"]').waitFor();
+  } else {
+    const kept = await one.call('cad_save_revision', { project: other, version: v.version, contentHash: v.contentHash, name: 'Biến thể' });
+    await one.call('cad_export_verified', { project: other, revision: kept.revision, contentHash: v.contentHash });
+  }
   await agree(app.port, page, one, other);
-  const [cadTab] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Mở và sửa trong CAD3D' }).click()]);
+  const [cadTab] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Mở trong CAD3D' }).click()]);
   await cadTab.waitForLoadState();
   assert.equal(cadTab.url(), `${(await stateOf(app.port)).workshop.url}#${other}`);
   await cadTab.getByText('120').first().waitFor();
@@ -343,13 +401,13 @@ await trial(async () => {
   page.on('dialog', (d) => d.accept());
   await page.goto(`http://127.0.0.1:${app.port}/#/du-an`);
   await page.click('#find-old');
-  const plate = page.locator('#old li').filter({ hasText: 'Tấm cũ của bé Ân, 1 mốc' });
+  const plate = page.locator('#old li').filter({ hasText: `“Tấm cũ của bé Ân”, ${kept0} mốc` });
   await plate.getByRole('button', { name: 'Nhập bản sao' }).click();
   await page.locator('#project-head h2').filter({ hasText: 'Tấm cũ của bé Ân' }).waitFor({ timeout: 30000 });
   const copy = page.url().split('/').at(-1);
   assert.notEqual(copy, before.project);
   const brought = await two.call('cad_open', { project: copy });
-  assert.deepEqual([brought.revisions.length, brought.contentHash, brought.draft.spec.plate.thickness], [1, before.contentHash, 7]);
+  assert.deepEqual([brought.revisions.length, brought.contentHash, brought.draft.spec.plate.thickness], [kept0, before.contentHash, 7]);
   assert.deepEqual(oldBytes(), oldBefore, 'Kho cũ đã bị sửa');
   step('Nhập bản sao từ phiên cũ: giữ mốc và mã nội dung, có ID mới, kho cũ không đổi');
 

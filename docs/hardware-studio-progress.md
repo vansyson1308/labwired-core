@@ -11,7 +11,8 @@ Phạm vi: Mạch Lab (`apps/machlab`), tín hiệu đèn cho CAD3D và MCP. C�
 | D. Hai MCP thật với nhau | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | **Đạt với CAD3D thật**, Linux; CI xem thẻ Checks |
 | E. MORPH ONE, một chữ số bảy đoạn | `claude/machlab-morph-one` | [PR 4](https://github.com/vansyson1308/labwired-core/pull/4), nháp | Đạt với CAD3D thật `162f58f4`; CI xem thẻ Checks |
 | F. Bản xem thử Windows x64 | `claude/hardware-studio-demo`, từ nhánh E | Chưa mở PR, theo đặc tả vòng 5 | **Đạt trên Windows Server 2025** ở `afff4562`; chưa thử Windows 10, 11 và máy trường học |
-| G. Thiết kế từ bản vẽ, một kho chung, nối Claude Code và Codex | `claude/hardware-studio-demo` | Không mở PR, theo đặc tả vòng 6 | **Đạt trên Windows Server 2025** ở `caa6fbb5` với CAD3D `51fcfc20`; chưa thử Windows 10, 11 và AI đã đăng nhập trên Windows |
+| G. Thiết kế từ bản vẽ, một kho chung, nối Claude Code và Codex | `claude/hardware-studio-demo` | Không mở PR, theo đặc tả vòng 6 | **ĐÃ RÚT KHUYẾN NGHỊ DÙNG.** Phép thử đạt trên Windows Server 2025 ở `caa6fbb5` với CAD3D `51fcfc20`, nhưng Chrome trên máy người dùng chặn tệp tải về |
+| H. Điều tra gói bị chặn, dùng trọn với một client, so sánh hai client | `claude/hardware-studio-demo` | Không mở PR, theo đặc tả vòng 7 | Xem [kết quả vòng 7](round7-results.md) |
 
 PR của A và B nhắm vào nhánh của PR 1; PR của C và D nhắm vào nhánh A và B; PR của E nhắm vào nhánh C và D. Thứ tự gộp: A/B, C/D, E, sau PR 1. Không gộp tự động.
 
@@ -149,6 +150,8 @@ Chưa thử: Windows 10 và 11, hộp thoại SmartScreen khi bấm đúp tệp 
 Engine của các lượt trên có 1.484 byte trích từ boot ROM của ESP32. Từ `2c586032`, `npm run engine` dịch không kèm đoạn đó, dò lại tệp `.wasm` và dừng nếu còn thấy. Việc còn lại trước khi phát hành công khai: [`CAN-XEM-LAI.txt`](../apps/hardware-demo/package/CAN-XEM-LAI.txt).
 
 ## G. Thiết kế từ bản vẽ, một kho chung
+
+> **Không dùng gói của vòng này.** Chrome trên máy người dùng chặn nó với câu "Tệp này có chứa nội dung nguy hiểm". Chưa biết nguyên nhân. Bảng dưới đây chỉ nói phần mềm chạy đúng trên máy của GitHub, không nói tệp an toàn. Xem [bản điều tra](round7-download-investigation.md).
 
 Kho thiết kế nằm ở `%LOCALAPPDATA%\HardwareStudioAI\workspaces\v1\cad`, tách khỏi phiên. Ứng dụng, trang CAD3D và hai client AI mở cùng kho đó bằng cùng một lệnh `cad3d-mcp --data-dir`. Bài mẫu và phép tự kiểm có kho riêng trong phiên.
 

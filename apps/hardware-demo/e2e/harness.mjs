@@ -51,7 +51,7 @@ export function plainEnv(extra) {
   const system = windows ? `${process.env.SystemRoot}\\System32;${process.env.SystemRoot};${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0` : '/usr/bin:/bin';
   return { ...base, PATH: system, ...extra };
 }
-/** Mở như bấm đúp. */
+/** Mở như bấm đúp. Tệp .cmd chạy tới khi ứng dụng tắt. */
 export function launch(home, { dir = root, env = {} } = {}) {
   const options = { cwd: tmpdir(), env: plainEnv({ HARDWARE_STUDIO_DATA: home, HARDWARE_STUDIO_NO_OPEN: '1', ...env }), stdio: 'ignore', windowsHide: true };
   const child = windows
@@ -66,13 +66,12 @@ export async function start(home, options) {
   // Tệp khóa của lần bị tắt ngang có thể còn đó cho tới khi ứng dụng mới thay nó.
   const old = existsSync(join(home, 'dang-chay.json')) ? lockOf(home).pid : null;
   const from = performance.now();
-  let cmd = null;
-  launch(home, options).then(() => { if (windows) cmd = Math.round(performance.now() - from); });
+  launch(home, options);
   const port = await until('ứng dụng mở cổng', () => { const lock = lockOf(home); return lock.pid !== old && lock.port; }, 60000);
   const page = Math.round(performance.now() - from);
   const state = await until('các phần của ứng dụng sẵn sàng', async () => { const s = await stateOf(port); return settled(s) && s; }, 90000);
   const ms = Math.round(performance.now() - from);
-  log(`     mở: ${windows ? `.cmd xong sau ${cmd ?? '-'} ms, ` : ''}có trang sau ${page} ms, đủ phần sau ${ms} ms (${Object.entries(state.parts).map(([k, p]) => `${k} ${p.ms ?? '-'}`).join(', ')})`);
+  log(`     mở: có trang sau ${page} ms, đủ phần sau ${ms} ms (${Object.entries(state.parts).map(([k, p]) => `${k} ${p.ms ?? '-'}`).join(', ')})`);
   return { port, state, ms, page };
 }
 

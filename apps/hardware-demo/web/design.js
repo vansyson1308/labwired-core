@@ -8,11 +8,10 @@ const go = (hash) => { location.hash = hash; };
 const figure = (spec, path) => path.split('.').reduce((v, k) => v?.[k], spec);
 let state;
 const shop = () => state.workshop;
-const ticks = new Map(); // mã nội dung → các số đã đối chiếu
 let compared = null;
 
 /** Trang CAD3D của một dự án mở lại đúng thẻ của dự án đó, không đẻ thêm thẻ. */
-const cadLink = (p, text = 'Mở và sửa trong CAD3D') => link(p.page, text, { target: `cad-${p.id}`, rel: 'opener', className: 'button cad' });
+const cadLink = (p, text = 'Mở trong CAD3D') => link(p.page, text, { target: `cad-${p.id}`, rel: 'opener', className: 'button cad' });
 
 function row(p) {
   if (p.problem) return h('tr', {}, h('td', { textContent: p.name || p.id }), h('td', { colSpan: 5, className: 'bad', textContent: `Không mở được: ${p.problem}` }));
@@ -40,21 +39,21 @@ function lists() {
   paint($('drawings'), shop().drawings, () => (shop().drawings.length ? [h('h2', { textContent: 'Bản vẽ đã đưa vào' }), h('div', { className: 'thumbs' }, ...shop().drawings.map((d) => h('a', { href: d.project ? `#/du-an/${d.project}` : `#/ban-ve/${d.id}`, data: { drawing: d.id } },
     h('img', { src: `/ban-ve/${d.id}`, alt: d.file, loading: 'lazy' }), h('b', { textContent: d.file }), h('span', { textContent: d.project ? `Dự án ${d.project}` : 'Chưa có dự án' }))))] : []));
   const { old, busy } = state.connect;
-  paint($('old'), [old, busy], () => [
+  paint($('old'), [old, busy, shop().contract?.imports], () => [
     h('h2', { textContent: 'Dữ liệu cũ' }),
-    h('p', { textContent: 'Tìm dự án tấm ở Plate Studio cài riêng và ở các phiên của bản trước. Kho cũ không bị sửa hay xóa: nhập là chép một bản sao sang kho này, giữ mốc, có ID mới.' }),
+    h('p', { textContent: 'Tìm dự án ở Plate Studio cài riêng và ở các phiên của bản trước. Kho cũ không bị sửa hay xóa: nhập là chép một bản sao sang kho này, giữ mốc, có ID mới.' }),
     h('button', { type: 'button', id: 'find-old', textContent: 'Tìm kho cũ', onclick: () => send('/api/old') }),
-    old && !old.length && h('p', { textContent: 'Không thấy dự án tấm nào ngoài dự án mẫu.' }),
+    old && !old.length && h('p', { textContent: 'Không thấy dự án nào ngoài dự án mẫu.' }),
     ...(old ?? []).map((s) => h('div', { className: 'old', data: { store: s.id } },
       h('h3', { textContent: s.label }), h('code', { textContent: s.folder }),
-      h('ul', {}, ...s.plates.map((p) => h('li', {}, `${p.name}, ${p.revisions} mốc, ${p.id} `,
+      h('ul', {}, ...s.items.map((p) => h('li', { data: { kind: p.kind } }, `${KINDS[p.kind]} “${p.name}”, ${p.revisions} mốc, ${p.id} `,
         p.imported ? h('a', { href: `#/du-an/${p.imported}`, textContent: `đã nhập thành ${p.imported}` })
+          : p.kind !== 'plate' && !shop().contract?.imports.includes(p.kind) ? h('small', { textContent: 'CAD3D đi kèm chưa nhập được loại này' })
           : h('button', { type: 'button', textContent: 'Nhập bản sao', disabled: busy.includes('import'), onclick: async () => {
             if (!confirm(`Chép “${p.name}” sang kho thiết kế?\n\nKho cũ ở ${s.folder} giữ nguyên. Từ lúc đó hai bản tách rời nhau.`)) return;
             const made = await send('/api/import', { store: s.id, project: p.id });
             if (made) go(`#/du-an/${made.project}`);
           } })))),
-      s.others > 0 && h('p', { className: 'hint', textContent: `Còn ${s.others} dự án vỏ đèn hoặc chữ số. CAD3D chưa có cửa nhập cho hai loại này; mở kho cũ để xem.` }),
       h('button', { type: 'button', textContent: 'Mở kho cũ tại chỗ', onclick: async () => {
         if (!confirm(`Mở ${s.folder} bằng Plate Studio của gói này?\n\nThay đổi bạn làm ở đó được ghi vào kho cũ, không sang kho mới.`)) return;
         const opened = await send('/api/open-old', { store: s.id });
@@ -65,24 +64,38 @@ function lists() {
 
 // ------------------------------------------------- một bản vẽ chưa có dự án
 
-/** Lời nhờ cho AI. Nó chép được, sửa được; ứng dụng không tự gửi. */
+/**
+ * Lời nhờ cho AI, chép được và sửa được; ứng dụng không tự gửi. Đoạn đầu mỗi lời nhờ là
+ * nguyên văn dùng chung cho mọi client; đoạn sau chỉ nói tên ảnh, tên dự án và kho.
+ */
+const SHARED = {
+  design: 'Hãy dùng hai MCP của Hardware Studio AI, chỉ đọc ảnh tôi cung cấp và làm việc trong kho thử đang chọn. Đọc kích thước, ghi rõ số nào chưa chắc hay chưa được cho. Không tự đoán. Tạo dự án tấm mới khi đủ dữ liệu, hiển thị bản nháp và kết quả kiểm hình học. Đợi tôi duyệt trên app. Sau khi app xác nhận đã duyệt, lưu R1, xuất hồ sơ, kiểm lại rồi trả ID dự án, mã băm và đường dẫn hồ sơ. Nếu bị chặn, báo đúng lý do.',
+  go: (id, last, next) => `Dùng MCP mở dự án ${id} và kiểm tra ${last}. Chỉ tăng chiều dày 2 mm. So sánh, hiển thị bản nháp và chờ tôi duyệt lại trên app. Khi đã được duyệt, lưu và xuất ${next}. Xác minh hồ sơ, đối chiếu các lỗ và chứng minh ${last} còn nguyên.`,
+};
+const place = () => `Hai MCP là hardware-studio-cad và hardware-studio-lab. Gọi cad_capabilities trước: dataFolder phải là ${shop().folder}. Nếu khác, dừng lại và báo tôi.`;
 const asks = {
-  design: (d, name) => `Đọc ảnh ${d.file} trong thư mục này. Chỉ lấy số ghi trên hình, không đo trên ảnh.
+  design: (d, name) => `${SHARED.design}
 
-1. Liệt kê mọi kích thước, gốc tọa độ, hướng trục, và chỗ nào chưa chắc hay còn thiếu. Thiếu số thì hỏi tôi, đừng tự điền. Nếu không mở được ảnh, nói thẳng.
-2. Dùng MCP hardware-studio-cad. Gọi cad_capabilities trước; dataFolder phải là ${shop().folder}. Nếu khác, dừng lại và báo tôi.
-3. Lập dự án tấm mới tên “${name}”. Gửi đủ 13 số của tấm, cụm A và cụm B trong một lần: cad_create_plate tự điền số nào bạn bỏ sót rồi liệt kê ở startingValues. Nêu tên mọi số trong danh sách đó cho tôi, đừng coi là số của bản vẽ. Cho tôi xem bảng số, tọa độ từng lỗ và hình. Chưa lưu mốc.
-4. Chờ tôi đối chiếu với ảnh và đồng ý. Sau đó mới lưu mốc R1 và xuất hồ sơ đã kiểm.
-5. Trả lại ID dự án, phiên bản, contentHash và đường dẫn tệp ZIP.`,
-  go: (p) => `Mở dự án ${p.id} (“${p.name}”) qua MCP hardware-studio-cad. Gọi cad_capabilities trước; dataFolder phải là ${shop().folder}. Nếu khác, dừng lại và báo tôi.
+Ảnh: ${d.file}, trong thư mục này. Tên dự án: ${name}
+${place()}`,
+  go: (p) => { const n = p.revisions.length; return `${SHARED.go(p.id, n ? `R${n}` : 'bản nháp', `R${n + 1}`)}
 
-Thay đổi tôi muốn: [viết ở đây, chỉ nêu phần cần đổi]
-
-Đọc phiên bản mới nhất rồi mới đề xuất. Cho tôi xem trước và sau, từng lỗ có dịch không, chỗ nào chưa đạt. Chờ tôi đồng ý mới áp dụng, lưu mốc mới và xuất hồ sơ đã kiểm. Không sửa mốc cũ. Nếu báo xung đột thì đọc lại dự án, đừng ghi đè.`,
+${place()}`; },
 };
 const quoted = (text) => (state.connect.windows ? `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'` : `'${text.replaceAll("'", "'\\''")}'`);
 
-const AI_NOTICE = 'Claude Code và Codex CLI là dịch vụ ngoài. Khi bạn chạy lệnh dưới, chính bạn gửi ảnh và câu hỏi cho Anthropic hoặc OpenAI. Ứng dụng không tự gửi gì.';
+const CLIENTS = { claude: ['Claude Code', 'Anthropic'], codex: ['Codex CLI', 'OpenAI'] };
+const agreed = new Set(); // client mà người dùng đã đồng ý gửi, trong lần mở trang này
+/** Nói rõ cái gì đi đâu, và chỉ đưa lệnh ra khi người dùng đồng ý. */
+function consent(client, what, make) {
+  const [name, house] = CLIENTS[client];
+  const inside = h('div', { className: 'stack', hidden: !agreed.has(client) }, ...make());
+  return [
+    h('p', { className: 'notice', textContent: `${name} là dịch vụ ngoài. Khi bạn chạy các lệnh này, ${what} được gửi tới ${house} theo tài khoản của bạn, có thể tính vào hạn mức. Ứng dụng không tự gửi gì.` }),
+    h('label', { className: 'row' }, h('input', { type: 'checkbox', data: { agree: client }, checked: agreed.has(client), onchange: (e) => { agreed[e.target.checked ? 'add' : 'delete'](client); inside.hidden = !e.target.checked; } }), `Tôi đồng ý gửi cho ${house}`),
+    inside,
+  ];
+}
 
 function drawing(id) {
   const d = shop().drawings.find((x) => x.id === id);
@@ -97,23 +110,31 @@ function drawing(id) {
       h('div', { className: 'stack' },
         h('h2', { textContent: d.file }),
         h('p', { textContent: `Ảnh gốc, ${d.width} × ${d.height} điểm ảnh. Ứng dụng chưa đọc số nào trong ảnh.` }),
-        h('p', { id: 'waiting', className: 'say', textContent: 'Chưa có dự án. Chọn một trong hai cách dưới đây; khi dự án xuất hiện, trang tự chuyển sang bảng duyệt số.' }),
+        h('p', { id: 'waiting', className: 'say', textContent: 'Chưa có dự án. Khi dự án xuất hiện, trang tự chuyển sang bảng số.' }),
         copyable('Đường dẫn ảnh', d.path),
         h('p', { className: 'hint' }, 'SHA-256 ', h('code', { textContent: d.sha256 })),
         mine.length > 0 && h('div', { className: 'row' }, h('label', { htmlFor: 'pick', textContent: 'Dự án đã có sẵn trong kho?' }), pick, h('button', { type: 'button', id: 'link', textContent: 'Gắn với bản vẽ này', onclick: () => send('/api/link', { drawing: d.id, project: pick.value }) }))));
   });
   if (!d) return;
+  const { way, windows, clients } = state.connect;
+  $('way-ai').hidden = way === 'tay';
+  if ($('way-hand').dataset.way !== `${d.id} ${way}`) { $('way-hand').dataset.way = `${d.id} ${way}`; $('way-hand').open = way === 'tay' || !way; }
+  paint($('way-ai'), [d, shop().folder, way, clients[way]?.installed], () => {
+    if (!CLIENTS[way]) return [h('h2', { textContent: 'Nhờ AI đọc bản vẽ' }), h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code hoặc Codex CLI' }), ' ở màn Bắt đầu, hoặc tự nhập số ở cột bên.')];
+    const [name] = CLIENTS[way];
+    return [
+      h('h2', { textContent: `Nhờ ${name} đọc bản vẽ` }),
+      clients[way]?.installed === false && h('p', { className: 'bad', textContent: `Lần kiểm gần nhất không chạy được ${name} trên máy này. Bạn vẫn tự nhập số được.` }),
+      h('p', {}, 'Lần đầu dùng: ', h('a', { href: '#/ket-noi', textContent: `kết nối ${name}` }), ' trước.'),
+      ...consent(way, 'ảnh bản vẽ và câu hỏi', () => [
+        copyable('1. Vào thư mục chỉ có ảnh này', `${windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`),
+        way === 'claude' ? copyable('2. Mở Claude Code', 'claude') : copyable('2. Mở Codex, kèm ảnh', `codex -i ${quoted(d.file)}`),
+        copyable('3. Dán lời nhờ', asks.design(d, `${d.file.replace(/\.png$/i, '')} ${d.id}`)),
+        h('p', { className: 'hint', textContent: `Mã ${d.id} trong tên dự án giúp trang này nhận ra dự án. Sau đó đổi tên thoải mái, liên kết giữ theo ID.` }),
+      ]),
+    ];
+  });
   const name = `${d.file.replace(/\.png$/i, '')} ${d.id}`;
-  paint($('way-ai'), [d, shop().folder], () => [
-    h('h2', { textContent: 'Nhờ AI đọc bản vẽ' }),
-    h('p', { className: 'notice', textContent: AI_NOTICE }),
-    h('p', {}, 'Lần đầu dùng: ', h('a', { href: '#/ket-noi', textContent: 'kết nối client' }), ' trước.'),
-    copyable('1. Vào thư mục chỉ có ảnh này', `${state.connect.windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`),
-    copyable('2a. Mở Claude Code', 'claude'),
-    copyable('2b. Hoặc mở Codex, kèm luôn ảnh', `codex -i ${quoted(d.file)}`),
-    copyable('3. Dán lời nhờ', asks.design(d, name)),
-    h('p', { className: 'hint', textContent: `Mã ${d.id} trong tên dự án giúp trang này nhận ra dự án. Sau đó đổi tên thoải mái, liên kết giữ theo ID.` }),
-  ]);
   if ($('manual').dataset.of !== d.id) {
     $('manual').dataset.of = d.id;
     $('manual').reset();
@@ -134,56 +155,70 @@ function manualForm() {
 
 // ------------------------------------------------------------- một dự án
 
+const ORIGIN = {
+  provided: ['', 'được đưa vào khi tạo'], defaulted: ['bad', 'CAD3D tự điền, không ai cho số này'], edited: ['', 'đã sửa sau khi tạo'], unknown: ['bad', 'chưa rõ nguồn'],
+};
+const APPROVAL = {
+  approved: (a) => ['good', `Đã duyệt trên trang CAD3D${a.at ? ` lúc ${when(a.at)}` : ''}, đúng nội dung đang hiện.`],
+  pending: () => ['notice', 'Chưa duyệt. Đối chiếu từng số với ảnh gốc, rồi duyệt trên trang CAD3D.'],
+  stale: () => ['notice', 'Số hoặc ảnh gốc đã đổi sau lần duyệt trước. Phải duyệt lại trên trang CAD3D.'],
+  legacy: () => ['notice', 'Mốc này có từ trước khi CAD3D ghi việc duyệt.'],
+  unknown: () => ['notice', 'Chưa rõ đã duyệt hay chưa: CAD3D không có dữ liệu duyệt cho nội dung này.'],
+};
+/** Bản CAD3D thiếu khả năng thì nói thẳng cái gì thiếu, và phần nào vẫn dùng được. */
+const outdated = () => shop().contract && !shop().contract.ok && h('p', { className: 'bad', id: 'outdated', textContent: `Cần cập nhật CAD3D. Bản đi kèm chưa có: ${shop().contract.say.join('; ')}. Bạn vẫn xem, đo và so được; lưu mốc, xuất và tải hồ sơ bị khóa.` });
+
 function numbers(p, d) {
-  const approved = d?.approved?.contentHash === p.contentHash;
-  const seen = ticks.get(p.contentHash) ?? ticks.set(p.contentHash, new Set()).get(p.contentHash);
   const paths = Object.keys(shop().figures);
-  const button = h('button', { type: 'button', id: 'approve', className: 'primary', textContent: 'Tôi đã đối chiếu, số đúng', disabled: seen.size < paths.length, onclick: () => send('/api/approve', { drawing: d.id, project: p.id, contentHash: p.contentHash }) });
-  const count = h('span', { className: 'hint', textContent: `Đã đánh dấu ${seen.size}/${paths.length}` });
-  const all = Boolean(d) && !approved;
-  const byHand = d?.linkedBy === 'số nhập tay';
-  const from = d?.linkedBy === 'số nhập tay' ? 'do bạn nhập tay' : 'do AI hoặc trang CAD3D ghi';
+  const [tone, say] = APPROVAL[p.approval.status](p.approval);
+  const doubtful = paths.filter((k) => ['defaulted', 'unknown'].includes(p.origins[k])).length;
   return [
-    h('h2', { textContent: d ? (approved ? 'Số đã duyệt' : 'Số cần duyệt') : 'Số của mô hình' }),
-    d && h('p', { className: approved ? 'good' : 'notice', id: 'approval', textContent: approved ? `Bạn đã duyệt lúc ${when(d.approved.at)}, đúng mã nội dung ${short(p.contentHash)}.`
-      : `${d.approved ? 'Số đã đổi sau lần duyệt trước. ' : ''}Bảng này ${from}, chưa được duyệt. Đối chiếu từng dòng với ảnh gốc rồi đánh dấu.` }),
+    h('h2', { textContent: 'Số của bản nháp' }),
+    outdated(),
+    h('p', { className: tone, id: 'approval', data: { approval: p.approval.status }, textContent: say }),
+    d && p.source?.kind === 'drawing' && p.source.sha256 !== d.sha256 && h('p', { className: 'bad', textContent: 'CAD3D đang giữ một bản vẽ khác ảnh gốc ở trên. Gắn lại đúng ảnh rồi duyệt.' }),
+    p.sourceTrouble && h('p', { className: 'bad', textContent: `Chưa đưa được ảnh gốc sang CAD3D: ${p.sourceTrouble}` }),
+    doubtful > 0 && shop().contract?.ok && h('p', { className: 'bad', textContent: `${doubtful} số do CAD3D tự điền hoặc chưa rõ nguồn. Xem cột Nguồn.` }),
     h('div', { className: 'pair' },
-      h('table', { id: 'figures' }, h('tbody', {}, ...paths.map((path) => h('tr', { data: { figure: path } },
-        all && h('td', {}, h('input', { type: 'checkbox', checked: seen.has(path), ariaLabel: `Đúng: ${shop().figures[path]}`, onchange: (e) => { seen[e.target.checked ? 'add' : 'delete'](path); button.disabled = seen.size < paths.length; count.textContent = `Đã đánh dấu ${seen.size}/${paths.length}`; } })),
-        h('td', {}, shop().figures[path], all && !byHand && figure(p.spec, path) === shop().filled[path] && h('small', { className: 'filled', textContent: 'trùng số CAD3D tự điền khi AI bỏ sót, xem kỹ' })), h('td', { className: 'num', textContent: `${number(figure(p.spec, path))} mm` }))),
-      ...(p.spec.b.rotation ? [h('tr', {}, all && h('td'), h('td', { textContent: 'Cụm B xoay' }), h('td', { className: 'num', textContent: `${p.spec.b.rotation}°` }))] : []))),
+      h('table', { id: 'figures' }, h('thead', {}, h('tr', {}, ...['Số', 'Trị', 'Nguồn'].map((t) => h('th', { textContent: t })))), h('tbody', {}, ...paths.map((path) => h('tr', { data: { figure: path, origin: p.origins[path] } },
+        h('td', { textContent: shop().figures[path] }), h('td', { className: 'num', textContent: `${number(figure(p.spec, path))} mm` }), h('td', { className: ORIGIN[p.origins[path]][0], textContent: ORIGIN[p.origins[path]][1] }))),
+      ...(p.spec.b.rotation ? [h('tr', {}, h('td', { textContent: 'Cụm B xoay' }), h('td', { className: 'num', textContent: `${p.spec.b.rotation}°` }), h('td'))] : []))),
       h('div', { className: 'stack' },
         h('table', { id: 'holes' }, h('thead', {}, h('tr', {}, ...['Lỗ', 'X', 'Y', 'Ø'].map((t) => h('th', { textContent: t })))), h('tbody', {}, ...p.holes.map((o) => h('tr', { data: { hole: o.id } }, h('td', { textContent: o.id }), ...[o.x, o.y, o.d].map((v) => h('td', { className: 'num', textContent: number(v) })))))),
         h('p', { className: 'hint', textContent: `Gốc ở tâm tấm, X sang phải, Y lên trên, đơn vị mm. ${p.volume === null ? 'Chưa dựng được khối.' : `Thể tích danh nghĩa ${number(p.volume)} mm³.`}` }),
         h('p', { className: 'hint', textContent: `Ngưỡng kiểm không có trong bản vẽ: giữa hai lỗ ${number(p.spec.rules.minHoleGap)} mm, tới mép ${number(p.spec.rules.minEdgeGap)} mm. Nguồn: ${p.spec.rules.source}.` }))),
-    all && h('div', { className: 'row' }, button, count),
+    h('p', { className: 'hint', textContent: '“Được đưa vào” chỉ nói có người hoặc AI đã gửi số đó, không nói số đó đọc đúng bản vẽ.' }),
+    shop().contract?.ok && p.approval.status !== 'approved' && h('div', { className: 'row' }, link(p.approval.page ?? p.page, 'Mở trang duyệt trong CAD3D', { id: 'review', target: `cad-${p.id}`, rel: 'opener', className: 'button primary' }), h('span', { className: 'hint', textContent: 'Duyệt xong, trang này tự cập nhật.' })),
   ];
 }
 
 function revisions(p, d) {
-  const approved = !d || d.approved?.contentHash === p.contentHash;
+  const open = shop().contract?.ok;
+  const approved = open && p.approval.status === 'approved';
   const saved = p.revisions.find((r) => r.contentHash === p.contentHash);
   const name = h('input', { id: 'revision-name', maxLength: 80, value: p.revisions.length ? '' : 'Bản đầu', placeholder: 'Tên mốc', ariaLabel: 'Tên mốc' });
   const both = p.revisions.slice(-2);
-  const early = d && p.revisions.some((r) => r.contentHash === p.contentHash) && !approved;
   return [
     h('h2', { textContent: 'Mốc và hồ sơ' }),
     h('p', { className: 'hint', textContent: 'Mốc đã lưu không đổi được nữa. Hồ sơ gồm STEP, DXF, bảng lỗ, bản vẽ soát và mã kiểm; “đạt” chỉ nói hình học danh nghĩa, chưa phải duyệt gia công.' }),
-    early && h('p', { className: 'bad', textContent: 'Mốc này được lưu khi bạn chưa duyệt bảng số ở trên. Đối chiếu trước khi dùng.' }),
     p.revisions.length > 0 && h('div', { className: 'wide' }, h('table', { id: 'revision-list' }, h('tbody', {}, ...p.revisions.map((r) => {
       const made = p.exports.findLast((e) => e.revision === r.id);
-      return h('tr', { data: { revision: r.id } }, h('td', {}, h('b', { textContent: r.id }), ` ${r.name}`), h('td', { textContent: when(r.createdAt) }), h('td', {}, h('code', { textContent: short(r.contentHash), title: r.contentHash })),
+      const signed = open && r.approval.status === 'approved';
+      return h('tr', { data: { revision: r.id, approval: r.approval.status } }, h('td', {}, h('b', { textContent: r.id }), ` ${r.name}`), h('td', { textContent: when(r.createdAt) }), h('td', {}, h('code', { textContent: short(r.contentHash), title: r.contentHash })),
         h('td', { className: r.passes ? 'good' : 'bad', textContent: r.passes ? 'đạt ngưỡng' : 'chưa đạt, không xuất được' }),
+        h('td', { className: signed ? 'good' : 'bad', textContent: signed ? 'đã duyệt' : r.approval.status === 'stale' ? 'duyệt không còn hiệu lực' : 'không có bằng chứng duyệt' }),
         h('td', {}, h('div', { className: 'row' },
-          r.passes && h('button', { type: 'button', textContent: made ? 'Kiểm lại gói' : 'Xuất hồ sơ', data: { export: r.id }, onclick: () => send('/api/export', { project: p.id, revision: r.id }) }),
-          made && link(`/ho-so/${p.id}/${r.id}`, `Tải ${made.fileName}`),
+          open && !signed && r.approval.page && link(r.approval.page, `Duyệt ${r.id}`, { target: `cad-${p.id}`, rel: 'opener' }),
+          r.passes && signed && !made && h('button', { type: 'button', textContent: 'Xuất hồ sơ', data: { export: r.id }, onclick: () => send('/api/export', { project: p.id, revision: r.id }) }),
+          made && h('button', { type: 'button', textContent: 'Kiểm lại gói', data: { recheck: r.id }, onclick: () => send('/api/check', { project: p.id, revision: r.id }) }),
+          made && signed && link(`/ho-so/${p.id}/${r.id}`, `Tải ${made.fileName}`),
           made && h('code', { textContent: `SHA-256 ${short(made.packageSha256)}`, title: made.packageSha256 }),
           made?.check && h('span', { className: made.check.ok ? 'good' : 'bad', data: { check: String(made.check.ok) }, title: made.check.say, textContent: made.check.ok ? 'plate-studio verify: đạt' : 'plate-studio verify: HỎNG' }))));
     })))),
     both.length === 2 && h('div', {}, h('button', { type: 'button', id: 'compare', textContent: `So ${both[0].id} với ${both[1].id}`, onclick: async () => { compared = { of: p.id, version: p.version, from: both[0].id, to: both[1].id, ...await send('/api/compare', { project: p.id, from: both[0].id, to: both[1].id }) }; project(p.id); } }),
       compared?.of === p.id && compared.version === p.version && compared.figures && h('p', { id: 'compared', textContent: `${compared.from} sang ${compared.to}: ${compared.figures.length ? compared.figures.map((f) => `${f.label} ${f.from} thành ${f.to}`).join('; ') : 'không số nào đổi'}. ${compared.moved.length ? `Lỗ dịch chỗ: ${compared.moved.join(', ')}.` : 'Không lỗ nào dịch chỗ.'}` })),
     saved ? h('p', { textContent: `Bản đang mở trùng mốc ${saved.id}.` })
-      : h('div', { className: 'row' }, name, h('button', { type: 'button', id: 'save-revision', className: 'primary', textContent: `Lưu mốc R${p.revisions.length + 1}`, disabled: !approved, onclick: () => send('/api/revision', { project: p.id, contentHash: p.contentHash, name: name.value }) }), !approved && h('span', { className: 'hint', textContent: 'Duyệt bảng số trước.' })),
+      : h('div', { className: 'row' }, name, h('button', { type: 'button', id: 'save-revision', className: 'primary', textContent: `Lưu mốc R${p.revisions.length + 1}`, disabled: !approved, onclick: () => send('/api/revision', { project: p.id, contentHash: p.contentHash, name: name.value }) }), !approved && h('span', { className: 'hint', textContent: open ? 'Duyệt trên trang CAD3D trước.' : 'Cần cập nhật CAD3D.' })),
     h('p', { className: 'hint' }, 'Thư mục hồ sơ: ', h('code', { textContent: shop().exportsFolder ?? '' })),
   ];
 }
@@ -209,11 +244,15 @@ function project(id) {
       h('img', { className: 'sheet', id: 'model-picture', src: `/hinh/${p.id}/${p.contentHash}`, alt: `Tấm ${number(p.spec.plate.width)} × ${number(p.spec.plate.height)} mm nhìn từ trên, có tên từng lỗ và hướng trục` }),
       h('p', { id: 'headline', className: p.findings.length ? 'bad' : 'say', textContent: p.headline }),
       p.findings.length > 0 && h('ul', { id: 'findings' }, ...p.findings.map((f) => h('li', { textContent: `${f.title}. ${f.message}` })))]);
-    paint($('numbers'), [p.contentHash, p.spec, d ?? null], () => numbers(p, d));
-    paint($('revisions'), [p, d ?? null, compared, shop().exportsFolder], () => revisions(p, d));
+    paint($('numbers'), [p.contentHash, p.spec, p.approval, p.origins, shop().contract, d ?? null], () => numbers(p, d));
+    paint($('revisions'), [p, d ?? null, compared, shop().contract, shop().exportsFolder], () => revisions(p, d));
   }
-  paint($('handover'), [p.id, p.name, d?.folder], () => [h('details', {}, h('summary', { textContent: 'Đưa cho Claude Code hoặc Codex làm tiếp' }),
-    h('p', { className: 'notice', textContent: AI_NOTICE }), d && copyable('Thư mục có ảnh gốc', `${state.connect.windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`), copyable('Lời nhờ', asks.go(p)))]);
+  const { way } = state.connect;
+  const [name] = CLIENTS[way] ?? [];
+  paint($('handover'), [p.id, p.revisions.length, d?.folder, way], () => [h('details', {}, h('summary', { textContent: name ? `Làm tiếp bằng ${name}` : 'Làm tiếp bằng AI' }),
+    ...(name ? [h('p', { className: 'hint', textContent: `Mở phiên ${name} mới rồi dán lời nhờ. Nó tìm lại dự án theo ID, không cần client nào khác. Sửa phần thay đổi cho đúng ý bạn.` }),
+      ...consent(way, 'câu hỏi và số của dự án', () => [d && copyable('Thư mục có ảnh gốc', `${state.connect.windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`), copyable('Mở client', way), copyable('Lời nhờ', asks.go(p))])]
+      : [h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code hoặc Codex CLI' }), ' nếu muốn nhờ AI. Không bắt buộc: bạn sửa số trên trang CAD3D được.')]))]);
   paint($('changes'), p.changes, () => [h('h2', { textContent: 'Ai đã làm gì' }), h('ul', { className: 'log' }, ...p.changes.map((c) => h('li', {}, h('time', { textContent: when(c.at) }), ` ${c.what} `, h('code', { textContent: c.by }))))]);
 }
 
