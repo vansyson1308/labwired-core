@@ -126,7 +126,7 @@ await trial(async () => {
       assert.equal(made.code, 0, made.said);
       const line = made.said.split('\n').find((l) => l.startsWith(`   ${client} `)).trim();
       const folder = join(runs, readdirSync(runs).find((d) => d.includes(`-${client}-HS-06-${i + 1}`)));
-      const batch = client === 'claude' ? `${line} -p x` : line.replace('codex ', 'codex exec --strict-config --skip-git-repo-check ').replace(' -a on-request', '').replace(/ -i (\S+)$/, ' -i $1 -- x');
+      const batch = client === 'claude' ? `${line} -p x` : line.replace('codex ', 'codex exec --strict-config --skip-git-repo-check ').replace(' -a on-request', '').replace(/ -i (\S+)$/, " -i $1 '--' x"); // PowerShell nuốt mất -- không có nháy
       const file = join(folder, 'nhat-ky.jsonl');
       const seen = () => (existsSync(file) ? [...new Set(readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.client).map((r) => `${r.may} ${r.client.name}`))].sort() : []);
       const { said: words } = await paste(shell, batch, { cwd: join(folder, 'cho-ai'), until: () => seen().length === 2 });
