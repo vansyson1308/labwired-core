@@ -1,8 +1,10 @@
-# Hardware Studio AI, bản xem thử
+# Hardware Studio AI
+
+**Muốn dùng trên máy mình:** [PERSONAL-SETUP.md](../../PERSONAL-SETUP.md). Claude Code hoặc Codex CLI đọc tệp đó, tự dựng, cài và nối. Trang này dành cho người sửa mã.
 
 Một ứng dụng trên máy của bạn: đưa ảnh bản vẽ vào, tự nhập số hoặc nhờ Claude Code hay Codex CLI đọc, duyệt trên trang CAD3D, lưu mốc và xuất hồ sơ STEP. Chỉ cần một trong ba cách. Kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired: chữ số lật và đèn tự bật.
 
-Ứng dụng không gọi mạng ngoài, không có tài khoản, không gọi AI. Claude Code và Codex là hai client MCP riêng do người dùng cài; ứng dụng chỉ đưa ra lệnh để họ tự dán.
+Ứng dụng không gọi mạng ngoài, không có tài khoản, không gọi AI. Claude Code và Codex là hai client MCP riêng do người dùng cài; ứng dụng chỉ đưa ra lệnh để họ tự dán. Bộ cài cá nhân thì chạy các lệnh đó khi được yêu cầu.
 
 | Kho | Chỗ | Ai dùng |
 |---|---|---|
@@ -19,12 +21,30 @@ Hợp đồng là `hsa.plate-approval/v1`, tệp `docs/round7-contract.json` tro
 
 Giới hạn, theo hợp đồng của CAD3D: AI đi qua MCP không duyệt được, nhưng một chương trình có quyền chạy lệnh hoặc điều khiển trình duyệt thay người dùng thì bấm được nút đó. Trên máy dùng chung, chương trình của tài khoản hệ điều hành khác đang chạy cùng lúc cũng gửi được lời duyệt.
 
-## Chạy từ mã nguồn
+## Bộ cài cá nhân
 
-Cần `cad3d-mcp` đã dựng, và `plate-studio` nằm cạnh nó.
+[`personal.ps1`](personal.ps1) tìm hoặc tải Node đã khóa mã băm rồi gọi `personal/main.mjs`. Bảy lệnh và chỗ ghi tệp: [PERSONAL-SETUP.md](../../PERSONAL-SETUP.md).
+
+| Tệp | Việc |
+|---|---|
+| `personal/main.mjs` | Trình tự của từng lệnh, năm tầng kết quả |
+| `personal/source.mjs` | Khóa cặp commit, checkout riêng, Rust GNU riêng, gọi `package/build.mjs --personal` |
+| `personal/app.mjs` | Nhận hay từ chối một thư mục ứng dụng, mở, tắt, thử |
+| `personal/client.mjs` | Thêm, gỡ hai mục MCP bằng lệnh của chính client |
+| `personal/place.mjs` | Thư mục, trạng thái, khóa, sao lưu |
+| `personal-check.mjs` | Phép kiểm chạy bằng Node và mã của chính bản đã cài |
+| `e2e/personal.mjs` | Cả đường, trong hồ sơ tạm. CI: [`hardware-studio-personal.yml`](../../.github/workflows/hardware-studio-personal.yml) |
+
+## Chạy từ mã nguồn khi sửa mã
+
+Cần `cad3d-mcp` đã dựng, và `plate-studio` nằm cạnh nó. Engine lấy bản dựng sẵn đã đối chiếu nguồn; sửa `crates/` thì phải `npm run engine`, cần Rust và wasm-pack 0.13.1.
 
 ```bash
-cd apps/machlab && npm ci && npm run engine && npm ci --prefix mcp
+node apps/machlab/tools/engine-dung-san.mjs mo
+```
+
+```bash
+npm ci --prefix apps/machlab/mcp
 ```
 
 ```bash
@@ -39,13 +59,14 @@ cd apps/hardware-demo && npm test
 
 Gồm cả 100 cặp chữ số liền nhau bằng firmware thật. Khi một khung CAD có một phần thanh theo mẫu trước và một phần theo mẫu này, launcher báo xé mẫu và dừng.
 
-## Gói Windows
+## Gói Windows để kiểm tra, không phải bản cá nhân
 
 Workflow [`hardware-studio-demo.yml`](../../.github/workflows/hardware-studio-demo.yml) dựng `cad3d` ở SHA cố định và repo này ở commit đang chạy, đóng ZIP, đối chiếu nguồn từng tệp, xem chữ ký và quét bằng Microsoft Defender. Đạt hết mới mở ZIP trên bốn máy Windows khác. Artifact `cach-ly-chua-duyet` chỉ để kiểm tra, **không phải bản mời tải**. Việc giao do [`hardware-studio-giao.yml`](../../.github/workflows/hardware-studio-giao.yml) xét theo `package/phan-phoi.json`; hiện đang BLOCKED.
 
 | Tệp | Việc |
 |---|---|
 | `package/build.mjs` | Đóng gói; tải Node chính thức và đối chiếu SHA-256; dừng nếu một `.exe` cần cài thêm DLL |
+| `package/sign.mjs` | Bộ khung ký số, tắt sẵn. Từ chối khi thiếu chứng thư, không ký đè `node.exe`. Chưa ký thật lần nào |
 | `package/audit.mjs`, `audit-windows.ps1` | Đối chiếu tĩnh; chữ ký và Defender |
 | `package/gate.mjs`, `phan-phoi.json` | Cổng giao: còn thiếu bằng chứng nào, ai duyệt đúng tệp nào |
 | `package/sbom.mjs` | Bảng thành phần CycloneDX |

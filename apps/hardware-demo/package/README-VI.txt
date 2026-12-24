@@ -1,4 +1,4 @@
-HARDWARE STUDIO AI, BẢN XEM THỬ CHO WINDOWS
+HARDWARE STUDIO AI CHO WINDOWS
 
 Thiết kế tấm gá từ ảnh bản vẽ, tự nhập số hoặc nhờ Claude Code, Codex CLI đọc.
 Mô hình, mốc và hồ sơ STEP nằm trong một kho trên máy bạn. Có thêm hai bài mẫu:
@@ -7,8 +7,12 @@ chữ số lật và đèn tự bật khi trời tối, chạy firmware ATmega32
 
 TRƯỚC KHI MỞ
 
-Gói này CHƯA KÝ SỐ và chưa được duyệt để phát. Chỉ dùng khi người phụ trách đưa
-cho bạn và nói rõ bản nào.
+Ứng dụng này CHƯA KÝ SỐ. Dòng "kind" trong release-manifest.json nói đây là bản nào:
+
+   PERSONAL_BUILD     dựng từ mã nguồn trên chính máy bạn, bằng bộ cài cá nhân.
+                      Dùng cho riêng bạn, đừng gửi cho người khác. Cài, nối, cập nhật,
+                      quay lại và gỡ: xem PERSONAL-SETUP.md trong repo labwired-core.
+   INTERNAL_PREVIEW   gói để kiểm tra, chưa được duyệt để phát. Đừng dùng làm bản cài.
 
 Nếu Chrome, Edge, Windows hay phần mềm diệt virus chặn hoặc cảnh báo: DỪNG LẠI,
 đừng mở, đừng bỏ qua cảnh báo, đừng tắt bảo vệ. Chụp màn hình và báo cho người
@@ -18,9 +22,9 @@ biết tệp an toàn.
 
 CÁCH MỞ
 
-1. Bấm chuột phải vào tệp ZIP, chọn Extract All (Giải nén tất cả).
-   Đừng mở thẳng từ trong ZIP.
-2. Mở thư mục Hardware-Studio-AI, bấm đúp Start-Hardware-Studio.cmd.
+1. Bản cá nhân đã nằm sẵn trong %LOCALAPPDATA%\HardwareStudioAI\versions. Gói ZIP thì
+   giải nén tất cả trước, đừng mở thẳng từ trong ZIP.
+2. Bấm đúp Start-Hardware-Studio.cmd trong thư mục của ứng dụng.
 3. Một cửa sổ dòng lệnh hiện ra và ở lại: đó là ứng dụng đang chạy. Trình duyệt mở
    trang của ứng dụng. Chờ bốn đèn trên cùng đều xanh.
 4. Đóng cửa sổ đó, hoặc bấm "Tắt ứng dụng" trên trang, là tắt hẳn.
@@ -83,7 +87,7 @@ Dự án của Plate Studio cài riêng hoặc của bản trước: màn "Dự 
 
 KHI CÓ LỖI
 
-"Gói không còn nguyên"   Có tệp thiếu hoặc bị đổi. Giải nén lại từ ZIP gốc.
+"Gói không còn nguyên"   Có tệp thiếu hoặc bị đổi. Bản cá nhân: chạy lại Setup.
 "Mất tiến trình"         Bấm Mở lại cạnh phần bị mất, rồi chạy lại.
 Trang không mở ra        Đọc cửa sổ dòng lệnh: có địa chỉ trang hoặc câu lỗi ở đó.
 "Cần cập nhật CAD3D"     Bản CAD3D đi kèm chưa có phần duyệt. Chỉ xem và đo được.
@@ -107,7 +111,7 @@ GIỚI HẠN
   cấu chế tạo được. Nhịp phát chỉ để nhìn, không phải thời gian lật.
 - Mức sáng là thang quy ước 0 đến 100, không phải lux.
 - Mỗi lần chạy tối đa 24 mẫu. Mới có một chữ số.
-- Bản nội bộ để xem thử, chưa phát hành.
+- Chưa phát hành cho ai ngoài chủ dự án.
 
 Phiên bản, commit và mã SHA-256 của từng thành phần: release-manifest.json.
 Giấy phép: thư mục LICENSES.

@@ -1,3 +1,19 @@
+> ## Hardware Studio AI Personal
+>
+> Bản fork này thêm **Hardware Studio AI**, một ứng dụng cá nhân cho Windows x64: đưa ảnh bản vẽ, nhờ Claude Code hoặc Codex CLI đọc số, tự duyệt, rồi xuất hồ sơ STEP; kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired. Phần còn lại của README là của dự án gốc [w1ne/labwired-core](https://github.com/w1ne/labwired-core), giấy phép MIT.
+>
+> ### Tôi đang dùng Claude Code hoặc Codex CLI, bắt đầu từ đây
+>
+> Bảo agent trên máy bạn: *"Đọc PERSONAL-SETUP.md của repo này ở commit `<SHA>` rồi cài Hardware Studio AI và nối với chính bạn."* Hướng dẫn: **[PERSONAL-SETUP.md](PERSONAL-SETUP.md)**. Chưa có ứng dụng thì agent dựng từ mã nguồn; có rồi thì chỉ kiểm và nối.
+>
+> | | |
+> |---|---|
+> | Trạng thái | Ứng dụng cá nhân, chưa ký số, chưa phát hành. Không có bản tải sẵn |
+> | Ở nhánh nào | `claude/hardware-studio-demo`. Nhánh `main` **chưa có** ứng dụng này |
+> | Bản tương thích | Commit [cad3d](https://github.com/vansyson1308/cad3d) ghi trong [`cad-sha.txt`](apps/hardware-demo/package/cad-sha.txt); không ghép với commit khác |
+> | Dữ liệu | Ở lại máy bạn. Ứng dụng không gọi mạng ngoài, không gọi AI |
+> | Đọc thêm | [Ứng dụng](apps/hardware-demo/README.md) · [Kết quả thử và giới hạn](docs/round7.1-results.md) · [Lớp học Mạch Lab](apps/machlab/README.md) |
+
 <a href="https://labwired.com">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/w1ne/labwired-core/main/docs/assets/brand/labwired-logo-dark.png">
