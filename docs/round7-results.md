@@ -13,11 +13,12 @@ PASS chỉ ghi cho điều đã chạy và có link hoặc lệnh chạy lại. 
 | Nguyên nhân Chrome chặn gói R6 | **CHƯA RÕ** | [Tài liệu điều tra](round7-download-investigation.md) | Chủ máy xem `chrome://downloads`, `chrome://policy`, Lịch sử bảo vệ. Không tải lại |
 | Đối chiếu tĩnh gói R6 | PASS | [Lượt 51646408772](https://github.com/vansyson1308/labwired-core/actions/runs/51646408772): 1.613 tệp, không thấy điều gì lệch | Không. Đây không phải kết luận an toàn |
 | Defender trên gói R6 | PASS, chỉ với chữ ký tại máy | Cùng lượt: engine 1.1.26110.10, chữ ký 1.467.152.0 | Không |
-| Ứng dụng: chọn một client hoặc nhập tay | PASS, trừ phần cần CAD3D mới | [lượt 51650323332](https://github.com/vansyson1308/labwired-core/actions/runs/51650323332), phép `design` và `clients` | Xem dòng duyệt bên dưới |
-| Gói vòng 7: đối chiếu tĩnh, Defender | PASS, chỉ với chữ ký tại máy | [lượt 51650323332](https://github.com/vansyson1308/labwired-core/actions/runs/51650323332), job "đối chiếu và quét" | Quét lại khi đổi byte |
-| Gói vòng 7: thử trên Windows Server 2025 | PASS | [lượt 51650323332](https://github.com/vansyson1308/labwired-core/actions/runs/51650323332): `driver`, `design`, `cold`, `clients` | Windows Server không thay cho Windows 10/11 |
-| Duyệt trên trang CAD3D, nối thật | PASS trên Linux với `0433f9f1`; trên Windows **chưa chạy** | Xem [mục CAD3D vòng 7](#cad3d-vòng-7). Gói Windows vẫn ghim `51fcfc20` | Ghim commit CAD3D được bàn giao, để CI chạy trên Windows |
-| Nhập bản sao LightDock và chữ số | **FAIL** với `0433f9f1` | CAD3D khai nhập được, nhưng `api/docks/import` và `api/digits/import` trả 404. Nhập tấm thì PASS | Đã báo phía CAD3D. Phép thử giữ nguyên yêu cầu, chờ commit sau |
+| Ứng dụng: chọn một client hoặc nhập tay | PASS | [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285), phép `design` và `clients` | Người thật dùng thử, sau khi có gói được duyệt |
+| Gói vòng 7: đối chiếu tĩnh, Defender | PASS, chỉ với chữ ký tại máy | [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285), job "đối chiếu và quét" | Quét lại khi đổi byte |
+| Gói vòng 7: thử trên Windows Server 2025 | PASS | [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285): `driver`, `design`, `cold`, `clients` | Windows Server không thay cho Windows 10/11 |
+| Duyệt trên trang CAD3D, nối thật | PASS trên Linux và Windows Server, với CAD3D `1136db53` | Phép `design` của cùng lượt, xem [mục CAD3D vòng 7](#cad3d-vòng-7) | Phép thử bấm nút duyệt, chưa có người dùng thật nào thử |
+| Nhập bản sao tấm, LightDock và chữ số từ kho vòng 6 | PASS trên Linux và Windows Server | Phép `design` của cùng lượt | Không |
+| CAD3D trong gói | **Ứng viên**, chưa phải bản bàn giao | Phía CAD3D còn chờ lượt Windows của họ và một lượt soát độc lập phần duyệt | Mã đổi thì ghim lại và chạy lại toàn bộ |
 | Tải bằng Chrome trên Windows 10 và 11 | **BLOCKED** | Không có máy Windows 10/11. Tải qua API hay CI không được tính | Người được phép làm theo [danh mục kiểm](round7-chrome-checklist.md) |
 | SmartScreen lúc mở | **BLOCKED** | Như trên | Chỉ làm sau khi tải hợp lệ |
 | Chữ ký số | **BLOCKED**, UNSIGNED | `cad3d-mcp.exe`, `plate-studio.exe` chưa ký; `node.exe` có chữ ký hợp lệ của OpenJS Foundation | Chủ dự án quyết định danh tính nhà phát hành và hạ tầng ký. Không gửi khóa cho ai |
@@ -51,37 +52,36 @@ Nằm ở `thu-ai/so-sanh/`, ngoài thư mục ứng dụng. Nó tạo kho riên
 
 ## Phép thử đã chạy
 
-Trên Windows Server 2025, thư mục chỉ đọc, đường dẫn có tiếng Việt và dấu nháy, tường lửa chặn ba tệp chạy gọi ra ngoài. [lượt 51650323332](https://github.com/vansyson1308/labwired-core/actions/runs/51650323332), Lab `cc17aa70`, CAD3D `51fcfc20968c733d535ce93c4fe1d054bb70101f`, ZIP SHA-256 `82c9707b29bd038961a361794fe220f5d23e88c3c280a3068f5e671c8f06df81`.
+Trên Windows Server 2025, thư mục chỉ đọc, đường dẫn có tiếng Việt và dấu nháy, tường lửa chặn ba tệp chạy gọi ra ngoài. [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285), Lab `a4c0b7173a7e4791e6c411f1197c790133773bb1`, CAD3D `1136db5309789468036f96413000e2e88fe58558`, ZIP 56.679.195 byte, SHA-256 `6bdf0abbe7a0e5b006f23118c9724955d57dcd3a9b5f53d13a2dfebd61f8e224`. Defender: engine 1.1.26110.10, chữ ký 1.467.152.0.
 
 | Phép thử | Kết quả |
 |---|---|
 | `driver` | 32 mẫu chữ số, 22 khung đèn, sửa một bit bị bắt đúng mẫu, mất tiến trình, thiếu hoặc sai ELF |
-| `design` | Lập dự án, R1 còn nguyên sau R2, dời cụm B tới (16, 10) báo A.NE cắt B.NE, xung đột hai client, kho chỉ đọc, 808619, nhập bản sao tấm từ phiên cũ |
-| `cold` | 30 lần mở nguội, không lần nào hỏng, trung vị 1.629 ms |
+| `design` | Lập dự án, chưa duyệt thì không lưu được, duyệt trên trang CAD3D, R1 còn nguyên sau R2, dời cụm B tới (16, 10) báo A.NE cắt B.NE, xung đột hai client, kho chỉ đọc, 808619, nhập bản sao tấm, đèn, chữ số từ kho vòng 6 |
+| `cold` | 30 lần mở nguội, không lần nào hỏng, trung vị 1.620 ms |
 | `clients` | Thêm, kiểm, gỡ bằng PowerShell 5.1 và 7 với Claude Code 2.1.358 và Codex CLI 0.180.0, trong hồ sơ tạm. Không có AI nào chạy |
 | Gọi ra ngoài | 0 lần ở cả bốn máy |
 | `npm test` của ứng dụng | 72/72 trên Linux và trên Windows |
 | Hồi quy firmware | 155/155 câu trả lời không đổi |
 
-Trong phép `design`, R1 và R2 do phép thử lưu thẳng qua MCP của CAD3D cũ, vốn chưa đòi duyệt. Vì vậy nó chứng minh hình học, kho và việc ứng dụng khóa lại, **không** chứng minh luồng duyệt.
+Người bấm nút duyệt trong phép `design` là chương trình thử, không phải người.
 
 ## CAD3D vòng 7
 
-Commit `0433f9f1b223bbb2e7473902172cc53bdb5e9097`, nhánh `claude/round7-approval`, đẩy lúc 19:26 UTC. Đóng gói trọn bộ và chạy **trên Linux**, bấm nút duyệt thật trên trang CAD3D bằng Chromium. Người bấm là phép thử, không phải người.
+Commit `1136db5309789468036f96413000e2e88fe58558`, nhánh `claude/round7-approval`. Bản `0433f9f1` trước đó khai nhập được LightDock và chữ số nhưng trả 404, nên không được ghim. Phía CAD3D xác nhận đó là lỗi của họ và đã sửa.
 
-| Điều kiểm | Kết quả |
-|---|---|
-| `cad_capabilities.contract` có đủ khả năng bắt buộc | PASS |
-| Chưa duyệt thì ứng dụng và MCP đều không lưu được: `approval_required` | PASS |
-| Duyệt xong lưu và xuất R1; sửa độ dày thành 8 mm thì phải duyệt lại: `stale_approval`; R2 xuất được, R1 giữ nguyên từng byte | PASS |
-| Nguồn của từng số: được đưa vào, CAD tự điền, đã sửa. Còn đúng sau khi tắt, mở lại | PASS |
-| Ảnh gốc gắn với dự án bằng SHA-256 của các byte | PASS |
-| Mốc từ kho vòng 6 vẫn là chưa duyệt, không xuất được | PASS |
-| Nhập bản sao LightDock và chữ số | **FAIL**, CAD3D trả 404 |
-| `driver`, `cold` 5 lần, `clients` | PASS |
-| Bộ đo so sánh, lượt SDK trên HS-06 và HS-07 | PASS về phần mềm. Không phải lượt AI |
-
-Chưa ghim commit này vì hợp đồng của nó khai một khả năng chưa có.
+| Điều kiểm | Linux | Windows Server |
+|---|---|---|
+| `cad_capabilities.contract` có đủ khả năng bắt buộc | PASS | PASS |
+| Chưa duyệt thì ứng dụng và MCP đều không lưu được: `approval_required` | PASS | PASS |
+| Duyệt xong lưu và xuất R1; sửa độ dày thành 8 mm thì phải duyệt lại: `stale_approval`; R2 xuất được, R1 giữ nguyên từng byte | PASS | PASS |
+| Nguồn của từng số: được đưa vào, CAD tự điền, đã sửa. Còn đúng sau khi tắt, mở lại | PASS | PASS |
+| Ảnh gốc gắn với dự án bằng SHA-256 của các byte | PASS | PASS |
+| Nhập bản sao tấm, LightDock, chữ số từ kho vòng 6: mốc giữ mã nội dung, tệp cũ không đổi, tệp hỏng bị từ chối | PASS | PASS |
+| Mốc tấm vòng 6 vẫn là chưa duyệt, không xuất được | PASS | PASS |
+| Mở thẳng một bản chép của kho vòng 6 bằng CAD3D mới: đọc đủ, tệp không đổi | PASS | Chưa chạy |
+| Mạch Lab và CAD3D thật, luồng đèn và luồng chữ số (`integration:real`, `integration:digit`) | PASS | Chưa chạy |
+| Bộ đo so sánh, lượt SDK trên HS-06 và HS-07 | PASS về phần mềm, không phải lượt AI | Chưa chạy |
 
 Chạy lại khi có commit CAD3D mới:
 
