@@ -1,0 +1,74 @@
+{
+  "id": "m-9f45c9b90f46",
+  "version": 2,
+  "savedAt": "2026-12-24T19:30:41Z",
+  "name": "Chữ số R6",
+  "spec": {
+    "bar": {
+      "length": 40.0,
+      "width": 10.0,
+      "thickness": 6.0,
+      "gap": 3.6
+    },
+    "tray": {
+      "side": 1.6,
+      "depth": 7.0,
+      "wall": 2.4,
+      "floor": 2.4
+    },
+    "rules": {
+      "minGap": 0.5,
+      "source": "Ngưỡng minh họa, chưa đo cơ cấu thật nào",
+      "sample": true
+    }
+  },
+  "parent": "R1",
+  "revisions": [
+    {
+      "id": "R1",
+      "name": "Mốc số",
+      "createdAt": "2026-12-24T19:30:41Z",
+      "by": "mcp:r6",
+      "parent": null,
+      "note": "",
+      "spec": {
+        "bar": {
+          "length": 40.0,
+          "width": 10.0,
+          "thickness": 6.0,
+          "gap": 3.6
+        },
+        "tray": {
+          "side": 1.6,
+          "depth": 7.0,
+          "wall": 2.4,
+          "floor": 2.4
+        },
+        "rules": {
+          "minGap": 0.5,
+          "source": "Ngưỡng minh họa, chưa đo cơ cấu thật nào",
+          "sample": true
+        }
+      },
+      "contentHash": "b53590da6e0e038c718ae8187d6ed9ac3736a8bd9ca3786e11b983584af41fa6",
+      "status": "meetsRules"
+    }
+  ],
+  "undo": [],
+  "redo": [],
+  "log": [
+    {
+      "version": 1,
+      "at": "2026-12-24T19:30:40Z",
+      "by": "mcp:r6",
+      "what": "Tạo dự án “Chữ số R6”",
+      "key": "ffc6ae7041cb46b3c43e1b04f48b00d4dd9c511726db5d50376a4eecbd5641e1"
+    },
+    {
+      "version": 2,
+      "at": "2026-12-24T19:30:41Z",
+      "by": "mcp:r6",
+      "what": "Lưu mốc “Mốc số”"
+    }
+  ]
+}

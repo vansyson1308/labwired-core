@@ -1,0 +1,182 @@
+{
+  "id": "d-73e09aed5887",
+  "version": 2,
+  "savedAt": "2026-12-24T19:30:42Z",
+  "name": "Đèn R6",
+  "draft": {
+    "spec": {
+      "shell": {
+        "width": 80.0,
+        "depth": 50.0,
+        "height": 26.0,
+        "corner": 6.0,
+        "wall": 2.4,
+        "floor": 2.4
+      },
+      "lid": {
+        "thickness": 2.4,
+        "lipDepth": 4.0,
+        "lipWidth": 1.6,
+        "gap": 0.3,
+        "ledWindow": 6.0,
+        "sensorHole": 4.0
+      },
+      "mount": {
+        "x": 14.0,
+        "y": 0.0,
+        "standoff": 5.0,
+        "post": 3.0
+      },
+      "opening": {
+        "y": 0.0,
+        "z": 11.4,
+        "width": 14.0,
+        "height": 10.0
+      },
+      "board": {
+        "length": 45.0,
+        "width": 18.0,
+        "height": 8.0
+      },
+      "plug": {
+        "width": 12.0,
+        "height": 8.0,
+        "reach": 30.0,
+        "y": 0.0,
+        "z": 4.0
+      },
+      "led": {
+        "diameter": 5.0,
+        "height": 12.0,
+        "x": -14.0,
+        "y": 0.0
+      },
+      "sensor": {
+        "diameter": 5.0,
+        "height": 9.0,
+        "x": 14.0,
+        "y": 0.0
+      },
+      "measured": {
+        "board": false,
+        "plug": false,
+        "led": false,
+        "sensor": false
+      },
+      "rules": {
+        "minClearance": 0.5,
+        "minLidGap": 0.2,
+        "minWall": 1.2,
+        "source": "Ngưỡng minh họa, chưa phải yêu cầu của xưởng",
+        "sample": true
+      }
+    },
+    "locks": {
+      "components": true,
+      "footprint": false
+    },
+    "parent": "R1",
+    "note": ""
+  },
+  "revisions": [
+    {
+      "id": "R1",
+      "name": "Mốc đèn",
+      "createdAt": "2026-12-24T19:30:42Z",
+      "by": "mcp:r6",
+      "parent": null,
+      "note": "",
+      "spec": {
+        "shell": {
+          "width": 80.0,
+          "depth": 50.0,
+          "height": 26.0,
+          "corner": 6.0,
+          "wall": 2.4,
+          "floor": 2.4
+        },
+        "lid": {
+          "thickness": 2.4,
+          "lipDepth": 4.0,
+          "lipWidth": 1.6,
+          "gap": 0.3,
+          "ledWindow": 6.0,
+          "sensorHole": 4.0
+        },
+        "mount": {
+          "x": 14.0,
+          "y": 0.0,
+          "standoff": 5.0,
+          "post": 3.0
+        },
+        "opening": {
+          "y": 0.0,
+          "z": 11.4,
+          "width": 14.0,
+          "height": 10.0
+        },
+        "board": {
+          "length": 45.0,
+          "width": 18.0,
+          "height": 8.0
+        },
+        "plug": {
+          "width": 12.0,
+          "height": 8.0,
+          "reach": 30.0,
+          "y": 0.0,
+          "z": 4.0
+        },
+        "led": {
+          "diameter": 5.0,
+          "height": 12.0,
+          "x": -14.0,
+          "y": 0.0
+        },
+        "sensor": {
+          "diameter": 5.0,
+          "height": 9.0,
+          "x": 14.0,
+          "y": 0.0
+        },
+        "measured": {
+          "board": false,
+          "plug": false,
+          "led": false,
+          "sensor": false
+        },
+        "rules": {
+          "minClearance": 0.5,
+          "minLidGap": 0.2,
+          "minWall": 1.2,
+          "source": "Ngưỡng minh họa, chưa phải yêu cầu của xưởng",
+          "sample": true
+        }
+      },
+      "locks": {
+        "components": true,
+        "footprint": false
+      },
+      "contentHash": "8a634c688d9b8ee6b3e44554d930d45c13070c817d7526af1a1a3773f1f20595",
+      "status": "meetsRules"
+    }
+  ],
+  "undo": [],
+  "redo": [],
+  "exports": [],
+  "log": [
+    {
+      "version": 1,
+      "at": "2026-12-24T19:30:41Z",
+      "by": "mcp:r6",
+      "what": "Tạo dự án “Đèn R6”",
+      "key": "309b9f91c5e2cf900e7fdabadb7f0c07fa0d0ba68bb7228d639944a071fc2fe6"
+    },
+    {
+      "version": 2,
+      "at": "2026-12-24T19:30:42Z",
+      "by": "mcp:r6",
+      "what": "Lưu mốc “Mốc đèn”"
+    }
+  ]
+}

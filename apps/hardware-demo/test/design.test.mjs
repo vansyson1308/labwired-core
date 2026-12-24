@@ -270,5 +270,8 @@ test('kho cũ: chỉ kể dự án không phải mẫu, không đụng tới t�
   assert.deepEqual([await copy(['digit']), posted], [{ project: 'm-eeeeee' }, [['http://127.0.0.1:9/api/digits/import', digit]]]);
   Object.assign(said, { ok: false, status: 409, value: { error: { code: 'conflict', message: 'Trùng' } } });
   await assert.rejects(copy(['digit']), { code: 'conflict' });
+  // Hợp đồng khai là nhập được mà CAD3D không có địa chỉ đó: lỗi của bản đi kèm, không phải của tệp.
+  Object.assign(said, { ok: false, status: 404, value: { error: { code: 'notFound', message: 'Không có địa chỉ này.' } } });
+  await assert.rejects(copy(['digit']), { code: 'outdated' });
   assert.equal(readFileSync(join(folder, 'digits', 'm-cccccc.json'), 'utf8'), digit);
 });

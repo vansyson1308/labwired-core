@@ -85,6 +85,10 @@ await trial(async () => {
   await old.bye();
   const oldBytes = () => readdirSync(join(oldFolder, 'projects')).sort().map((f) => [f, sha256(readFileSync(join(oldFolder, 'projects', f)))]);
   const oldBefore = oldBytes();
+  // Kho do chính CAD3D của gói vòng 6 (51fcfc20) ghi: tấm, đèn, chữ số, mỗi loại một mốc, chưa có luật duyệt.
+  const r6Folder = join(home, 'phien-20260102000000000', 'cad');
+  cpSync(join(import.meta.dirname, 'kho-r6'), r6Folder, { recursive: true });
+  const r6Files = [['plate', 'projects', 'Tấm R6 của bé Ân'], ['lightdock', 'docks', 'Đèn R6'], ['digit', 'digits', 'Chữ số R6']].map(([kind, dir, name]) => { const [f] = readdirSync(join(r6Folder, dir)); const file = join(r6Folder, dir, f); return { kind, name, file, id: f.slice(0, -5), was: sha256(readFileSync(file)) }; });
 
   // 1. Đưa ảnh vào. Ứng dụng chỉ giữ ảnh, không nói số nào.
   let app = await start(home);
@@ -410,6 +414,40 @@ await trial(async () => {
   assert.deepEqual([brought.revisions.length, brought.contentHash, brought.draft.spec.plate.thickness], [kept0, before.contentHash, 7]);
   assert.deepEqual(oldBytes(), oldBefore, 'Kho cũ đã bị sửa');
   step('Nhập bản sao từ phiên cũ: giữ mốc và mã nội dung, có ID mới, kho cũ không đổi');
+
+  if (r7) {
+    for (const f of r6Files) {
+      await page.goto(`http://127.0.0.1:${app.port}/#/du-an`);
+      await page.click('#find-old');
+      await page.locator('#old li').filter({ hasText: `“${f.name}”, 1 mốc` }).getByRole('button', { name: 'Nhập bản sao' }).click();
+      const card = await until(`thấy bản nhập của ${f.name}`, async () => (await stateOf(app.port)).workshop.projects.find((p) => p.name.startsWith(f.name)), 30000);
+      assert.equal(card.kind, f.kind);
+      assert.notEqual(card.id, f.id);
+      const o6 = await two.call('cad_open', { project: card.id });
+      const kept = JSON.parse(readFileSync(f.file, 'utf8'));
+      assert.deepEqual(o6.revisions.map((x) => x.contentHash), (kept.project ?? kept).revisions.map((x) => x.contentHash));
+      assert.equal(sha256(readFileSync(f.file)), f.was, `${f.file} đã bị sửa`);
+      if (f.kind !== 'plate') continue;
+      // Mốc của kho cũ không tự thành đã duyệt, dù ai hỏi.
+      assert.equal(card.revisions[0].approval.status, 'legacy');
+      await page.goto(`http://127.0.0.1:${app.port}/#/du-an/${card.id}`);
+      await page.locator('[data-revision="R1"][data-approval="legacy"]').waitFor();
+      assert.equal(await page.locator('[data-export="R1"]').count(), 0);
+      await shot(page, '11-moc-cu-chua-duyet');
+      assert.equal((await post(app.port, '/api/export', { project: card.id, revision: 'R1' })).code, 'approval_required');
+      assert.equal(await two.refusal('cad_export_verified', { project: card.id, revision: 'R1', contentHash: card.revisions[0].contentHash }), 'approval_required');
+    }
+    // Tệp hỏng thì CAD3D từ chối và kho đang dùng không thêm gì.
+    const count = async () => (await two.call('cad_list_projects')).projects.length;
+    const had = await count();
+    const lamp = r6Files[1];
+    const torn = JSON.parse(readFileSync(lamp.file, 'utf8'));
+    torn.revisions[0].contentHash = '0'.repeat(64);
+    const refused = await fetch(`${url}api/docks/import`, { method: 'POST', headers: { origin: url.slice(0, -1), 'content-type': 'application/json' }, body: JSON.stringify(torn) });
+    assert.ok(refused.status >= 400, 'Mốc sai mã băm mà vẫn nhập được');
+    assert.equal(await count(), had);
+    step('Nhập tấm, đèn, chữ số từ kho do bản vòng 6 ghi: mốc giữ mã nội dung, ID mới, tệp cũ còn nguyên. Mốc cũ của tấm vẫn là chưa duyệt, không xuất được. Tệp sửa mã băm bị từ chối');
+  }
 
   // 14. Tiến trình giữ kho chết: trang nói mất, mở lại thì dữ liệu còn, client đang mở làm tiếp được.
   await one.bye();
