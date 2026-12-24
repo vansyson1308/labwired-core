@@ -11,7 +11,7 @@
 // Dữ liệu của người dùng (workspaces) nằm ở nơi layout.mjs nói, bộ cài không xóa.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { dataHome } from '../layout.mjs';
 
@@ -27,6 +27,25 @@ export class Stop extends Error {
 /** Gốc cài đặt. HARDWARE_STUDIO_DATA chỉ dời dữ liệu, không dời chỗ cài. */
 export const installHome = (env = process.env) => (env.HARDWARE_STUDIO_HOME ? resolve(env.HARDWARE_STUDIO_HOME) : dataHome({ ...env, HARDWARE_STUDIO_DATA: '' }));
 const system = (name) => join(process.env.SystemRoot, 'System32', name);
+
+/**
+ * Chép cả cây thư mục rồi soát lại đủ tệp, đủ cỡ. Không dùng cpSync: của Node 22 trên Windows
+ * nó không chép được tới đường dẫn có dấu mà cũng không báo lỗi.
+ */
+export function copyTree(from, to) {
+  mkdirSync(to, { recursive: true });
+  let files = 0;
+  for (const item of readdirSync(from, { withFileTypes: true })) {
+    const [a, b] = [join(from, item.name), join(to, item.name)];
+    if (item.isDirectory()) { files += copyTree(a, b); continue; }
+    if (!item.isFile()) throw new Stop(`${a} không phải tệp thường, không chép.`, 'FAIL');
+    copyFileSync(a, b);
+    if (!existsSync(b) || statSync(b).size !== statSync(a).size) throw new Stop(`Chép ${a} không đủ. Đĩa có thể đã đầy.`, 'FAIL');
+    files += 1;
+  }
+  if (readdirSync(to).length !== readdirSync(from).length) throw new Stop(`Chép ${from} không đủ tệp.`, 'FAIL');
+  return files;
+}
 
 let sid;
 /** Chỉ tài khoản này đọc được. Chỉ dùng cho tệp và thư mục do bộ cài vừa tạo. */

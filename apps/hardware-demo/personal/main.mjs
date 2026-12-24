@@ -5,7 +5,7 @@
 //
 // Mã thoát: 0 đạt, 1 hỏng, 3 thiếu điều kiện (BLOCKED). Hướng dẫn: PERSONAL-SETUP.md.
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util';
 import { NAMES } from '../clients.mjs';
 import { check, inspect, LAUNCHER, open, runsFrom, running, quit, smoke } from './app.mjs';
 import { Client, conflicts } from './client.mjs';
-import { Place, Stop, windows } from './place.mjs';
+import { Place, Stop, copyTree, windows } from './place.mjs';
 import { REPO, build, hasGit, pair, programs } from './source.mjs';
 
 const ACTIONS = ['Doctor', 'Setup', 'Verify', 'Start', 'Connect', 'Disconnect', 'Rollback'];
@@ -125,8 +125,8 @@ async function switchTo(v, data) {
     if (now && !runsFrom(now, v.root)) await stage('Tắt bản cũ đang mở', () => quit(now, data));
     if (existsSync(join(data, 'workspaces'))) {
       const to = join(place.backup(), 'workspaces');
-      await stage('Sao lưu kho thiết kế', () => cpSync(join(data, 'workspaces'), to, { recursive: true }));
-      say(`  ${to}`);
+      const files = await stage('Sao lưu kho thiết kế', () => copyTree(join(data, 'workspaces'), to));
+      say(`  ${files} tệp ở ${to}`);
     }
     place.save({ current: v, previous: was ?? before.previous, data });
   }
@@ -211,7 +211,7 @@ async function fromSource() {
     const to = join(place.versions, id);
     const half = `${to}.dang-chep`;
     rmSync(half, { recursive: true, force: true, maxRetries: 5 });
-    cpSync(made.root, half, { recursive: true });
+    copyTree(made.root, half);
     renameSync(half, to);
     return to;
   });

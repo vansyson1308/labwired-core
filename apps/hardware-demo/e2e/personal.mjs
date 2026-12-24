@@ -10,10 +10,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { copyTree } from '../personal/place.mjs';
 
 const [repo, outArg, client, binArg] = process.argv.slice(2);
 const [from, out, bin] = [resolve(repo), resolve(outArg), resolve(binArg)];
@@ -128,6 +129,9 @@ try {
   git('checkout', '--', 'apps/hardware-demo/README.md');
   assert.equal(git('worktree', 'list').split('\n').length, 1, 'Còn sót checkout tạm trong repo của người dùng');
   for (const k of ['cad', 'lab']) assert.equal(entry(k).code, 0);
+  assert.ok(!existsSync(join(base, 'dang-cai.json')), 'Khóa cài còn sót');
+  assert.deepEqual(readdirSync(temp).filter((f) => f.startsWith('hardware-studio-')), [], 'Kho tạm còn sót');
+  assert.deepEqual(readdirSync(join(base, 'versions')), [a.id]);
   assert.match(ask('mcp', 'get', 'cua-nguoi-dung').said, /chuong-trinh-khac/);
   step(`Cài từ mã nguồn trên máy chỉ có Git và ${client}`, `${setup.ms} ms`);
 
@@ -221,7 +225,7 @@ try {
 
   // 9. Thư mục có sẵn: chép bản đã dựng sang nơi khác thì nhận; gói cách ly, tệp lạ, tệp đổi thì không.
   const copy = join(user, 'Ứng dụng của Ân');
-  cpSync(state().current.root, copy, { recursive: true });
+  copyTree(state().current.root, copy);
   assert.match((await expect(0, 'Doctor', { root: copy })).said, /còn nguyên mọi tệp/);
   const extra = join(copy, 'app', 'la.txt');
   writeFileSync(extra, 'x');
@@ -234,7 +238,7 @@ try {
   await kept();
   const quarantine = join(user, 'gói cách ly');
   mkdirSync(quarantine);
-  cpSync(join(copy, 'app/node'), join(quarantine, 'app/node'), { recursive: true });
+  copyTree(join(copy, 'app/node'), join(quarantine, 'app/node'));
   const manifest = JSON.parse(readFileSync(join(copy, 'release-manifest.json'), 'utf8'));
   for (const kind of ['INTERNAL_PREVIEW', undefined, 'PERSONAL_BUILD']) {
     writeFileSync(join(quarantine, 'release-manifest.json'), JSON.stringify({ ...manifest, kind }));
@@ -255,7 +259,7 @@ try {
   process.exitCode = 1;
 } finally {
   try { const { pid } = lock(); if (alive(pid)) kill(pid); } catch { /* không mở */ }
-  try { const logs = join(base, 'nhat-ky-cai'); for (const f of readdirSync(logs)) cpSync(join(logs, f), join(out, 'nhat-ky-cai', f), { recursive: true }); } catch { /* chưa có */ }
+  try { const logs = join(base, 'nhat-ky-cai'); mkdirSync(join(out, 'nhat-ky-cai')); for (const f of readdirSync(logs)) copyFileSync(join(logs, f), join(out, 'nhat-ky-cai', f)); } catch { /* chưa có */ }
   log(JSON.stringify(report, null, 2));
   writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
   writeFileSync(join(out, 'log.txt'), `${lines.join('\n')}\n`);

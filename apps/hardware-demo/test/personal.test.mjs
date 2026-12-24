@@ -2,14 +2,14 @@
 // Phần của bộ cài cá nhân thử được mà không cần dựng gì. Đường trọn vẹn: e2e/personal.mjs.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { NAMES } from '../clients.mjs';
 import { inspect } from '../personal/app.mjs';
 import { conflicts, lineOf } from '../personal/client.mjs';
-import { Place, installHome } from '../personal/place.mjs';
+import { Place, copyTree, installHome } from '../personal/place.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'cài của Ân '));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -75,4 +75,16 @@ test('thư mục ứng dụng: phải là bản cá nhân, có biên nhận, cò
   writeFileSync(join(good.root, 'app/x.mjs'), 'y');
   await assert.rejects(inspect(good.root, good.receipts), /Đã đổi: app\/x\.mjs/);
   await assert.rejects(inspect(join(dir, 'không có'), {}), /không phải thư mục ứng dụng/);
+});
+
+test('chép kho: đủ mọi tệp trong đường dẫn có dấu, và không ai trong bộ cài dùng cpSync cho thư mục', () => {
+  const from = join(dir, 'kho của Ân');
+  mkdirSync(join(from, 'dự án', 'rỗng'), { recursive: true });
+  writeFileSync(join(from, 'dự án', 'tấm.json'), '{"tên":"Tấm"}');
+  writeFileSync(join(from, 'trống.txt'), '');
+  const to = join(dir, 'sao lưu', 'kho');
+  assert.equal(copyTree(from, to), 2);
+  assert.deepEqual(readdirSync(to, { recursive: true }).sort(), readdirSync(from, { recursive: true }).sort());
+  assert.equal(readFileSync(join(to, 'dự án', 'tấm.json'), 'utf8'), '{"tên":"Tấm"}');
+  for (const f of readdirSync(new URL('../personal/', import.meta.url))) assert.doesNotMatch(text(`../personal/${f}`).replace(/\/\*\*[\s\S]*?\*\//g, ''), /cpSync/);
 });
