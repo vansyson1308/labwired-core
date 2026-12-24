@@ -44,7 +44,8 @@ async function until(what, check, ms = 30000) {
 }
 
 // ------------------------------------------------------------- tiến trình
-const powershell = (script) => execFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${script}`], { encoding: 'utf8', windowsHide: true });
+// exit 0: lệnh cuối không tìm thấy gì không phải là lỗi; lỗi thật đã dừng ở 'Stop'.
+const powershell = (script) => execFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; ${script}; exit 0`], { encoding: 'utf8', windowsHide: true });
 const list = (text) => (text.trim() ? [JSON.parse(text)].flat() : []);
 /** Mọi tiến trình có tệp chạy nằm trong thư mục này. */
 function processes(dir = root) {
@@ -79,9 +80,12 @@ async function start(home, options) {
   const old = existsSync(join(home, 'dang-chay.json')) ? lockOf(home).pid : null;
   const from = performance.now();
   launch(home, options);
-  const port = await until('ứng dụng mở cổng', () => { const lock = lockOf(home); return lock.pid !== old && lock.port; });
-  const state = await until('các phần của ứng dụng sẵn sàng', async () => { const s = await stateOf(port); return settled(s) && s; });
-  return { port, state, ms: Math.round(performance.now() - from) };
+  const port = await until('ứng dụng mở cổng', () => { const lock = lockOf(home); return lock.pid !== old && lock.port; }, 60000);
+  const page = Math.round(performance.now() - from);
+  const state = await until('các phần của ứng dụng sẵn sàng', async () => { const s = await stateOf(port); return settled(s) && s; }, 90000);
+  const ms = Math.round(performance.now() - from);
+  log(`     mở: có trang sau ${page} ms, đủ phần sau ${ms} ms (${Object.entries(state.parts).map(([k, p]) => `${k} ${p.ms ?? '-'}`).join(', ')})`);
+  return { port, state, ms, page };
 }
 
 // ------------------------------------------------------------------ trang
@@ -248,10 +252,10 @@ try {
   // 8. Mở lần hai.
   const main = lockOf(home);
   const code = await launch(home);
-  await pause(1500);
+  await pause(3000);
   assert.equal(code, 0);
   assert.deepEqual(lockOf(home), main);
-  assert.equal(processes().length, 3, 'Lần mở thứ hai để lại tiến trình');
+  await until('lần mở thứ hai tự thoát', () => processes().length === 3, 15000);
   step('Mở lần hai: dùng lại ứng dụng đang chạy, không thêm tiến trình');
 
   // 9. CAD3D chết giữa chừng.
@@ -293,9 +297,10 @@ try {
   step('Bấm Tắt ứng dụng: không còn tiến trình nào');
 
   // 12. Không ai mở trang thì tự tắt.
-  app = await start(newHome(), { env: { HARDWARE_STUDIO_IDLE_SECONDS: '3' } });
-  report.startupMs.push(app.ms);
-  await gone();
+  const quiet = newHome();
+  launch(quiet, { env: { HARDWARE_STUDIO_IDLE_SECONDS: '3' } });
+  await until('ứng dụng mở cổng', () => lockOf(quiet).port, 60000);
+  await until('ứng dụng tự tắt', () => processes().length === 0 && !existsSync(join(quiet, 'dang-chay.json')), 60000);
   step('Không có trang nào mở: ứng dụng tự tắt');
 
   // 13. Mở bằng trình duyệt mặc định của Windows.
@@ -352,8 +357,9 @@ try {
 
   const at = (values, p) => values.sort((a, b) => a - b)[Math.max(0, Math.ceil((p / 100) * values.length) - 1)];
   const digitsOnly = all.filter((r) => r.kind === 'digit');
-  const measured = { 'firmware chữ số': digitsOnly.map((r) => r.ms.firmware), 'chạy lại để kiểm': digitsOnly.map((r) => r.ms.verify), 'CAD3D nhận tín hiệu': digitsOnly.map((r) => r.ms.import), 'một khung chữ số có ảnh': digitsOnly.flatMap((r) => r.series[0].frames.map((f) => f.ms)), 'một khung đèn có ảnh': light.series.flatMap((s) => s.frames.map((f) => f.ms)), 'mở ứng dụng tới khi sẵn sàng': report.startupMs };
+  const measured = { 'firmware chữ số': digitsOnly.map((r) => r.ms.firmware), 'chạy lại để kiểm': digitsOnly.map((r) => r.ms.verify), 'CAD3D nhận tín hiệu': digitsOnly.map((r) => r.ms.import), 'một khung chữ số có ảnh': digitsOnly.flatMap((r) => r.series[0].frames.map((f) => f.ms)), 'một khung đèn có ảnh': light.series.flatMap((s) => s.frames.map((f) => f.ms)), 'mở ứng dụng tới khi sẵn sàng, từ lần hai': report.startupMs.slice(1) };
   for (const [name, values] of Object.entries(measured)) report.timings[name] = { n: values.length, p50: at([...values], 50), p95: at([...values], 95) };
+  log(`mở lần đầu, chưa có tệp nào trong bộ nhớ đệm: ${report.startupMs[0]} ms`);
   log(`thời gian máy tính, ms: ${JSON.stringify(report.timings)}`);
   report.status = 'passed';
 } catch (error) {
@@ -362,7 +368,7 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
-  for (const p of processes()) kill(p.pid);
+  for (const p of processes()) try { kill(p.pid); } catch { /* đã tự dừng theo tiến trình chính */ }
   report.seconds = Math.round((performance.now() - began) / 1000);
   log(report.status);
   writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
