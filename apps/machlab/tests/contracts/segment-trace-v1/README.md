@@ -37,12 +37,16 @@ Bảy đoạn của **một** chữ số, từng mẫu, để mô hình CAD phá
 
 ## Khung mà CAD trả về
 
-Phép thử hai MCP gọi `cad_create_digit`, `cad_import_segment_trace({json, sha256})`, rồi `cad_digit_frame({project, trace, sample, stateOnly})` cho từng mẫu và đọc các trường sau. Đây là **đề xuất** cho repo CAD3D, theo đúng dạng của `cad_light_frame`:
+Phép thử hai MCP gọi `cad_create_digit`, `cad_import_segment_trace({json, sha256})`, rồi `cad_digit_frame({project, trace, sample, stateOnly})` cho từng mẫu. Các trường nó đọc, đúng như CAD3D `162f58f4` trả:
 
 | Trường | Giá trị |
 |---|---|
 | `project`, `version`, `contentHash`, `trace.trace` | Như `cad_light_frame` |
-| `frame.sample` | Số mẫu, từ 1 |
-| `frame.digit` | Chữ số trong tệp |
-| `frame.mask` | Mặt nạ trong tệp |
+| `frame.sample`, `frame.digit` | Số mẫu, từ 1; chữ số trong tệp |
+| `mask` | Mặt nạ trong tệp |
 | `segments` | Mảng 7 giá trị `true`/`false`, theo thứ tự a đến g |
+| `page` | Trang của CAD mở đúng mẫu đó, luôn ở `127.0.0.1` |
+
+`unlikeDigits` của `cad_import_segment_trace` liệt kê mẫu có mặt nạ khác hình quen thuộc của chữ số.
+
+Mỗi bên có một bộ tệp phải từ chối: `rejected.json` của Mạch Lab (32) và [`cad3d/rejected.json`](cad3d/README.md) của CAD3D (45). Cả hai bên đều được thử với cả hai bộ.

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { DigitBench, PINS } from '../morph-one/digit-bench.js';
 import { DEMOS } from '../morph-one/cli.mjs';
 import { digitEngine, readDigitLab } from '../morph-one/files.mjs';
@@ -68,6 +69,23 @@ describe('hợp đồng segment-trace/v1', () => {
       if (!TEXT_ONLY.test(name)) assert.equal(schema(JSON.parse(file)), name === 'thiếu một mặt nạ');
     });
   }
+  // cad3d/ là bản sao nguyên văn từ repo CAD3D. Hai bên phải nhận và từ chối cùng một tập tệp.
+  const cad = new Ajv2020({ strict: true }).compile(json('cad3d/schema.json'));
+  const theirs = json('cad3d/rejected.json');
+  test('bộ ca âm: 32 tệp của Mạch Lab, 45 tệp của CAD3D', () => assert.deepEqual([json('rejected.json').length, theirs.length], [32, 45]));
+  for (const { name, file } of theirs) {
+    test(`từ chối tệp âm của CAD3D: ${name}`, () => {
+      assert.throws(() => readSegmentTrace(file), { name: 'FileError' });
+      assert.throws(() => readSegmentTrace(new TextEncoder().encode(file)), { name: 'FileError' });
+    });
+  }
+  test('hai schema cho cùng phán quyết', () => {
+    const golden = json('fixture-0-9-0.json');
+    const files = [golden, ...Object.keys(golden).map((key) => Object.fromEntries(Object.entries(golden).filter(([k]) => k !== key)))];
+    for (const { file } of [...theirs, ...json('rejected.json')]) try { files.push(JSON.parse(file)); } catch { /* không phải JSON: bên đọc tự từ chối */ }
+    assert.ok(files.length > 80);
+    for (const file of files) assert.equal(cad(file), schema(file), JSON.stringify(file));
+  });
   test('thiếu bất kỳ trường nào, quá 64 KiB hoặc không phải đối tượng đều bị từ chối', () => {
     const golden = json('fixture-0-9-0.json');
     for (const key of Object.keys(golden)) assert.throws(() => parseSegmentTrace(Object.fromEntries(Object.entries(golden).filter(([k]) => k !== key))), { name: 'FileError' }, key);

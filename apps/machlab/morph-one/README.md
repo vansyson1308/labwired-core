@@ -47,10 +47,12 @@ npm run firmware:morph
 
 ## Nối với CAD3D
 
-Ba công cụ MCP: `lab_run_digit`, `lab_export_segment_trace`, `lab_verify_segment_trace`. Kịch bản liên thông đã sẵn:
+Ba công cụ MCP: `lab_run_digit`, `lab_export_segment_trace`, `lab_verify_segment_trace`. Kịch bản liên thông:
 
 ```bash
 cd mcp && npm run integration:digit -- --cad-checkout "/home/ban/du an/cad3d" --out out/hai-mcp-chu-so
 ```
 
-Với CAD3D `17d37d3f`, lệnh này trả `skipped` và thoát mã 1, vì CAD chưa có `cad_create_digit`, `cad_import_segment_trace` và `cad_digit_frame`. Dạng khung cần có ghi ở cuối [hợp đồng](../tests/contracts/segment-trace-v1/README.md). Kịch bản chưa kiểm từng đoạn bằng điểm ảnh; phần đó cần ảnh thật của CAD.
+Đạt với CAD3D `162f58f4`: 32 khung, gồm 26 khung của ba bài mẫu và chuỗi `8 0 8 6 1 9`. Mỗi khung đọc ba lần: `segments` không kèm ảnh, `segments` kèm ảnh, và từng thanh bằng điểm ảnh. Các trường được đọc ghi ở cuối [hợp đồng](../tests/contracts/segment-trace-v1/README.md).
+
+Sửa một bit ở mẫu 7 rồi tính lại SHA: CAD nhận, hiện đúng bit trong tệp và cảnh báo; `lab_verify_segment_trace` chạy lại firmware và chỉ đúng mẫu 7.

@@ -27,8 +27,12 @@ const text = { type: 'string' };
 const flag = { type: 'boolean', default: false };
 const { values } = parseArgs({ options: { config: text, 'cad-checkout': text, out: text, timeout: { ...text, default: '120' }, 'require-real': flag, explore: flag, flow: { ...text, default: 'light' } } });
 const flow = { light, digit }[values.flow];
-const CONTRACTS = resolve(import.meta.dirname, '../../tests/contracts/light-trace-v1');
-const CAD_CONTRACTS = 'apps/lightdock/tests/contracts/light-trace-v1';
+const CONTRACTS = resolve(import.meta.dirname, '../../tests/contracts');
+/** Bộ tệp trái hợp đồng của mỗi luồng: bản sao từ CAD3D, rồi của riêng Mạch Lab. */
+const CONTRACT = {
+  light: { name: 'light-trace-v1', cad: 'apps/lightdock/tests/contracts/light-trace-v1', own: 'rejected-text.json' },
+  digit: { name: 'segment-trace-v1', cad: 'apps/morph-one/tests/contracts/segment-trace-v1', own: 'rejected.json' },
+}[values.flow];
 
 class Skip extends Error {}
 const usage = (message) => { console.error(`${message}\nMẫu cấu hình: integration/config.example.json`); process.exit(2); };
@@ -84,13 +88,13 @@ async function open(role, spec, tools) {
 /** Bản sao hợp đồng trong repo này phải giống từng byte bản của checkout CAD. */
 function badFiles() {
   const read = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+  const ours = join(CONTRACTS, CONTRACT.name);
   if (checkout) {
     for (const name of ['rejected.json', 'schema.json']) {
-      if (read(join(CONTRACTS, 'cad3d', name)) !== read(join(checkout, CAD_CONTRACTS, name))) throw new Error(`Bản sao ${name} khác hợp đồng trong checkout CAD3D`);
+      if (read(join(ours, 'cad3d', name)) !== read(join(checkout, CONTRACT.cad, name))) throw new Error(`Bản sao ${name} khác hợp đồng trong checkout CAD3D`);
     }
   }
-  if (flow === digit) return JSON.parse(read(join(CONTRACTS, '../segment-trace-v1/rejected.json')));
-  return ['cad3d/rejected.json', 'rejected-text.json'].flatMap((name) => JSON.parse(read(join(CONTRACTS, name))));
+  return ['cad3d/rejected.json', CONTRACT.own].flatMap((name) => JSON.parse(read(join(ours, name))));
 }
 
 const evidence = {};
