@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+# Hardware Studio AI, ban ca nhan. Huong dan: PERSONAL-SETUP.md o goc repo.
+#
+#   .\apps\hardware-demo\personal.ps1 -Action Doctor -Client codex
+#   .\apps\hardware-demo\personal.ps1 -Action Setup  -Client codex
+#   .\apps\hardware-demo\personal.ps1 -Action Verify -Client codex
+#
+# Chay duoc voi Windows PowerShell 5.1 va PowerShell 7, khong can quyen quan tri. Tep nay chi
+# tim hoac tai dung ban Node chinh thuc, so ma SHA-256, roi goi personal\main.mjs. No khong doi
+# ExecutionPolicy, khong doi PATH, khong nhan khoa hay mat khau.
+# Chu trong tep nay khong dau vi PowerShell 5.1 doc tep khong BOM theo bang ma cu.
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory = $true)][ValidateSet('Doctor', 'Setup', 'Verify', 'Start', 'Connect', 'Disconnect', 'Rollback')][string]$Action,
+  [ValidateSet('codex', 'claude')][string]$Client,
+  [string]$AppRoot
+)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$NodeName = 'node-v22.24.0-win-x64'
+$NodeUrl = "https://nodejs.org/dist/v22.24.0/$NodeName.zip"
+$NodeZipSha = '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366'
+$NodeExeSha = 'f691be7921d1e32d13307f3ed4ef16958d2ea36b69586c5a51043cbd220ca825'
+
+function Stop-Blocked([string]$Why) {
+  Write-Output "BLOCKED: $Why"
+  Write-Output 'KET QUA: BLOCKED'
+  exit 3
+}
+function Test-Sha([string]$Path, [string]$Want) {
+  (Test-Path -LiteralPath $Path -PathType Leaf) -and ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $Want)
+}
+
+if ($env:OS -ne 'Windows_NT' -or -not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Stop-Blocked 'Can Windows x64 va PowerShell 64 bit.' }
+if (-not $Client -and $Action -notin 'Start', 'Rollback') { Stop-Blocked 'Can -Client codex hoac -Client claude, dung client dang dung.' }
+
+$base = if ($env:HARDWARE_STUDIO_HOME) { $env:HARDWARE_STUDIO_HOME } else { Join-Path $env:LOCALAPPDATA 'HardwareStudioAI' }
+$tools = Join-Path $base 'tools'
+$own = Join-Path $tools "$NodeName\node.exe"
+$main = Join-Path $PSScriptRoot 'personal\main.mjs'
+
+# Node nao: ban trong tools, ban trong ung dung da cai, ban trong thu muc duoc dua. Phai dung ma.
+$candidates = @($own)
+$state = Join-Path $base 'ca-nhan.json'
+if (Test-Path -LiteralPath $state) {
+  try { $known = Get-Content -LiteralPath $state -Raw -Encoding UTF8 | ConvertFrom-Json; if ($known.current) { $candidates += Join-Path $known.current.root 'app\node\node.exe' } } catch { Write-Output "CHU Y: $state khong doc duoc." }
+}
+if ($AppRoot) { $AppRoot = $AppRoot.TrimEnd('\', '/'); $candidates += Join-Path $AppRoot 'app\node\node.exe' }
+$node = $null
+# Dung tu ma nguon can ca npm, chi co trong ban day du o tools.
+if ($Action -eq 'Setup' -and -not $AppRoot) { $candidates = @($own) }
+foreach ($path in $candidates) { if (Test-Sha $path $NodeExeSha) { $node = $path; break } }
+
+if (-not $node -and $Action -eq 'Doctor') {
+  # Doctor khong tai gi. Co Node 22 tro len san trong may thi muon de doc; khong co thi kiem phan lam duoc.
+  $found = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($found) {
+    $said = [string](& $found.Source --version)
+    if ($said -match '^v(\d+)\.' -and [int]$Matches[1] -ge 22) { $node = $found.Source }
+  }
+  if (-not $node) {
+    Write-Output 'Doctor rut gon: may chua co Node, va Doctor khong tai gi.'
+    $missing = @()
+    foreach ($name in 'git', $Client) {
+      $cmd = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($cmd) { Write-Output "  OK      $name`: $($cmd.Source)" } else { Write-Output "  THIEU   $name"; $missing += $name }
+    }
+    if ($missing -notcontains 'git') {
+      $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+      Write-Output "  OK      labwired-core $(& git -C $repo rev-parse HEAD)"
+      Write-Output "  OK      cad3d $((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package\cad-sha.txt') -Raw).Trim())"
+      $changed = @(& git -C $repo status --porcelain).Count
+      Write-Output "  OK      $changed tep sua chua commit, se duoc giu nguyen"
+    }
+    if ($missing -notcontains $Client) {
+      foreach ($name in 'hardware-studio-cad', 'hardware-studio-lab') {
+        $ErrorActionPreference = 'Continue'
+        & (Get-Command $Client -CommandType Application | Select-Object -First 1).Source mcp get $name *> $null
+        $has = $LASTEXITCODE -eq 0
+        $ErrorActionPreference = 'Stop'
+        if ($has) { Write-Output "  CHU Y   $Client da co muc $name; Setup se kiem no co phai cua ung dung khong truoc khi ghi" } else { Write-Output "  OK      $Client chua co muc $name" }
+      }
+    }
+    Write-Output "  $(if (Test-Path -LiteralPath (Join-Path $base 'workspaces')) { 'OK      Da co kho thiet ke, se duoc giu' } else { 'OK      Chua co kho thiet ke' }): $base"
+    Write-Output "  Setup se tai Node chinh thuc 22.24.0 vao $tools, so ma SHA-256, roi kiem ky hon truoc khi lam."
+    if ($missing) { Write-Output 'KET QUA: BLOCKED'; exit 3 }
+    Write-Output 'KET QUA: PASS'
+    exit 0
+  }
+}
+
+if (-not $node) {
+  if ($Action -ne 'Setup') { Stop-Blocked 'Chua cai, hoac ban da cai mat node.exe. Chay Setup truoc.' }
+  if ($AppRoot) { Stop-Blocked "$AppRoot khong co node.exe dung ban chinh thuc 22.24.0, nen khong chac nguon. Khong chay tep nao trong do." }
+  if (Test-Path -LiteralPath (Join-Path $tools $NodeName)) { Stop-Blocked "node.exe trong $tools\$NodeName khong dung ma. Doi ten thu muc do roi chay lai." }
+  New-Item -ItemType Directory -Force $tools | Out-Null
+  $zip = Join-Path $tools "$NodeName.zip"
+  if (-not (Test-Sha $zip $NodeZipSha)) {
+    Write-Output "Tai Node chinh thuc: $NodeUrl"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    try { Invoke-WebRequest -Uri $NodeUrl -OutFile $zip -UseBasicParsing } catch { Stop-Blocked "Khong tai duoc ${NodeUrl}: $($_.Exception.Message)" }
+    if (-not (Test-Sha $zip $NodeZipSha)) { Stop-Blocked "$zip sai ma SHA-256. Khong chay tep nay." }
+  }
+  $half = Join-Path $tools 'node-dang-giai'
+  if (Test-Path -LiteralPath $half) { Remove-Item -LiteralPath $half -Recurse -Force }
+  New-Item -ItemType Directory $half | Out-Null
+  & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $half
+  if ($LASTEXITCODE) { Stop-Blocked "Khong giai nen duoc $zip" }
+  Move-Item -LiteralPath (Join-Path $half $NodeName) -Destination (Join-Path $tools $NodeName)
+  Remove-Item -LiteralPath $half -Recurse -Force
+  if (-not (Test-Sha $own $NodeExeSha)) { Stop-Blocked "$own sai ma SHA-256." }
+  $node = $own
+}
+
+$list = @($main, '--action', $Action)
+if ($Client) { $list += '--client', $Client }
+if ($AppRoot) { $list += '--app-root', $AppRoot }
+$encoding = [Console]::OutputEncoding
+$code = 1
+try {
+  [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+  $ErrorActionPreference = 'Continue'
+  & $node $list
+  $code = $LASTEXITCODE
+} finally { [Console]::OutputEncoding = $encoding }
+exit $code

@@ -6,7 +6,10 @@
 //   node gate.mjs [--report THƯ_MỤC]   mã 0: đủ cho bản dùng thử; mã 3: BLOCKED; mã 1: khai sai
 //
 // --report là báo cáo của chính lượt dựng được chọn. Ba bằng chứng do máy làm (đối chiếu tĩnh,
-// Defender, hợp đồng CAD3D) được đọc lại từ đó, không tin lời khai trong phan-phoi.json.
+// Defender, hợp đồng CAD3D) được đọc lại từ đó, không tin lời khai trong phan-phoi.json. Không
+// có báo cáo thì cả hai mức đều BLOCKED; đầu ra "claimed" chỉ nói lời khai đã đủ để đi lấy báo cáo.
+//
+// Cổng này không liên quan tới bản cá nhân dựng trên máy của người dùng (PERSONAL-SETUP.md).
 //
 // Không có mức phát hành công khai trong workflow nào. Ở đây chỉ kể nó còn thiếu gì.
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -55,15 +58,24 @@ export function against(d, { audit, defender, manifest }) {
   return out;
 }
 
+/**
+ * Kết luận sau cùng. Báo cáo của máy ràng buộc cả hai mức, và phát hành không bao giờ đủ khi
+ * bản dùng thử còn thiếu.
+ * @param {object|null} report ba báo cáo của lượt dựng, hoặc null khi không có
+ */
+export function judge(d, report) {
+  const said = decide(d);
+  const machine = report ? against(d, report) : ['Không có báo cáo của lượt dựng, nên lời khai về phần máy kiểm chưa được đối chiếu.'];
+  const level = (missing) => ({ ok: !said.errors.length && !missing.length, missing });
+  const trial = level([...said.trial.missing, ...machine]);
+  return { errors: said.errors, claimed: said.trial.ok, trial, public: level([...new Set([...said.public.missing, ...trial.missing])]) };
+}
+
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {
   const { values } = parseArgs({ options: { report: { type: 'string' } } });
   const d = JSON.parse(readFileSync(join(import.meta.dirname, 'phan-phoi.json'), 'utf8'));
-  const said = decide(d);
-  if (values.report) {
-    const read = (name) => { try { return JSON.parse(readFileSync(join(values.report, name), 'utf8').replace(/^\ufeff/, '')); } catch { return null; } };
-    said.trial.missing.push(...against(d, { audit: read('doi-chieu-tinh.json'), defender: read('defender.json'), manifest: read('release-manifest.json') }));
-    said.trial.ok &&= !said.trial.missing.length;
-  }
+  const read = (name) => { try { return JSON.parse(readFileSync(join(values.report, name), 'utf8').replace(/^\ufeff/, '')); } catch { return null; } };
+  const said = judge(d, values.report ? { audit: read('doi-chieu-tinh.json'), defender: read('defender.json'), manifest: read('release-manifest.json') } : null);
   const list = (items) => items.map((m) => `- ${m}`).join('\n');
   const text = [
     `## Bản dùng thử: ${said.trial.ok ? 'đủ bằng chứng' : 'BLOCKED'}`, '', ...(said.errors.length ? ['Khai sai:', list(said.errors), ''] : []), list(said.trial.missing), '',
@@ -71,6 +83,6 @@ if (import.meta.main ?? process.argv[1] === import.meta.filename) {
   ].join('\n');
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `trial=${said.trial.ok}\nrun=${Number.isInteger(d.run) ? d.run : ''}\nsha256=${SHA.test(d.sha256 ?? '') ? d.sha256 : ''}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `claimed=${said.claimed}\ntrial=${said.trial.ok}\nrun=${Number.isInteger(d.run) ? d.run : ''}\nsha256=${SHA.test(d.sha256 ?? '') ? d.sha256 : ''}\n`);
   process.exitCode = said.errors.length ? 1 : said.trial.ok ? 0 : 3;
 }

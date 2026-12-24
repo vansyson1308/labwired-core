@@ -4,6 +4,10 @@
 //
 //   node build.mjs --cad-checkout X --out THƯ_MỤC [--cad-sha SHA] [--lab-sha SHA]
 //                  [--wasm-licenses tệp do licenses.mjs tạo] [--wasm-crates tệp do sbom.mjs tạo]
+//                  [--personal] [--sign CẤU_HÌNH] [--node-zip tệp ZIP chính thức đã tải]
+//
+// --personal: bản do bộ cài cá nhân dựng trên máy của chính người dùng (PERSONAL-SETUP.md).
+// --sign: ký hai tệp .exe của CAD3D trước khi tính mã băm; xem sign.mjs. Mặc định không ký.
 //
 // Commit của cad3d phải là --cad-sha, mặc định là SHA trong cad-sha.txt cạnh tệp này.
 // Tạo THƯ_MỤC/Hardware-Studio-AI và THƯ_MỤC/thu-ai để nén, cùng THƯ_MỤC/bao-cao để ngoài ZIP:
@@ -19,7 +23,9 @@ import { parseArgs } from 'node:util';
 import { readContract } from '../contract.mjs';
 import { SCHEMA, changed } from './audit.mjs';
 import { importsOf, needsInstall } from './pe.mjs';
+import { cadRust } from './rust-flags.mjs';
 import { crates, sbom } from './sbom.mjs';
+import { readConfig, sign } from './sign.mjs';
 
 const NODE = { version: '22.24.0', zip: 'node-v22.24.0-win-x64', sha256: '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366' };
 const VERSION = '0.1.0';
@@ -27,8 +33,10 @@ const REPO = resolve(import.meta.dirname, '../../..');
 const windows = process.platform === 'win32';
 const EXE = windows ? '.exe' : '';
 const text = { type: 'string' };
-const { values } = parseArgs({ options: { 'cad-checkout': text, out: text, 'wasm-licenses': text, 'wasm-crates': text, 'cad-sha': text, 'lab-sha': text } });
+const { values } = parseArgs({ options: { 'cad-checkout': text, out: text, 'wasm-licenses': text, 'wasm-crates': text, 'cad-sha': text, 'lab-sha': text, sign: text, personal: { type: 'boolean', default: false }, 'node-zip': text } });
 if (!values['cad-checkout'] || !values.out) { console.error('Cần --cad-checkout và --out.'); process.exit(2); }
+// Thiếu gì để ký thì dừng ngay, không dựng xong mới biết.
+const signing = values.sign === undefined ? null : readConfig(resolve(values.sign));
 const cad = resolve(values['cad-checkout']);
 const out = resolve(values.out);
 const root = join(out, 'Hardware-Studio-AI');
@@ -66,16 +74,15 @@ const fromCad = fromRepo('cad3d', cad);
 const made = (path) => came.set(packed(path), { from: 'build' });
 
 // ------------------------------------------------------------------ CAD3D
-// crt-static: tệp chạy không cần Visual C++ Redistributable.
-const env = windows ? { ...process.env, RUSTFLAGS: '-C target-feature=+crt-static' } : process.env;
 const apps = join(cad, 'apps');
+const { target: cadTarget, env, said: saidFlags } = cadRust(apps);
 const { target_directory: target } = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--no-deps', '--locked'], { cwd: apps }));
 run('cargo', ['build', '--release', '--locked', '-p', 'cad3d-mcp', '-p', 'plate-studio'], { cwd: apps, env });
 for (const name of ['cad3d-mcp', 'plate-studio']) put(join(target, 'release', name + EXE), join(root, 'app/cad3d', name + EXE), { from: 'cad3d-build', at: name });
+const signature = signing && sign([`cad3d-mcp${EXE}`, `plate-studio${EXE}`].map((n) => join(root, 'app/cad3d', n)), signing);
 const rustc = run('rustc', ['--version'], { cwd: apps });
 for (const name of ['LICENSE-MIT', 'LICENSE-APACHE']) fromCad(name, join(root, 'LICENSES', `cad3d-${name}.txt`));
 const licenses = (...args) => console.log(run(process.execPath, [join(import.meta.dirname, 'licenses.mjs'), ...args]));
-const cadTarget = windows ? 'x86_64-pc-windows-msvc' : 'x86_64-unknown-linux-gnu';
 licenses(apps, cadTarget, join(root, 'LICENSES/rust-cad3d.txt'), 'cad3d-mcp', 'plate-studio');
 made(join(root, 'LICENSES/rust-cad3d.txt'));
 
@@ -147,9 +154,12 @@ const nodeDir = join(root, 'app/node');
 mkdirSync(nodeDir);
 if (windows) {
   const zip = join(out, 'node.zip');
-  const answer = await fetch(`https://nodejs.org/dist/v${NODE.version}/${NODE.zip}.zip`);
-  if (!answer.ok) throw new Error(`Không tải được Node: ${answer.status}`);
-  writeFileSync(zip, Buffer.from(await answer.arrayBuffer()));
+  if (values['node-zip']) cpSync(resolve(values['node-zip']), zip);
+  else {
+    const answer = await fetch(`https://nodejs.org/dist/v${NODE.version}/${NODE.zip}.zip`);
+    if (!answer.ok) throw new Error(`Không tải được Node: ${answer.status}`);
+    writeFileSync(zip, Buffer.from(await answer.arrayBuffer()));
+  }
   if (sha256(zip) !== NODE.sha256) throw new Error('Tệp Node tải về sai mã SHA-256');
   run(join(process.env.SystemRoot, 'System32/tar.exe'), ['-xf', zip, '-C', out, `${NODE.zip}/node.exe`, `${NODE.zip}/LICENSE`]);
   put(join(out, NODE.zip, 'node.exe'), join(nodeDir, 'node.exe'), { from: 'node', at: 'node.exe' });
@@ -193,10 +203,12 @@ rmSync(probe, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 
 const manifest = {
   schema: 'hardware-studio.release-manifest', version: VERSION, platform: `${process.platform}-${process.arch}`,
-  internal: 'Bản nội bộ để xem thử, chưa phát hành', signed: false,
+  kind: values.personal ? 'PERSONAL_BUILD' : 'INTERNAL_PREVIEW',
+  internal: values.personal ? 'Bản cá nhân, dựng từ mã nguồn trên máy của người dùng, không để phát hành' : 'Bản nội bộ để xem thử, chưa phát hành',
+  signed: Boolean(signature), signature,
   labwired, cad3d,
   build: { id: process.env.GITHUB_RUN_ID ?? 'local', attempt: process.env.GITHUB_RUN_ATTEMPT ?? null, at: new Date().toISOString(), image: process.env.ImageOS ?? null, imageVersion: process.env.ImageVersion ?? null },
-  toolchain: { node: windows ? NODE.version : process.versions.node, nodeZipSha256: windows ? NODE.sha256 : null, rustForCad: rustc, rustflags: env.RUSTFLAGS ?? null, avr: lightElfs.toolchain },
+  toolchain: { node: windows ? NODE.version : process.versions.node, nodeZipSha256: windows ? NODE.sha256 : null, rustForCad: rustc, rustTarget: cadTarget, rustflags: saidFlags, avr: lightElfs.toolchain },
   sha256: {
     ...Object.fromEntries(programs.map((p) => [relative(root, p).replaceAll('\\', '/'), sha256(p)])),
     wasm: sha256(inLab('engine/labwired_wasm_bg.wasm')),
@@ -241,7 +253,7 @@ writeFileSync(join(report, 'danh-muc-tep.json'), `${JSON.stringify({
     cad3d: { type: 'git', repo: cad3d.repo, commit: cad3d.sha },
     node: windows ? { type: 'node', ...NODE } : { type: 'local' },
     npm: { type: 'npm', lockfile: 'apps/machlab/mcp/package-lock.json' },
-    'cad3d-build': { type: 'cargo', repo: cad3d.repo, commit: cad3d.sha, rustc, target: cadTarget, flags: env.RUSTFLAGS ?? null },
+    'cad3d-build': { type: 'cargo', repo: cad3d.repo, commit: cad3d.sha, rustc, target: cadTarget, flags: saidFlags },
     engine: { type: 'wasm-pack', repo: labwired.repo, commit: engine.commit },
     build: { type: 'generated', by: `${HERE}/build.mjs` },
   },

@@ -1,0 +1,399 @@
+// SPDX-License-Identifier: MIT
+// Bộ cài cá nhân. personal.ps1 tìm hoặc tải Node đã khóa mã băm rồi gọi tệp này:
+//
+//   node main.mjs --action Doctor|Setup|Verify|Start|Connect|Disconnect|Rollback --client codex|claude [--app-root THƯ_MỤC]
+//
+// Mã thoát: 0 đạt, 1 hỏng, 3 thiếu điều kiện (BLOCKED). Hướng dẫn: PERSONAL-SETUP.md.
+import { createHash } from 'node:crypto';
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { NAMES } from '../clients.mjs';
+import { check, inspect, LAUNCHER, open, runsFrom, running, quit, smoke } from './app.mjs';
+import { Client, conflicts } from './client.mjs';
+import { Place, Stop, windows } from './place.mjs';
+import { REPO, build, hasGit, pair, programs } from './source.mjs';
+
+const ACTIONS = ['Doctor', 'Setup', 'Verify', 'Start', 'Connect', 'Disconnect', 'Rollback'];
+const CLIENTS = ['codex', 'claude'];
+const LABEL = { codex: 'Codex CLI', claude: 'Claude Code' };
+const pick = (list, value) => list.find((a) => a.toLowerCase() === String(value).toLowerCase());
+
+let log;
+let at = null; // tầng đang làm dở; dừng ở đâu thì chính tầng đó mang kết quả
+const say = (text = '') => { console.log(text); if (log) appendFileSync(log, `${text}\n`); };
+const seconds = (ms) => `${(ms / 1000).toFixed(1)} giây`;
+const times = {};
+async function stage(name, work) {
+  say(`… ${name}`);
+  const from = performance.now();
+  const out = await work();
+  times[name] = Math.round(performance.now() - from);
+  say(`  xong sau ${seconds(times[name])}`);
+  return out;
+}
+/** Từng tầng một, không gộp. Tầng không chạy trong lệnh này thì không nói đạt. */
+const layers = {
+  PERSONAL_BUILD: 'không kiểm trong lệnh này', MCP_SMOKE: 'không kiểm trong lệnh này', CLIENT_CONFIG: 'không kiểm trong lệnh này',
+  OWNER_CONNECTED: 'CHƯA THỬ. Chỉ đạt khi chính phiên Claude Code hoặc Codex của chủ máy gọi được công cụ',
+  TRIAL: 'BLOCKED, không cần cho máy cá nhân', PUBLIC: 'BLOCKED, không cần cho máy cá nhân',
+};
+const showSteps = (steps) => { for (const s of steps) say(`  ${s.ok ? 'PASS' : 'FAIL'}  ${s.name}: ${s.say}`); };
+
+const place = new Place();
+const outside = () => (existsSync(place.home) ? place.home : tmpdir()); // ngoài mọi dự án
+const clientOf = (name) => new Client({ name, cwd: outside() });
+/** Những gì đã biết là của ứng dụng: thư mục versions, các bản đã ghi nhận, và mục bộ cài đã thêm. */
+const owned = (state, name) => ({ roots: [place.versions, ...[state.current, state.previous].filter(Boolean).map((v) => v.root)], entries: state.clients[name] });
+const serversOf = async (root, data) => (await check(root, ['lenh'], data)).servers;
+
+function describe(v, title = 'Bản đang dùng') {
+  say(`${title}: ${v.id}`);
+  say(`  Trình khởi động: ${join(v.root, LAUNCHER)}`);
+  say(`  labwired-core ${v.lab}`);
+  say(`  cad3d         ${v.cad}`);
+  say(`  Loại: PERSONAL_BUILD, ${v.signed ? 'đã ký' : 'UNSIGNED'}`);
+}
+
+// ------------------------------------------------------------------ cấu hình client
+
+async function needClient(name) {
+  const client = clientOf(name);
+  const version = await client.version();
+  if (!version) throw new Stop(client.program ? `${client.program} có đó nhưng không trả phiên bản.` : `Không thấy lệnh ${name} trong PATH. Cần chính ${LABEL[name]} dạng dòng lệnh; client còn lại không cần.`);
+  say(`${LABEL[name]} ${version}${version === client.tried ? '' : `, bộ cài đã thử với ${client.tried}`}: ${client.program}`);
+  return client;
+}
+
+/** Đặt hai mục trỏ đúng `root`. Đúng rồi thì không ghi. Trả true nếu có ghi. */
+async function connect(name, root, data, client) {
+  at = 'CLIENT_CONFIG';
+  client ??= await needClient(name);
+  const state = place.state;
+  const servers = await serversOf(root, data);
+  const seen = await client.look(servers, owned(state, name));
+  const bad = conflicts(name, seen);
+  if (bad.length) throw new Stop(`Không ghi đè cấu hình có sẵn:\n- ${bad.join('\n- ')}\nChủ máy xem mục đó bằng: ${name} mcp get ${NAMES.cad}. Nếu không cần nữa thì tự gỡ, rồi chạy lại.`);
+  const todo = ['cad', 'lab'].filter((k) => seen[k].status !== 'same');
+  if (todo.length) {
+    const before = await client.others();
+    const folder = place.backup();
+    const kept = client.backup(folder);
+    if (kept) say(`  Đã sao lưu cấu hình ${LABEL[name]}: ${kept}`);
+    for (const k of todo) {
+      if (seen[k].status === 'ours') await client.remove(k);
+      try { await client.add(k, servers[k]); } catch (error) {
+        const was = state.clients[name]?.[k];
+        if (seen[k].status === 'ours' && was) await client.add(k, was).catch(() => {});
+        throw error;
+      }
+    }
+    const now = await client.look(servers, owned(state, name));
+    if (Object.values(now).some((s) => s.status !== 'same')) throw new Stop(`${LABEL[name]} đọc lại cấu hình khác với điều vừa ghi.${kept ? ` Bản cũ ở ${kept}.` : ''}`, 'FAIL');
+    if (before && await client.others() !== before) throw new Stop(`Các mục MCP khác của ${LABEL[name]} đã đổi trong lúc ghi.${kept ? ` So với bản cũ ở ${kept}.` : ''}`, 'FAIL');
+  }
+  place.save({ clients: { ...place.state.clients, [name]: servers } });
+  layers.CLIENT_CONFIG = `PASS. ${LABEL[name]} đọc đúng hai mục ${NAMES.cad}, ${NAMES.lab}${todo.length ? '' : ', không cần ghi lại'}`;
+  at = null;
+  return todo.length > 0;
+}
+
+function next(name, data) {
+  say('');
+  say('BƯỚC CUỐI, cần một phiên mới để nạp MCP:');
+  say(`  Mở lại ${LABEL[name]} tại: ${REPO}`);
+  say(`  Rồi dán: Chỉ đọc, không tạo gì: gọi cad_capabilities và cad_list_projects của ${NAMES.cad}, lab_capabilities và lab_list_presets của ${NAMES.lab}; xác nhận dataFolder là ${join(data, 'workspaces', 'v1', 'cad')} rồi báo OWNER_CONNECTED.`);
+}
+
+// ------------------------------------------------------------------ đổi bản đang dùng
+
+/** Thử trong kho tạm, rồi mới chuyển. Hỏng sau khi chuyển thì trả mọi thứ về bản trước. */
+async function switchTo(v, data) {
+  const before = place.state;
+  const was = before.current;
+  if (was && v.contract < was.contract) throw new Stop(`Bản ${v.id} hiểu hợp đồng dữ liệu ${v.contract}, kho đang ở ${was.contract}. Không mở kho mới bằng bản cũ.`);
+  if (was?.root !== v.root) {
+    at = 'MCP_SMOKE';
+    const tried = await stage('Thử trong kho tạm', () => smoke(v.root));
+    showSteps(tried.steps);
+    if (!tried.ok) throw new Stop(`Phép thử không đạt nên chưa chuyển sang bản này. Nhật ký: ${tried.folder}`, 'FAIL');
+    layers.MCP_SMOKE = 'PASS, trong kho tạm';
+    at = null;
+    const now = await running(data);
+    if (now && !runsFrom(now, v.root)) await stage('Tắt bản cũ đang mở', () => quit(now, data));
+    if (existsSync(join(data, 'workspaces'))) {
+      const to = join(place.backup(), 'workspaces');
+      await stage('Sao lưu kho thiết kế', () => cpSync(join(data, 'workspaces'), to, { recursive: true }));
+      say(`  ${to}`);
+    }
+    place.save({ current: v, previous: was ?? before.previous, data });
+  }
+  return async () => {
+    if (!was || was.root === v.root) return;
+    say(`Trả về bản trước: ${was.id}`);
+    const now = await running(data);
+    if (now) await quit(now, data);
+    place.save({ current: was, previous: before.previous });
+    for (const name of Object.keys(before.clients)) await connect(name, was.root, data);
+    await open(was.root, data);
+  };
+}
+
+async function openApp(v, data) {
+  at = 'MCP_SMOKE';
+  const app = await stage('Mở ứng dụng', () => open(v.root, data));
+  say(`  ${app.already ? 'Đang mở sẵn, không mở thêm' : `Mở xong sau ${seconds(app.ms)}`}: ${app.url}/`);
+  at = null;
+  return app;
+}
+
+async function verify(v, data, app) {
+  const dir = mkdtempSync(join(tmpdir(), 'hardware-studio-kiem-'));
+  const said = await stage('So kho thật với giao diện, chỉ đọc', () => check(v.root, ['kho', String(app.port), dir], data));
+  showSteps(said.steps);
+  layers.MCP_SMOKE = said.ok ? 'PASS. SDK gọi được bốn công cụ, cùng kho với giao diện, kho không đổi' : 'FAIL';
+  if (!said.ok) throw new Stop(`Phép kiểm không đạt. Nhật ký: ${dir}`, 'FAIL');
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}
+
+/** Bản đang dùng, còn nguyên từng byte. */
+async function current(asked) {
+  const state = place.state;
+  at = 'PERSONAL_BUILD';
+  if (!state.current) throw new Stop('Chưa cài bản nào. Chạy Setup trước.');
+  if (asked && resolve(asked) !== resolve(state.current.root)) throw new Stop(`Bản đang dùng là ${state.current.root}. Muốn dùng ${asked} thì chạy Setup -AppRoot với thư mục đó.`);
+  const v = { ...(await inspect(state.current.root, state.receipts)), at: state.current.at };
+  layers.PERSONAL_BUILD = `PASS. ${v.id}, UNSIGNED`;
+  at = null;
+  return v;
+}
+
+// ------------------------------------------------------------------ dựng từ mã nguồn
+
+function defender(root) {
+  if (!windows) return null;
+  const program = join(process.env.ProgramFiles, 'Windows Defender/MpCmdRun.exe');
+  if (!existsSync(program)) return 'không có MpCmdRun trên máy này, chưa quét';
+  try {
+    execFileSync(program, ['-Scan', '-ScanType', '3', '-File', root, '-DisableRemediation'], { stdio: 'pipe', windowsHide: true, timeout: 600000 });
+    return 'không thấy gì với chữ ký nhận diện hiện có trên máy; đây không phải lời bảo đảm an toàn';
+  } catch (error) {
+    if (error.status === 2) throw new Stop(`Microsoft Defender báo có vấn đề trong ${root}. Dừng ở đây, không chạy bản này:\n${String(error.stdout).slice(-1500)}`);
+    return `không quét được (mã ${error.status ?? error.code})`;
+  }
+}
+
+/** Bản của đúng cặp commit: đã có và còn nguyên thì dùng lại, không thì dựng. */
+async function fromSource() {
+  if (!hasGit()) throw new Stop('Thiếu Git. Cài Git for Windows từ git-scm.com cho riêng tài khoản này, rồi chạy lại.');
+  const { lab, cad, origin, known, dirty } = pair();
+  if (!known) throw new Stop(`Repo này có origin là ${origin ?? 'không rõ'}, không phải github.com/vansyson1308/labwired-core.`);
+  say(`Cặp commit: labwired-core ${lab}, cad3d ${cad}`);
+  if (dirty) say(`  ${dirty} tệp sửa chưa commit ở ${REPO} được giữ nguyên và không vào bản dựng.`);
+  const base = `0.1.0-${lab.slice(0, 8)}-${cad.slice(0, 8)}`;
+  let id = base;
+  for (let turn = 2; existsSync(join(place.versions, id)); turn += 1) {
+    try { return { ...(await inspect(join(place.versions, id), place.state.receipts)), reused: true }; } catch (error) {
+      say(`  ${id} không dùng lại được: ${error.message}`);
+      id = `${base}-${turn}`; // bản hỏng để yên: client có thể còn đang chạy tệp của nó
+    }
+  }
+  const home = place.buildHome();
+  say(`Chỗ dựng: ${home}`);
+  const made = await build({ home, lab, cad, stage, log });
+  say(`  Tự dựng trên máy này: cad3d-mcp, plate-studio. Tái sử dụng: engine Mạch Lab (dịch từ ${made.engine.commit}, đã so mã băm), firmware ELF trong repo, Node chính thức, gói npm theo lockfile.`);
+  const scan = await stage('Quét bằng Microsoft Defender', () => defender(made.root));
+  if (scan) say(`  ${scan}`);
+  const root = await stage('Đặt vào thư mục phiên bản', async () => {
+    place.folder('versions');
+    const to = join(place.versions, id);
+    const half = `${to}.dang-chep`;
+    rmSync(half, { recursive: true, force: true, maxRetries: 5 });
+    cpSync(made.root, half, { recursive: true });
+    renameSync(half, to);
+    return to;
+  });
+  const sums = createHash('sha256').update(readFileSync(join(made.root, 'SHA256SUMS'))).digest('hex');
+  place.save({ receipts: { ...place.state.receipts, [sums]: { id, lab, cad, at: new Date().toISOString() } } });
+  const v = await inspect(root, place.state.receipts);
+  made.clean();
+  return v;
+}
+
+// ------------------------------------------------------------------ các lệnh
+
+async function setup(name, asked) {
+  const free = place.lock();
+  try {
+    const data = place.data();
+    const client = await needClient(name);
+    at = 'PERSONAL_BUILD';
+    const v = asked ? await stage('Kiểm thư mục ứng dụng được đưa', () => inspect(resolve(asked), place.state.receipts)) : await fromSource();
+    v.at = new Date().toISOString();
+    layers.PERSONAL_BUILD = `PASS. ${v.id}, ${v.reused || asked ? 'dùng lại bản đã dựng trên máy này' : 'vừa dựng trên máy này'}, UNSIGNED`;
+    at = null;
+    delete v.reused;
+    const back = await switchTo(v, data);
+    try {
+      const wrote = await connect(name, v.root, data, client);
+      for (const other of Object.keys(place.state.clients)) if (other !== name && clientOf(other).program) await connect(other, v.root, data);
+      const app = await openApp(v, data);
+      await verify(v, data, app);
+      describe(v);
+      say(`  Dữ liệu: ${data}`);
+      next(name, data);
+      if (!wrote) say('  Cấu hình không đổi: phiên đang có sẵn hai MCP này thì dùng tiếp được.');
+    } catch (error) { await back(); throw error; }
+  } finally { free(); }
+}
+
+async function rollback() {
+  const free = place.lock();
+  try {
+    const state = place.state;
+    if (!state.previous) throw new Stop('Không có bản trước để quay lại.');
+    const data = place.data();
+    at = 'PERSONAL_BUILD';
+    const v = { ...(await inspect(state.previous.root, state.receipts)), at: state.previous.at };
+    layers.PERSONAL_BUILD = `PASS. ${v.id}, UNSIGNED`;
+    at = null;
+    const back = await switchTo(v, data);
+    try {
+      for (const name of Object.keys(place.state.clients)) await connect(name, v.root, data);
+      await verify(v, data, await openApp(v, data));
+      describe(v);
+      for (const name of Object.keys(place.state.clients)) next(name, data);
+    } catch (error) { await back(); throw error; }
+  } finally { free(); }
+}
+
+async function disconnect(name) {
+  const state = place.state;
+  const client = await needClient(name);
+  const servers = state.clients[name] ?? (state.current ? await serversOf(state.current.root, place.data()) : null);
+  const seen = await client.look(servers ?? { cad: { command: '', args: [] }, lab: { command: '', args: [] } }, owned(state, name));
+  const mine = ['cad', 'lab'].filter((k) => ['same', 'ours'].includes(seen[k].status));
+  if (mine.length) { const kept = client.backup(place.backup()); if (kept) say(`  Đã sao lưu cấu hình: ${kept}`); }
+  const before = await client.others();
+  for (const k of mine) await client.remove(k);
+  if (mine.length && before && await client.others() !== before) throw new Stop(`Các mục MCP khác của ${LABEL[name]} đã đổi trong lúc gỡ.`, 'FAIL');
+  const { [name]: gone, ...rest } = state.clients;
+  if (gone) place.save({ clients: rest });
+  for (const [k, s] of Object.entries(seen)) say(`  ${NAMES[k]}: ${mine.includes(k) ? 'đã gỡ' : s.status === 'none' ? 'không có sẵn' : 'để yên, không phải của bộ cài'}`);
+  layers.CLIENT_CONFIG = `Đã ngắt ${LABEL[name]}. Ứng dụng đang mở thì vẫn mở; dự án còn nguyên`;
+}
+
+/** Chỉ đọc: không tải, không ghi, không mở ứng dụng. */
+async function doctor(name, asked) {
+  const state = place.state;
+  const data = place.data();
+  let level = 'PASS';
+  const row = (mark, text) => { say(`  ${mark.padEnd(7)} ${text}`); if (mark === 'THIẾU') level = 'BLOCKED'; };
+  say('Doctor chỉ đọc, không đổi gì.\n');
+  say('Máy');
+  row(windows && process.arch === 'x64' ? 'OK' : 'CHÚ Ý', `${process.platform} ${process.arch}${windows ? '' : ', bộ cài này dành cho Windows x64'}`);
+  if (windows) {
+    let app = '';
+    try { app = execFileSync(join(process.env.SystemRoot, 'System32/reg.exe'), ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\CI\\Policy', '/v', 'VerifiedAndReputablePolicyState'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* máy không có mục này */ }
+    if (/0x1\b/.test(app)) row('CHÚ Ý', 'Smart App Control đang bật. Nó có thể chặn tệp chưa ký, kể cả tệp vừa dựng. Nếu bị chặn thì dừng và báo, không tắt nó.');
+  }
+  say('Client');
+  const client = clientOf(name);
+  const version = await client.version();
+  if (version) row(version === client.tried ? 'OK' : 'CHÚ Ý', `${LABEL[name]} ${version}${version === client.tried ? '' : `; đã thử với ${client.tried}`}: ${client.program}`);
+  else row('THIẾU', `Không chạy được lệnh ${name}. Client còn lại không cần.`);
+  say(asked ? 'Ứng dụng được đưa' : 'Ứng dụng đã cài');
+  let v = null;
+  const root = asked ? resolve(asked) : state.current?.root;
+  if (!root) row('CHƯA CÓ', 'Chưa cài bản nào.');
+  else {
+    try { v = await inspect(root, state.receipts); row('OK', `${v.id}, còn nguyên mọi tệp, UNSIGNED: ${root}`); row('OK', `labwired-core ${v.lab}, cad3d ${v.cad}`); } catch (error) { row(asked ? 'THIẾU' : 'CHÚ Ý', error.message); }
+  }
+  if (state.previous) row('OK', `Bản trước, dùng được cho Rollback: ${state.previous.id}`);
+  if (!asked) {
+    say('Dựng từ mã nguồn');
+    const has = hasGit();
+    row(has ? 'OK' : 'THIẾU', has ?? 'Git. Cài Git for Windows cho riêng tài khoản này.');
+    if (has) {
+      try {
+        const p = pair();
+        row(p.known ? 'OK' : 'THIẾU', `Repo: ${p.origin ?? 'không có origin'}`);
+        row('OK', `labwired-core ${p.lab}`);
+        row('OK', `cad3d ${p.cad}, lấy từ package/cad-sha.txt của commit này`);
+        row(p.dirty ? 'CHÚ Ý' : 'OK', p.dirty ? `${p.dirty} tệp chưa commit: giữ nguyên, không vào bản dựng` : 'Không có sửa đổi chưa commit');
+        if (v && (v.lab !== p.lab || v.cad !== p.cad)) row('CHÚ Ý', 'Bản đã cài thuộc cặp commit khác; Setup sẽ dựng bản mới và giữ bản cũ.');
+      } catch (error) { row('THIẾU', error.message); }
+    }
+    say('  Setup tự tải, chỉ vào thư mục riêng, có so mã SHA-256: Node, rustup và Rust. Tái sử dụng từ repo: engine và firmware. Không cần Visual Studio, WSL, npm hay Rust có sẵn.');
+  }
+  say('Dữ liệu và cổng');
+  row('OK', `${data}${existsSync(join(data, 'workspaces')) ? ', đã có kho thiết kế, sẽ được giữ' : ', chưa có gì'}`);
+  const app = await running(data);
+  row('OK', app ? `Ứng dụng đang mở tại ${app.url}, từ ${app.state.connect.servers.cad.command}` : 'Ứng dụng chưa mở. Cổng do Windows cấp mỗi lần mở, chỉ ở 127.0.0.1, nên không giành cổng với chương trình khác');
+  if (version) {
+    say(`Cấu hình MCP của ${LABEL[name]}, sẽ làm khi Setup hoặc Connect`);
+    const servers = v ? await serversOf(v.root, data) : { cad: { command: '', args: [] }, lab: { command: '', args: [] } };
+    const seen = await client.look(servers, owned(state, name));
+    for (const [k, s] of Object.entries(seen)) {
+      const will = { none: 'chưa có, sẽ thêm', same: 'đã đúng, không ghi lại', ours: 'của ứng dụng nhưng trỏ bản khác, sẽ thay' }[s.status];
+      if (will) row('OK', `${NAMES[k]}: ${will}`); else for (const c of conflicts(name, { [k]: s })) row('THIẾU', `${c}. Sẽ không ghi đè`);
+    }
+  }
+  return level;
+}
+
+/** Dọn nhật ký cũ, giữ 20 tệp gần nhất. Chỉ đụng tệp do chính nó đặt tên. */
+function keepLogs(folder) {
+  for (const f of readdirSync(folder).filter((n) => /^\d{17}-[A-Za-z]+\.txt$/.test(n)).sort().slice(0, -20)) rmSync(join(folder, f), { force: true });
+}
+
+async function main() {
+  const text = { type: 'string' };
+  const { values } = parseArgs({ options: { action: text, client: text, 'app-root': text } });
+  const action = pick(ACTIONS, values.action);
+  const client = values.client === undefined ? undefined : pick(CLIENTS, values.client);
+  if (!action) throw new Stop(`-Action phải là một trong ${ACTIONS.join(', ')}.`);
+  if (values.client !== undefined && !client) throw new Stop('-Client phải là codex hoặc claude.');
+  if (!client && !['Start', 'Rollback'].includes(action)) throw new Stop('Cần -Client codex hoặc -Client claude: đúng client đang dùng.');
+  const asked = values['app-root'];
+  if (action === 'Doctor') return doctor(client, asked);
+  const folder = place.folder('nhat-ky-cai');
+  keepLogs(folder);
+  log = join(folder, `${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}-${action}.txt`);
+  say(`${action}${client ? `, ${LABEL[client]}` : ''}. Nhật ký: ${log}`);
+  const from = performance.now();
+  if (action === 'Setup') await setup(client, asked);
+  else if (action === 'Rollback') await rollback();
+  else if (action === 'Disconnect') await disconnect(client);
+  else {
+    const v = await stage('Kiểm bản đang dùng', () => current(asked));
+    const data = place.data();
+    if (action === 'Start') { await openApp(v, data); describe(v); }
+    if (action === 'Connect') { if (await connect(client, v.root, data)) next(client, data); }
+    if (action === 'Verify') {
+      const app = await openApp(v, data);
+      await verify(v, data, app);
+      const c = await needClient(client);
+      const seen = await c.look(await serversOf(v.root, data), owned(place.state, client));
+      if (Object.values(seen).some((s) => s.status !== 'same')) { layers.CLIENT_CONFIG = 'FAIL'; throw new Stop(`${LABEL[client]} chưa có đủ hai mục đúng (${Object.entries(seen).map(([k, s]) => `${NAMES[k]}: ${s.status}`).join(', ')}). Chạy Connect.`, 'FAIL'); }
+      layers.CLIENT_CONFIG = `PASS. ${LABEL[client]} đọc đúng hai mục`;
+      describe(v);
+      next(client, data);
+    }
+  }
+  say(`\nTổng thời gian: ${seconds(performance.now() - from)}`);
+  return 'PASS';
+}
+
+let result;
+try { result = await main(); } catch (error) {
+  result = error instanceof Stop ? error.level : 'FAIL';
+  if (at) layers[at] = `${result}. Xem lý do ở trên`;
+  say(`\n${result}: ${error instanceof Stop ? error.message : error.stack}`);
+}
+say('');
+for (const [k, v] of Object.entries(layers)) say(`${k}: ${v}`);
+say(`KẾT QUẢ: ${result}`);
+process.exitCode = { PASS: 0, FAIL: 1, BLOCKED: 3 }[result];

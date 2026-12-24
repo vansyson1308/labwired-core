@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Đối chiếu tĩnh gói ZIP và cổng giao. Mỗi ZIP ở đây được viết từng byte để hỏng đúng một chỗ.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { SCHEMA, compare, inspect } from '../package/audit.mjs';
 import { kindOf, nameProblems, readZip, sha256, windowsKey } from '../package/audit-zip.mjs';
@@ -104,7 +107,7 @@ test('Tệp không khai, tệp bị đổi, tệp thiếu và tệp không rõ n
 
 test('Cổng giao: hiện đang BLOCKED; chỉ mở khi mọi bằng chứng nói về đúng một ZIP đã có người duyệt', async () => {
   const { readFileSync } = await import('node:fs');
-  const { against, NAMES } = await import('../package/gate.mjs');
+  const { against, judge, NAMES } = await import('../package/gate.mjs');
   const real = decide(JSON.parse(readFileSync(new URL('../package/phan-phoi.json', import.meta.url), 'utf8')));
   assert.deepEqual(real.errors, []);
   if (!real.trial.ok) assert.ok(real.trial.missing.length);
@@ -129,4 +132,42 @@ test('Cổng giao: hiện đang BLOCKED; chỉ mở khi mọi bằng chứng nó
   assert.deepEqual(against(full(), report), []);
   assert.equal(against(full(), { ...report, defender: { status: 'BLOCKED', zipSha256: zipSha } }).length, 1);
   assert.equal(against(full(), {}).length, 3);
+
+  // Lời khai đủ mà không có báo cáo của máy: không mức nào đủ.
+  const alone = judge(full(), null);
+  assert.deepEqual([alone.claimed, alone.trial.ok, alone.public.ok], [true, false, false]);
+  const both = judge(full(), report);
+  assert.deepEqual([both.claimed, both.trial.ok, both.public.ok], [true, true, true]);
+  // Báo cáo nói khác lời khai thì cả hai mức đều chặn, và phát hành thiếu ít nhất những gì bản dùng thử thiếu.
+  for (const wrong of [{}, { ...report, audit: null }, { ...report, defender: { status: 'FAIL', zipSha256: zipSha } }, { ...report, manifest: { designContract: { ok: false } } }]) {
+    const said = judge(full(), wrong);
+    assert.deepEqual([said.trial.ok, said.public.ok], [false, false]);
+    assert.deepEqual(said.trial.missing.filter((m) => !said.public.missing.includes(m)), []);
+  }
+});
+
+test('bộ khung ký số: tắt sẵn, từ chối khi thiếu chứng thư, không ký đè node.exe', async () => {
+  const { readConfig, sign } = await import('../package/sign.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'ký '));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  const thumbprint = 'AB'.repeat(20);
+  const good = { enabled: true, signtool: 'signtool.exe', thumbprint, timestampUrl: 'http://timestamp.example' };
+  const cert = { key: true, until: '2099-01-01T00:00:00Z', subject: 'CN=Dữ liệu tổng hợp' };
+  const signed = [];
+  const system = { windows: true, exists: () => true, certificate: () => cert, sign: (c, path) => signed.push(path), signature: () => ({ status: 'Valid', thumbprint, timestamp: 'CN=giờ' }) };
+  const config = (change = {}, sys = {}) => { const file = join(dir, 'ky.json'); writeFileSync(file, JSON.stringify({ ...good, ...change })); return readConfig(file, { ...system, ...sys }); };
+  assert.equal(config().thumbprint, thumbprint);
+  for (const [change, sys, why] of [
+    [{ enabled: false }, {}, /chưa bật/], [{ thumbprint: '' }, {}, /Chưa có chứng thư/], [{ timestampUrl: undefined }, {}, /dấu thời gian/], [{}, { exists: () => false }, /signtool/],
+    [{}, { certificate: () => null }, /không có chứng thư/], [{}, { certificate: () => ({ ...cert, key: false }) }, /khóa riêng/], [{}, { certificate: () => ({ ...cert, until: '2020-01-01T00:00:00Z' }) }, /hết hạn/], [{}, { windows: false }, /Windows/],
+  ]) assert.throws(() => config(change, sys), why);
+  assert.throws(() => readConfig(join(dir, 'khong-co.json'), system), /Không đọc được/);
+
+  const paths = ['cad3d-mcp.exe', 'plate-studio.exe'].map((f) => join(dir, f));
+  assert.deepEqual(sign(paths, config(), system).files, ['cad3d-mcp.exe', 'plate-studio.exe']);
+  assert.deepEqual(signed, paths);
+  signed.length = 0;
+  assert.throws(() => sign([...paths, join(dir, 'node.exe')], config(), system), /Không được ký node.exe/);
+  assert.deepEqual(signed, [], 'Đã ký vài tệp trước khi từ chối');
+  for (const [bad, why] of [[{ status: 'NotSigned' }, /không hợp lệ/], [{ status: 'Valid', thumbprint: 'CD'.repeat(20), timestamp: 'x' }, /không hợp lệ/], [{ status: 'Valid', thumbprint, timestamp: null }, /dấu thời gian/]]) assert.throws(() => sign(paths, config(), { ...system, signature: () => bad }), why);
 });

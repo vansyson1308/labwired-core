@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+// Phần của bộ cài cá nhân thử được mà không cần dựng gì. Đường trọn vẹn: e2e/personal.mjs.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { NAMES } from '../clients.mjs';
+import { inspect } from '../personal/app.mjs';
+import { conflicts, lineOf } from '../personal/client.mjs';
+import { Place, installHome } from '../personal/place.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'cài của Ân '));
+after(() => rmSync(dir, { recursive: true, force: true }));
+const text = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+
+test('personal.ps1 khóa đúng bản Node của build.mjs, và chỉ có chữ không dấu', () => {
+  const ps = text('../personal.ps1');
+  const [, version, zip, sha] = /NODE = \{ version: '([^']+)', zip: '([^']+)', sha256: '([^']+)'/.exec(text('../package/build.mjs'));
+  for (const part of [zip, sha, `/v${version}/`]) assert.ok(ps.includes(part), part);
+  assert.match(ps, /^[\x00-\x7e]*$/);
+  // Không tự nới bảo vệ, không chạy mã tải về mà chưa so mã.
+  assert.doesNotMatch(ps, /Set-ExecutionPolicy|Unblock-File|Invoke-Expression|\biex\b|RunAs|Add-MpPreference/i);
+});
+
+test('lệnh qua cmd.exe: mọi từ trong nháy, ký tự cmd.exe hiểu khác thì từ chối', () => {
+  assert.equal(lineOf('C:\\a b\\claude.cmd', ['mcp', 'add', '--', 'C:\\Nhà & Ân\\x.exe']), '""C:\\a b\\claude.cmd" "mcp" "add" "--" "C:\\Nhà & Ân\\x.exe""');
+  for (const bad of ['C:\\%TEMP%\\x', 'a"b', 'a\nb']) assert.throws(() => lineOf('claude.cmd', [bad]), /ký tự/);
+});
+
+test('mục không chứng minh được là của ứng dụng thì chặn; không nói tham số vì có thể có khóa', () => {
+  const said = conflicts('codex', { cad: { status: 'foreign', command: 'x.exe', args: 'khoa-bi-mat' }, lab: { status: 'ours' } });
+  assert.equal(said.length, 1);
+  assert.ok(said[0].includes(NAMES.cad) && said[0].includes('x.exe') && !said[0].includes('khoa-bi-mat'));
+});
+
+test('chỗ cài không theo HARDWARE_STUDIO_DATA; nơi để dữ liệu được nhớ lại', () => {
+  const home = join(dir, 'gốc');
+  const env = { HARDWARE_STUDIO_HOME: home, HARDWARE_STUDIO_DATA: join(dir, 'dữ liệu riêng') };
+  assert.equal(installHome(env), home);
+  const place = new Place(env);
+  assert.equal(place.data(), env.HARDWARE_STUDIO_DATA);
+  assert.equal(existsSync(home), false, 'Chỉ đọc mà đã tạo thư mục');
+  place.save({ data: env.HARDWARE_STUDIO_DATA });
+  assert.equal(new Place({ HARDWARE_STUDIO_HOME: home }).data(), env.HARDWARE_STUDIO_DATA);
+  const free = place.lock();
+  assert.throws(() => place.lock(), /đang chạy/);
+  free();
+  place.lock()();
+  writeFileSync(place.file, '{');
+  assert.throws(() => place.state, /không đọc được/);
+});
+
+test('thư mục ứng dụng: phải là bản cá nhân, có biên nhận, còn nguyên và không có tệp lạ', async () => {
+  const [lab, cad] = ['a'.repeat(40), 'b'.repeat(40)];
+  const make = (name, manifest = {}) => {
+    const root = join(dir, name);
+    mkdirSync(join(root, 'app'), { recursive: true });
+    writeFileSync(join(root, 'app/x.mjs'), 'x');
+    writeFileSync(join(root, 'release-manifest.json'), JSON.stringify({ kind: 'PERSONAL_BUILD', labwired: { sha: lab }, cad3d: { sha: cad }, designContract: { ok: true, version: 1 }, ...manifest }));
+    const sums = ['app/x.mjs', 'release-manifest.json'].map((f) => `${sha256(readFileSync(join(root, f)))}  ${f}\n`).join('');
+    writeFileSync(join(root, 'SHA256SUMS'), sums);
+    return { root, receipts: { [sha256(sums)]: { id: 'b1', lab, cad } } };
+  };
+  const good = make('đúng');
+  assert.deepEqual([(await inspect(good.root, good.receipts)).id, (await inspect(good.root, good.receipts)).lab], ['b1', lab]);
+  await assert.rejects(inspect(good.root, {}), (e) => e.level === 'BLOCKED' && /biên nhận/.test(e.message));
+  const quarantine = make('cách ly', { kind: 'INTERNAL_PREVIEW', internal: 'Bản nội bộ' });
+  await assert.rejects(inspect(quarantine.root, quarantine.receipts), /không phải bản cá nhân/);
+  writeFileSync(join(good.root, 'la.txt'), '');
+  await assert.rejects(inspect(good.root, good.receipts), /tệp lạ/);
+  rmSync(join(good.root, 'la.txt'));
+  writeFileSync(join(good.root, 'app/x.mjs'), 'y');
+  await assert.rejects(inspect(good.root, good.receipts), /Đã đổi: app\/x\.mjs/);
+  await assert.rejects(inspect(join(dir, 'không có'), {}), /không phải thư mục ứng dụng/);
+});
