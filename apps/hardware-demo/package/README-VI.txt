@@ -91,6 +91,10 @@ Trang không mở ra        Đọc cửa sổ dòng lệnh: có địa chỉ tra
 
 GIỚI HẠN
 
+- Nút duyệt chặn AI đi qua MCP. Nó không chặn được một chương trình có quyền chạy
+  lệnh hay điều khiển trình duyệt thay bạn. Đừng cho AI quyền đó khi cần duyệt thật.
+- Máy dùng chung: chương trình của tài khoản khác đang chạy trên cùng máy cũng gửi
+  được lời duyệt. Rời máy thì tắt cả ứng dụng và Claude Code hay Codex.
 - "Đạt" nghĩa là hình học danh nghĩa đúng ngưỡng đã nhập. Đó không phải duyệt gia
   công. Vật liệu, dung sai, tải và cách làm phải chốt với xưởng.
 - Từ bản vẽ mới dựng được một loại tấm: chữ nhật, hai cụm A và B, mỗi cụm bốn lỗ

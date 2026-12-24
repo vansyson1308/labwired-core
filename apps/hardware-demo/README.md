@@ -17,6 +17,8 @@ Một ứng dụng trên máy của bạn: đưa ảnh bản vẽ vào, tự nh�
 
 Hợp đồng là `hsa.plate-approval/v1`, tệp `docs/round7-contract.json` trong repo `cad3d`. Ứng dụng đưa ảnh gốc cho CAD3D giữ cùng dự án; lời duyệt ở đó gắn với đúng ảnh và đúng số.
 
+Giới hạn, theo hợp đồng của CAD3D: AI đi qua MCP không duyệt được, nhưng một chương trình có quyền chạy lệnh hoặc điều khiển trình duyệt thay người dùng thì bấm được nút đó. Trên máy dùng chung, chương trình của tài khoản hệ điều hành khác đang chạy cùng lúc cũng gửi được lời duyệt.
+
 ## Chạy từ mã nguồn
 
 Cần `cad3d-mcp` đã dựng, và `plate-studio` nằm cạnh nó.
