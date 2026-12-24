@@ -13,8 +13,11 @@ import { gone, log, newHome, openBrowser, openPage, out, plainEnv, report, start
 const bin = resolve(process.argv[4]);
 const user = join(out, 'nha tạm của Ân');
 mkdirSync(user, { recursive: true });
+// Codex trên Windows hỏi hệ thống thư mục nhà, không theo USERPROFILE. CODEX_HOME mới tách được.
+const codexHome = join(user, 'codex của Ân');
+mkdirSync(codexHome);
 const path = `${bin}${windows ? ';' : ':'}${plainEnv().PATH}`;
-const env = { PATH: path, HOME: user, USERPROFILE: user, APPDATA: join(user, 'AppData', 'Roaming'), LOCALAPPDATA: join(user, 'AppData', 'Local'), PATHEXT: '.COM;.EXE;.BAT;.CMD', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
+const env = { PATH: path, HOME: user, USERPROFILE: user, APPDATA: join(user, 'AppData', 'Roaming'), LOCALAPPDATA: join(user, 'AppData', 'Local'), PATHEXT: '.COM;.EXE;.BAT;.CMD', CODEX_HOME: codexHome, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
 mkdirSync(env.LOCALAPPDATA, { recursive: true });
 mkdirSync(env.APPDATA, { recursive: true });
 
@@ -93,7 +96,7 @@ await trial(async () => {
   }
 
   // Khối TOML dán tay phải được Codex đọc ra đúng như lệnh.
-  const config = join(user, '.codex', 'config.toml');
+  const config = join(codexHome, 'config.toml');
   assert.ok(existsSync(config));
   writeFileSync(config, commands.codex.toml);
   const seen = await askApp('codex');
