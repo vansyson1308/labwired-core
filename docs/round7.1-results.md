@@ -6,12 +6,12 @@ Nhánh `claude/hardware-studio-demo`, không mở PR. Hướng dẫn cài: [PERS
 
 | Tầng | Trạng thái | Bằng chứng |
 |---|---|---|
-| Dựng từ mã nguồn, máy chỉ có Git và một client | @@BUILD@@ | [Lượt @@RUN@@](https://github.com/vansyson1308/labwired-core/actions/runs/@@RUN@@) |
-| MCP: bốn công cụ chỉ đọc, cùng kho với giao diện | @@BUILD@@ | Cùng lượt, bước Setup và Verify |
-| Bài thử trong kho tạm: 808619, nhập sang CAD3D, lỗi một bit, chặn mốc chưa duyệt, mở lại | @@BUILD@@ | Cùng lượt, "Thử trong kho tạm" |
-| Client đọc đúng cấu hình | @@BUILD@@ | Cùng lượt, `claude mcp get` và `codex mcp get` |
-| Đổi phiên bản, quay lại, sửa bản hỏng, ngắt, gỡ | @@BUILD@@ | Cùng lượt |
-| Engine dựng sẵn khớp nguồn | @@ENGINE@@ | [Lượt @@DEMO@@](https://github.com/vansyson1308/labwired-core/actions/runs/@@DEMO@@), bước so từng byte |
+| Dựng từ mã nguồn, máy chỉ có Git và một client | **Chưa có kết quả** | [Lượt 51682736219](https://github.com/vansyson1308/labwired-core/actions/runs/51682736219) |
+| MCP: bốn công cụ chỉ đọc, cùng kho với giao diện | **Chưa có kết quả** | Cùng lượt, bước Setup và Verify |
+| Bài thử trong kho tạm: 808619, nhập sang CAD3D, lỗi một bit, chặn mốc chưa duyệt, mở lại | **Chưa có kết quả** | Cùng lượt, "Thử trong kho tạm" |
+| Client đọc đúng cấu hình | **Chưa có kết quả** | Cùng lượt, `claude mcp get` và `codex mcp get` |
+| Đổi phiên bản, quay lại, sửa bản hỏng, ngắt, gỡ | **Chưa có kết quả** | Cùng lượt |
+| Engine dựng sẵn khớp nguồn | **Chưa có kết quả** | [Lượt 51682736184](https://github.com/vansyson1308/labwired-core/actions/runs/51682736184), bước so từng byte |
 | `OWNER_CONNECTED` | **Chưa thử** | Chỉ có khi phiên Claude Code hoặc Codex của chủ máy gọi được công cụ |
 | Windows 10, 11 thật; Smart App Control bật | **Chưa thử** | Không có máy |
 | Ký số | Bộ khung có, chưa ký lần nào | `package/sign.mjs`, `test/audit.test.mjs` |
@@ -19,15 +19,19 @@ Nhánh `claude/hardware-studio-demo`, không mở PR. Hướng dẫn cài: [PERS
 
 ## Thời gian đo được
 
-Trên máy GitHub Actions @@CPU@@, mạng của trung tâm dữ liệu. Máy ở nhà sẽ khác.
-
-| Việc | Chỉ có Codex | Chỉ có Claude Code |
-|---|---|---|
-@@TIMES@@
+Chưa có số đo trên Windows.
 
 ## Dựng Windows không cần Visual Studio
 
-Rust host `x86_64-pc-windows-gnu` tự mang trình liên kết nhưng thiếu `dlltool` dùng được. Thử lần đầu lấy `llvm-ar` làm `dlltool` và liên kết bằng GNU ld: dịch xong, `plate-studio --help` chạy, nhưng [bộ test của cad3d sập](https://github.com/vansyson1308/labwired-core/actions/runs/51675133801) với `STATUS_ACCESS_VIOLATION`. Đổi sang `lld` có sẵn trong bộ Rust chính thức thì @@LLD@@. Vì vậy Setup không coi dịch xong là đạt: bản mới phải qua bài thử trong kho tạm rồi mới được dùng.
+Rust host `x86_64-pc-windows-gnu` tự mang trình liên kết nhưng thiếu `dlltool` dùng được, nên `llvm-ar` của thành phần `llvm-tools` làm việc đó. Ba lần thử, cùng mã nguồn cad3d `d00a74f0`:
+
+| Trình liên kết | Dịch | `cad3d-mcp` chạy | Lượt |
+|---|---|---|---|
+| GNU `ld` | được | sập, `STATUS_ACCESS_VIOLATION` | [51675133801](https://github.com/vansyson1308/labwired-core/actions/runs/51675133801) |
+| `-fuse-ld=lld` | được | vẫn sập: `gcc` kèm theo Rust bỏ qua cờ này | [51677293077](https://github.com/vansyson1308/labwired-core/actions/runs/51677293077) |
+| `linker=rust-lld` | được | chạy | [51679398343](https://github.com/vansyson1308/labwired-core/actions/runs/51679398343) |
+
+Dịch xong không có nghĩa là chạy được. Vì vậy Setup chỉ chuyển sang bản mới sau khi nó qua bài thử trong kho tạm, và CI chạy cả bộ test của cad3d bằng đúng bộ Rust và cờ của bộ cài: chưa có kết quả.
 
 ## Sửa cổng giao
 
