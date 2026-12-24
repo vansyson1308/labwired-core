@@ -1,0 +1,19 @@
+{
+  "schema": "hardware-studio.distribution",
+  "version": 1,
+  "run": null,
+  "sha256": null,
+  "evidence": {
+    "static": { "status": "BLOCKED", "note": "Chưa có bản dựng vòng 7 nào được chọn." },
+    "defender": { "status": "BLOCKED", "note": "Chưa có bản dựng vòng 7 nào được chọn." },
+    "windowsTests": { "status": "BLOCKED", "note": "Chưa có bản dựng vòng 7 nào được chọn." },
+    "cadContract": { "status": "BLOCKED", "note": "Chưa có commit CAD3D nào có đủ khả năng của vòng 7." },
+    "chromeWindows10": { "status": "BLOCKED", "note": "Cần máy Windows 10 thật được phép thử. Xem docs/round7-chrome-checklist.md." },
+    "chromeWindows11": { "status": "BLOCKED", "note": "Cần máy Windows 11 thật được phép thử. Xem docs/round7-chrome-checklist.md." },
+    "signature": { "status": "BLOCKED", "note": "UNSIGNED: chưa có danh tính nhà phát hành và chứng thư ký mã." },
+    "licenses": { "status": "BLOCKED", "note": "Xem apps/hardware-demo/package/CAN-XEM-LAI.txt." },
+    "aiClaude": { "status": "BLOCKED", "note": "Cần Claude Code đã đăng nhập và sự đồng ý của chủ tài khoản." },
+    "aiCodex": { "status": "BLOCKED", "note": "Cần Codex CLI đã đăng nhập và sự đồng ý của chủ tài khoản." }
+  },
+  "approval": null
+}

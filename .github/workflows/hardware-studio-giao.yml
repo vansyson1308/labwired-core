@@ -1,0 +1,82 @@
+# Giao bản dùng thử. Chỉ chạy khi có người đổi apps/hardware-demo/package/phan-phoi.json, tệp
+# ghi bằng chứng và lời duyệt cho đúng một tệp ZIP. Thiếu bất kỳ điều gì thì dừng ở BLOCKED và
+# không có artifact nào được đưa ra.
+#
+# Không dựng lại: lấy đúng tệp ZIP đã được kiểm của lượt đã chọn, so SHA-256, rồi đưa ra
+# nguyên từng byte. Không phát hành công khai, không tạo release.
+#
+# Ký số, khi chủ dự án có danh tính nhà phát hành: bước ký nằm trong job đóng gói của
+# hardware-studio-demo.yml, trước khi nén, để mọi phép đối chiếu, quét và chạy thử đều làm trên
+# tệp đã ký. Không ký ở đây, vì ký là đổi byte. Xem docs/round7-download-investigation.md.
+name: hardware-studio-giao
+
+on:
+  push:
+    branches: [claude/hardware-studio-demo]
+    paths:
+      - "apps/hardware-demo/package/phan-phoi.json"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: hardware-studio-giao-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  giao:
+    name: xét bằng chứng, giao nếu đủ
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Xét lời khai
+        id: khai
+        run: node apps/hardware-demo/package/gate.mjs || [ $? -eq 3 ]
+      - name: Lượt đã chọn phải là lượt đóng gói của nhánh này, và đạt toàn bộ
+        if: steps.khai.outputs.trial == 'true'
+        env:
+          RUN: ${{ steps.khai.outputs.run }}
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN" > run.json
+          jq -e '.path == ".github/workflows/hardware-studio-demo.yml" and .head_branch == "claude/hardware-studio-demo" and .event == "push" and .conclusion == "success"' run.json
+          gh run download "$RUN" -n bao-cao-doi-chieu -D bao-cao
+      - name: Xét lại bằng báo cáo của chính lượt đó
+        id: xet
+        if: steps.khai.outputs.trial == 'true'
+        run: node apps/hardware-demo/package/gate.mjs --report bao-cao
+      - name: Lấy đúng tệp ZIP đã kiểm
+        if: steps.xet.outputs.trial == 'true'
+        env:
+          RUN: ${{ steps.xet.outputs.run }}
+          SHA: ${{ steps.xet.outputs.sha256 }}
+        run: |
+          gh run download "$RUN" -n cach-ly-chua-duyet -D goi
+          echo "$SHA  goi/Hardware-Studio-AI-win-x64.zip" | sha256sum -c
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.xet.outputs.trial == 'true'
+        id: giao
+        with:
+          path: goi/Hardware-Studio-AI-win-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Tải lại, phải đúng từng byte
+        if: steps.xet.outputs.trial == 'true'
+        env:
+          ID: ${{ steps.giao.outputs.artifact-id }}
+          SHA: ${{ steps.xet.outputs.sha256 }}
+        run: |
+          gh api "repos/$GH_REPO/actions/artifacts/$ID/zip" > tai-ve.zip
+          echo "$SHA  tai-ve.zip" | sha256sum -c
+          echo "Bản dùng thử đã giao: ${{ steps.giao.outputs.artifact-url }}, SHA-256 $SHA. Không phải bản phát hành công khai." | tee -a "$GITHUB_STEP_SUMMARY"
