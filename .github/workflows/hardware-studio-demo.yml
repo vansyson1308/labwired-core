@@ -1,6 +1,10 @@
 # Đóng gói Hardware Studio AI cho Windows x64 từ hai commit cố định, rồi mở gói đó ở một
 # máy Windows khác, không có mã nguồn.
 #
+# Commit của cad3d nằm ở apps/hardware-demo/package/cad-sha.txt. Đổi tệp đó là một commit có
+# người xem lại; khi chạy tay thì nhập SHA khác được. Chỉ nhận SHA đủ 40 ký tự và phải thuộc
+# một nhánh của chính repo cad3d, vì GitHub trả được cả commit của bản fork qua SHA.
+#
 # Artifact hardware-studio-win-x64 chỉ xuất hiện khi mọi phép thử trên gói đã đạt. Đây là
 # artifact nội bộ của lượt chạy, không phải release.
 #
@@ -20,6 +24,11 @@ on:
       - "rust-toolchain.toml"
       - ".github/workflows/hardware-studio-demo.yml"
   workflow_dispatch:
+    inputs:
+      cad_sha:
+        description: "Commit của vansyson1308/cad3d, đủ 40 ký tự. Để trống thì dùng apps/hardware-demo/package/cad-sha.txt"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -32,14 +41,14 @@ concurrency:
 env:
   NODE_VERSION: "22.24.0"
   WASM_PACK_VERSION: "0.13.1"
-  # Đổi SHA này là một commit có người xem lại.
-  CAD_SHA: 162f58f4f0bc69036dbf614d76ebfffd72d9e5d4
 
 jobs:
   engine:
     name: engine, giấy phép, driver (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      cad_sha: ${{ steps.cad.outputs.sha }}
     defaults:
       run:
         shell: bash
@@ -49,6 +58,19 @@ jobs:
         with:
           fetch-depth: 0 # tools/build-engine.mjs cần commit cuối cùng chạm vào engine
           persist-credentials: false
+      - name: Chọn commit của cad3d
+        id: cad
+        working-directory: apps/hardware-demo/package
+        env:
+          ASKED: ${{ inputs.cad_sha }}
+        run: |
+          sha="${ASKED:-$(tr -d '\r\n' < cad-sha.txt)}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Cần SHA đủ 40 ký tự 0-9a-f"; exit 1; }
+          git clone -q --bare --filter=tree:0 https://github.com/vansyson1308/cad3d.git "$RUNNER_TEMP/cad3d.git"
+          branches="$(git -C "$RUNNER_TEMP/cad3d.git" branch --contains "$sha" --format='%(refname:short)')" || { echo "::error::cad3d không có commit $sha"; exit 1; }
+          [ -n "$branches" ] || { echo "::error::$sha không thuộc nhánh nào của cad3d"; exit 1; }
+          echo "cad3d $sha, thuộc nhánh:"; echo "$branches"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -112,7 +134,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vansyson1308/cad3d
-          ref: ${{ env.CAD_SHA }}
+          ref: ${{ needs.engine.outputs.cad_sha }}
           path: cad3d
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -130,7 +152,9 @@ jobs:
           rustup show active-toolchain
           if ($LASTEXITCODE) { rustup toolchain install; if ($LASTEXITCODE) { exit 1 } }
       - name: Đóng gói
-        run: node apps/hardware-demo/package/build.mjs --cad-checkout "$env:GITHUB_WORKSPACE\cad3d" --out "$env:RUNNER_TEMP\goi" --wasm-licenses "$env:RUNNER_TEMP\tu-linux\rust-labwired-wasm.txt"
+        env:
+          CAD_SHA: ${{ needs.engine.outputs.cad_sha }}
+        run: node apps/hardware-demo/package/build.mjs --lab-sha $env:GITHUB_SHA --cad-sha $env:CAD_SHA --cad-checkout "$env:GITHUB_WORKSPACE\cad3d" --out "$env:RUNNER_TEMP\goi" --wasm-licenses "$env:RUNNER_TEMP\tu-linux\rust-labwired-wasm.txt"
       - name: Nén, tính mã SHA-256
         run: |
           $out = "$env:RUNNER_TEMP\giao"

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 // Đóng gói bản xem thử từ hai checkout đã khóa commit.
 //
-//   node build.mjs --cad-checkout X --out THƯ_MỤC [--wasm-licenses tệp do licenses.mjs tạo]
+//   node build.mjs --cad-checkout X --out THƯ_MỤC [--cad-sha SHA] [--lab-sha SHA]
+//                  [--wasm-licenses tệp do licenses.mjs tạo]
 //
+// Commit của cad3d phải là --cad-sha, mặc định là SHA trong cad-sha.txt cạnh tệp này.
 // Tạo THƯ_MỤC/Hardware-Studio-AI. Trên Windows: tải Node chính thức, đối chiếu mã SHA-256
 // ghi trong tệp này, và kiểm các tệp .exe không cần cài thêm DLL. Trên hệ khác: dùng Node
 // đang chạy, chỉ để thử chính kịch bản, không phải gói để giao.
@@ -20,7 +22,7 @@ const REPO = resolve(import.meta.dirname, '../../..');
 const windows = process.platform === 'win32';
 const EXE = windows ? '.exe' : '';
 const text = { type: 'string' };
-const { values } = parseArgs({ options: { 'cad-checkout': text, out: text, 'wasm-licenses': text } });
+const { values } = parseArgs({ options: { 'cad-checkout': text, out: text, 'wasm-licenses': text, 'cad-sha': text, 'lab-sha': text } });
 if (!values['cad-checkout'] || !values.out) { console.error('Cần --cad-checkout và --out.'); process.exit(2); }
 const cad = resolve(values['cad-checkout']);
 const out = resolve(values.out);
@@ -29,16 +31,20 @@ const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest(
 const run = (command, args, options = {}) => execFileSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'], ...options }).trim();
 
 /** Commit lấy từ git, và cây phải sạch: SHA trong manifest phải là đúng thứ được đóng. */
-function commitOf(dir) {
+function commitOf(dir, want) {
+  if (want !== undefined && !/^[0-9a-f]{40}$/.test(want)) throw new Error(`Cần SHA đủ 40 ký tự, nhận "${want}"`);
   const dirty = run('git', ['-C', dir, 'status', '--porcelain']);
   if (dirty && !process.env.HARDWARE_STUDIO_DIRTY) throw new Error(`${dir} còn tệp chưa commit:\n${dirty}`);
-  return { sha: run('git', ['-C', dir, 'rev-parse', 'HEAD']), clean: !dirty };
+  const sha = run('git', ['-C', dir, 'rev-parse', 'HEAD']);
+  if (want && sha !== want) throw new Error(`${dir} đang ở ${sha}, không phải ${want}`);
+  console.log(`${dir}: git rev-parse HEAD = ${sha}`);
+  return { sha, clean: !dirty };
 }
 
 if (existsSync(root)) throw new Error(`${root} đã có. Chọn --out khác.`);
 mkdirSync(join(root, 'LICENSES'), { recursive: true });
-const labwired = { repo: 'vansyson1308/labwired-core', ...commitOf(REPO) };
-const cad3d = { repo: 'vansyson1308/cad3d', ...commitOf(cad) };
+const labwired = { repo: 'vansyson1308/labwired-core', ...commitOf(REPO, values['lab-sha']) };
+const cad3d = { repo: 'vansyson1308/cad3d', ...commitOf(cad, values['cad-sha'] ?? readFileSync(join(import.meta.dirname, 'cad-sha.txt'), 'utf8').trim()) };
 
 // ------------------------------------------------------------------ CAD3D
 // crt-static: tệp chạy không cần Visual C++ Redistributable.
