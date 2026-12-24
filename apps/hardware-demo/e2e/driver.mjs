@@ -7,20 +7,13 @@
 // trình của nó phải là tệp nằm trong gói. Kỳ vọng viết tay ở đây, không lấy từ ứng dụng.
 // Trên Linux driver chạy được để thử chính nó; đó không phải bằng chứng cho Windows.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import { decodePng, findLamp, readBars } from '../../machlab/mcp/integration/png.mjs';
+import { context, gone, kill, launch, lockOf, log, manifest, newHome, openBrowser, openPage, out, pause, plainEnv, processes, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections, windows } from './harness.mjs';
 
-const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright-core');
-const windows = process.platform === 'win32';
-const root = realpathSync(process.argv[2]);
-const out = resolve(process.argv[3]);
-mkdirSync(out, { recursive: true });
 const SPEC = { bar: { length: 40, width: 10, gap: 3.6 }, tray: { side: 1.6, wall: 2.4 } };
 const DIGIT_RUNS = [
   ['01234567890', [63, 6, 91, 79, 102, 109, 125, 7, 127, 111, 63]],
@@ -29,118 +22,39 @@ const DIGIT_RUNS = [
   ['808619', [127, 63, 127, 125, 6, 111]],
 ];
 const LIGHT = [[0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0], [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0]];
-const sha256 = (data) => createHash('sha256').update(data).digest('hex');
-const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
-const report = { status: 'failed', platform: `${process.platform}-${process.arch}`, root, startedAt: new Date().toISOString(), steps: [], startupMs: [], timings: {}, connections: [], browserRequests: [] };
-const began = performance.now();
-const lines = [];
-const log = (text) => { const line = `${((performance.now() - began) / 1000).toFixed(1).padStart(6)} s  ${text}`; lines.push(line); console.log(line); };
-const step = (name, detail) => { report.steps.push({ step: name, ...(detail && { detail }) }); log(`đạt  ${name}`); };
-async function until(what, check, ms = 30000) {
-  let last;
-  for (const end = Date.now() + ms; Date.now() < end; await pause(100)) { try { const v = await check(); if (v) return v; } catch (error) { last = error; } }
-  throw new Error(`Hết giờ chờ: ${what}${last ? ` (${last.message})` : ''}`);
-}
-
-// ------------------------------------------------------------- tiến trình
-// exit 0: lệnh cuối không tìm thấy gì không phải là lỗi; lỗi thật đã dừng ở 'Stop'.
-const powershell = (script) => execFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; ${script}; exit 0`], { encoding: 'utf8', windowsHide: true });
-const list = (text) => (text.trim() ? [JSON.parse(text)].flat() : []);
-/** Mọi tiến trình có tệp chạy nằm trong thư mục này. */
-function processes(dir = root) {
-  if (windows) return list(powershell('Get-CimInstance Win32_Process | Where-Object ExecutablePath | Select-Object ProcessId,ParentProcessId,ExecutablePath | ConvertTo-Json -Compress')).filter((p) => p.ExecutablePath.toLowerCase().startsWith((dir + sep).toLowerCase())).map((p) => ({ pid: p.ProcessId, parent: p.ParentProcessId, path: relative(dir, p.ExecutablePath) }));
-  return readdirSync('/proc').filter((n) => /^\d+$/.test(n)).flatMap((n) => { try { const path = readlinkSync(`/proc/${n}/exe`); return path.startsWith(dir + sep) ? [{ pid: Number(n), parent: Number(/^PPid:\s+(\d+)/m.exec(readFileSync(`/proc/${n}/status`, 'utf8'))[1]), path: relative(dir, path) }] : []; } catch { return []; } });
-}
-function watchConnections() {
-  if (!windows) return;
-  const pids = processes().map((p) => p.pid);
-  if (pids.length) report.connections.push(...list(powershell(`Get-NetTCPConnection -OwningProcess ${pids.join(',')} -ErrorAction SilentlyContinue | Select-Object LocalAddress,RemoteAddress,RemotePort,@{n='State';e={"$($_.State)"}},OwningProcess | ConvertTo-Json -Compress`)));
-}
-const kill = (pid) => (windows ? execFileSync(join(process.env.SystemRoot, 'System32/taskkill.exe'), ['/F', '/PID', String(pid)]) : process.kill(pid, 'SIGKILL'));
-const gone = (dir = root) => until('mọi tiến trình của ứng dụng dừng', () => processes(dir).length === 0, 15000);
-
-let homes = 0;
-const newHome = () => { homes += 1; const home = join(out, 'du-lieu', `nha ${homes}`); mkdirSync(home, { recursive: true }); return home; };
-/** Môi trường tối thiểu của Windows: không có gì từ toolchain của máy chạy thử. */
-function plainEnv(extra) {
-  const base = Object.fromEntries(['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'HOME', 'ProgramFiles', 'ProgramData'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-  const system = windows ? `${process.env.SystemRoot}\\System32;${process.env.SystemRoot};${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0` : '/usr/bin:/bin';
-  return { ...base, PATH: system, ...extra };
-}
-/** Mở như bấm đúp. */
-function launch(home, { dir = root, env = {} } = {}) {
-  const options = { cwd: tmpdir(), env: plainEnv({ HARDWARE_STUDIO_DATA: home, HARDWARE_STUDIO_NO_OPEN: '1', ...env }), stdio: 'ignore', windowsHide: true };
-  const child = windows
-    ? spawn(process.env.ComSpec, ['/d', '/s', '/c', `""${join(dir, 'Start-Hardware-Studio.cmd')}""`], { ...options, windowsVerbatimArguments: true })
-    : spawn(join(dir, 'app/node/node'), [join(dir, 'app/lab/apps/hardware-demo/start.mjs')], options);
-  return new Promise((done) => { child.on('exit', (code) => done(code)); });
-}
-const lockOf = (home) => JSON.parse(readFileSync(join(home, 'dang-chay.json'), 'utf8'));
-const stateOf = async (port) => (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
-const settled = (state) => Object.values(state.parts).every((p) => !['waiting', 'starting'].includes(p.status));
-async function start(home, options) {
-  // Tệp khóa của lần bị tắt ngang có thể còn đó cho tới khi ứng dụng mới thay nó.
-  const old = existsSync(join(home, 'dang-chay.json')) ? lockOf(home).pid : null;
-  const from = performance.now();
-  let cmd = null;
-  launch(home, options).then(() => { if (windows) cmd = Math.round(performance.now() - from); });
-  const port = await until('ứng dụng mở cổng', () => { const lock = lockOf(home); return lock.pid !== old && lock.port; }, 60000);
-  const page = Math.round(performance.now() - from);
-  const state = await until('các phần của ứng dụng sẵn sàng', async () => { const s = await stateOf(port); return settled(s) && s; }, 90000);
-  const ms = Math.round(performance.now() - from);
-  log(`     mở: ${windows ? `.cmd xong sau ${cmd ?? '-'} ms, ` : ''}có trang sau ${page} ms, đủ phần sau ${ms} ms (${Object.entries(state.parts).map(([k, p]) => `${k} ${p.ms ?? '-'}`).join(', ')})`);
-  return { port, state, ms, page };
-}
-
-// ------------------------------------------------------------------ trang
-let browser;
-let context;
-async function openPage(port) {
-  const page = await context.newPage();
-  page.on('pageerror', (error) => { report.pageError = error.message; });
-  await page.goto(`http://127.0.0.1:${port}/`);
-  return page;
-}
 const finish = (port, id) => until(`lần chạy ${id ?? ''} kết thúc`, async () => { const { run } = await stateOf(port); return run && run.id !== id && run.status !== 'running' && run; }, 120000);
 /** Nhập và bấm như người dùng, rồi trả kết quả mà ứng dụng ghi. */
 async function runDigits(page, port, digits) {
   const before = (await stateOf(port)).run?.id;
-  await page.getByRole('button', { name: /Chữ số lật/ }).click();
+  await page.getByRole('link', { name: 'Chữ số lật', exact: true }).click();
   await page.fill('#digits', digits);
   await page.click('#run');
   return finish(port, before);
 }
 const fileOf = async (port, run, name) => Buffer.from(await (await fetch(`http://127.0.0.1:${port}/runs/${run.id}/${name}`)).arrayBuffer());
 
-try {
-  const manifest = JSON.parse(readFileSync(join(root, 'release-manifest.json'), 'utf8'));
-  report.manifest = manifest;
-  assert.deepEqual([manifest.labwired.clean, manifest.cad3d.clean], windows ? [true, true] : [manifest.labwired.clean, manifest.cad3d.clean]);
+await trial(async () => {
   if (windows) {
     const time = (script) => { const from = performance.now(); execFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], { env: plainEnv(), windowsHide: true }); return Math.round(performance.now() - from); };
     const scripts = { 'không làm gì': 'exit 0', '[Type]::new()': '[void][Diagnostics.ProcessStartInfo]::new()', 'New-Object': '[void](New-Object Diagnostics.ProcessStartInfo)' };
     report.powershellMs = Object.fromEntries(Object.entries(scripts).map(([name, script]) => [name, [time(script), time(script)]]));
     log(`     PowerShell của Windows tự khởi động, ms, hai lần mỗi kiểu: ${JSON.stringify(report.powershellMs)}`);
   }
-  browser = await chromium.launch(windows ? { channel: 'msedge' } : { executablePath: '/opt/pw-browsers/chromium' });
-  report.browser = `${windows ? 'Edge' : 'Chromium'} ${browser.version()}`;
-  context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true, reducedMotion: 'reduce' });
-  // Trang nội bộ của trình duyệt (edge://…) không phải mạng: ghi riêng, không trộn với http.
-  context.on('request', (request) => { const url = new URL(request.url()); if (/^(https?|wss?):$/.test(url.protocol)) report.browserRequests.push(url.host); else if (!['data:', 'blob:'].includes(url.protocol)) (report.browserInternal ??= new Set()).add(`${url.protocol}//${url.host}`); });
+  await openBrowser();
 
   // 1. Mở, đủ phần, tiến trình nào cũng là tệp trong gói.
   assert.deepEqual(processes(), [], 'Có tiến trình của gói đang chạy từ trước');
   const home = newHome();
   let app = await start(home);
   report.startupMs.push(app.ms);
-  assert.deepEqual(Object.values(app.state.parts).map((p) => p.status), ['ready', 'ready', 'ready'], JSON.stringify(app.state.parts));
+  assert.deepEqual(Object.values(app.state.parts).map((p) => p.status), ['ready', 'ready', 'ready', 'ready'], JSON.stringify(app.state.parts));
   const mine = processes();
-  assert.deepEqual(mine.map((p) => p.path.replaceAll('\\', '/').replace(/\.exe$/, '')).sort(), ['app/cad3d/cad3d-mcp', 'app/node/node', 'app/node/node']);
+  assert.deepEqual(mine.map((p) => p.path.replaceAll('\\', '/').replace(/\.exe$/, '')).sort(), ['app/cad3d/cad3d-mcp', 'app/cad3d/cad3d-mcp', 'app/node/node', 'app/node/node']);
   step(`Mở bằng ${windows ? 'Start-Hardware-Studio.cmd' : 'node của gói'}, ${app.state.parts.files.say}`, { ms: app.ms, processes: mine });
 
   // 2. Chữ số: trạng thái, và từng thanh bằng điểm ảnh.
-  const page = await openPage(app.port);
+  const page = await openPage(app.port, '#/chu-so');
   await page.locator('#run:enabled').waitFor();
   const all = [];
   const pictures = [];
@@ -224,7 +138,7 @@ try {
   step('Sửa một bit ở mẫu 7: hiện đúng bit trong tệp, firmware chỉ ra mẫu 7; SHA cũ thì bị từ chối', { refused: refused.say });
 
   // 6. Đèn: 22 khung, đọc cả bằng điểm ảnh.
-  await page.getByRole('button', { name: /Đèn thông minh/ }).click();
+  await page.getByRole('link', { name: 'Đèn thông minh', exact: true }).click();
   const beforeLight = (await stateOf(app.port)).run.id;
   await page.click('#run');
   const light = await finish(app.port, beforeLight);
@@ -245,11 +159,11 @@ try {
   step('22 khung đèn đúng, kể cả điểm ảnh; mẫu 3 và 7 cùng mức 51, 40/60 cho tắt rồi sáng');
 
   // 7. Đổi dự án giữa chừng.
-  await page.getByRole('button', { name: /Chữ số lật/ }).click();
+  await page.getByRole('link', { name: 'Chữ số lật', exact: true }).click();
   await page.fill('#digits', '012345678901234567890123');
   await page.click('#run');
   const leaving = await until('vài khung đầu', async () => { const { run } = await stateOf(app.port); return run.digits?.length === 24 && run.series[0]?.frames.length >= 2 && run; });
-  await page.getByRole('button', { name: /Đèn thông minh/ }).click();
+  await page.getByRole('link', { name: 'Đèn thông minh', exact: true }).click();
   await until('lần chạy bị bỏ', async () => (await stateOf(app.port)).run.status === 'stopped');
   await page.fill('#samples', '10 90');
   await page.click('#run');
@@ -267,14 +181,14 @@ try {
   await pause(3000);
   assert.equal(code, 0);
   assert.deepEqual(lockOf(home), main);
-  await until('lần mở thứ hai tự thoát', () => processes().length === 3, 15000);
+  await until('lần mở thứ hai tự thoát', () => processes().length === 4, 15000);
   step('Mở lần hai: dùng lại ứng dụng đang chạy, không thêm tiến trình');
 
   // 9. CAD3D chết giữa chừng.
-  await page.getByRole('button', { name: /Chữ số lật/ }).click();
+  await page.getByRole('link', { name: 'Chữ số lật', exact: true }).click();
   await page.click('#run');
   await until('vài khung đầu', async () => { const { run } = await stateOf(app.port); return run.status === 'running' && run.kind === 'digit' && run.series[0]?.frames.length >= 1; });
-  kill(processes().find((p) => p.path.includes('cad3d-mcp')).pid);
+  kill((await stateOf(app.port)).parts.cad.pid);
   await page.locator('[data-part="cad"][data-status="lost"]').waitFor();
   const lost = (await stateOf(app.port)).run;
   assert.equal(lost.status, 'failed');
@@ -300,7 +214,7 @@ try {
   step('Tắt ngang giữa chừng: tiến trình con tự dừng, mở lại được');
 
   // 11. Tắt đúng cách.
-  const last = await openPage(app.port);
+  const last = await openPage(app.port, '#/chu-so');
   await last.locator('#run:enabled').waitFor();
   await last.click('#quit');
   await gone();
@@ -333,8 +247,8 @@ try {
   const damaged = async (pattern, name) => {
     const bad = await start(newHome(), { dir: broken });
     assert.match(bad.state.parts.files.say, pattern);
-    assert.deepEqual([bad.state.parts.files.status, bad.state.parts.lab.status, bad.state.parts.cad.status], ['error', 'blocked', 'blocked']);
-    const tab = await openPage(bad.port);
+    assert.deepEqual([bad.state.parts.files.status, bad.state.parts.lab.status, bad.state.parts.cad.status, bad.state.parts.store.status], ['error', 'blocked', 'blocked', 'blocked']);
+    const tab = await openPage(bad.port, '#/chu-so');
     await tab.locator('#alert').filter({ hasText: pattern }).waitFor();
     assert.ok(await tab.locator('#run').isDisabled());
     assert.equal(await tab.locator('#pictures img').count(), 0);
@@ -353,20 +267,7 @@ try {
   step('Thiếu ELF, hoặc ELF sai mã SHA-256: nói rõ tệp nào, không chạy, không hiện hình');
 
   // 15. Gói còn nguyên, và không có gì gọi ra ngoài.
-  const sums = readFileSync(join(root, 'SHA256SUMS'), 'utf8').split('\n').filter(Boolean).map((l) => [l.slice(66), l.slice(0, 64)]);
-  for (const [name, sha] of sums) assert.equal(sha256(readFileSync(join(root, name))), sha, name);
-  const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length;
-  assert.equal(files, sums.length + 1, 'Ứng dụng đã ghi thêm tệp vào thư mục cài đặt');
-  step(`Thư mục cài đặt không đổi sau mọi phép thử: ${files} tệp`);
-  const local = (a) => ['127.0.0.1', '0.0.0.0', '::', '::1'].includes(a);
-  report.browserRequests = Object.fromEntries(Object.entries(Object.groupBy(report.browserRequests, (h) => h)).map(([h, v]) => [h, v.length]));
-  assert.deepEqual(Object.keys(report.browserRequests).filter((h) => !h.startsWith('127.0.0.1:')), []);
-  assert.deepEqual(report.connections.filter((c) => !local(c.RemoteAddress) || !local(c.LocalAddress) || (c.State === 'Listen' && !['127.0.0.1', '::1'].includes(c.LocalAddress))), []);
-  if (windows) assert.ok(report.connections.length > 0, 'Không ghi được kết nối nào để kiểm');
-  report.connectionsSeen = report.connections.length;
-  if (report.browserInternal) { report.browserInternal = [...report.browserInternal]; log(`     trang nội bộ của trình duyệt: ${report.browserInternal.join(', ')}`); }
-  step(`Trang chỉ gọi 127.0.0.1${windows ? `; ${report.connections.length} kết nối đã ghi của ứng dụng đều ở trong máy` : ''}`);
-  assert.equal(report.pageError, undefined);
+  await untouched();
 
   const at = (values, p) => values.sort((a, b) => a - b)[Math.max(0, Math.ceil((p / 100) * values.length) - 1)];
   const digitsOnly = all.filter((r) => r.kind === 'digit');
@@ -374,16 +275,4 @@ try {
   for (const [name, values] of Object.entries(measured)) report.timings[name] = { n: values.length, p50: at([...values], 50), p95: at([...values], 95) };
   log(`mở lần đầu, chưa có tệp nào trong bộ nhớ đệm: ${report.startupMs[0]} ms`);
   log(`thời gian máy tính, ms: ${JSON.stringify(report.timings)}`);
-  report.status = 'passed';
-} catch (error) {
-  report.reason = error.stack;
-  log(`HỎNG  ${error.stack}`);
-  process.exitCode = 1;
-} finally {
-  await browser?.close();
-  for (const p of processes()) try { kill(p.pid); } catch { /* đã tự dừng theo tiến trình chính */ }
-  report.seconds = Math.round((performance.now() - began) / 1000);
-  log(report.status);
-  writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
-  writeFileSync(join(out, 'log.txt'), `${lines.join('\n')}\n`);
-}
+});

@@ -68,7 +68,7 @@ const FILES = [
   'apps/machlab/firmware/prebuilt', 'apps/machlab/firmware/bo_dieu_khien_nguong.c',
   'apps/machlab/morph-one/digit-bench.js', 'apps/machlab/morph-one/segment-trace.js', 'apps/machlab/morph-one/worker.mjs', 'apps/machlab/morph-one/files.mjs', 'apps/machlab/morph-one/firmware/prebuilt', 'apps/machlab/morph-one/firmware/chu_so_bay_doan.c',
   'apps/machlab/mcp/server.mjs', 'apps/machlab/mcp/pool.mjs', 'apps/machlab/mcp/package.json', 'apps/machlab/mcp/integration/session.mjs',
-  'apps/hardware-demo/package.json', 'apps/hardware-demo/web', ...['start', 'layout', 'lock', 'studio', 'report', 'http'].map((n) => `apps/hardware-demo/${n}.mjs`),
+  'apps/hardware-demo/package.json', 'apps/hardware-demo/web', ...['start', 'layout', 'lock', 'studio', 'report', 'http', 'problem', 'drawings', 'workshop', 'at-work', 'clients', 'self-test', 'old-data', 'connect'].map((n) => `apps/hardware-demo/${n}.mjs`),
 ];
 const tracked = run('git', ['-C', REPO, 'ls-files', '-z', '--', ...FILES]).split('\0').filter(Boolean);
 for (const path of FILES) if (!tracked.some((t) => t === path || t.startsWith(`${path}/`))) throw new Error(`Không có trong repo: ${path}`);
@@ -134,6 +134,11 @@ if (windows) {
 const crlf = (name) => readFileSync(join(import.meta.dirname, name), 'utf8').replace(/\r?\n/g, '\r\n');
 writeFileSync(join(root, 'README-VI.txt'), `\ufeff${crlf('README-VI.txt')}`);
 writeFileSync(join(root, 'Start-Hardware-Studio.cmd'), crlf('Start-Hardware-Studio.cmd'));
+// Chỉ có ảnh. Đáp án và nhật ký kiểm thử không nằm trong gói, vì AI có thể đọc được gói.
+cpSync(join(import.meta.dirname, 'Ban-ve-mau'), join(root, 'Ban-ve-mau'), { recursive: true });
+// Hướng dẫn và công cụ cho người thử AI, để cạnh ứng dụng chứ không ở trong.
+cpSync(join(import.meta.dirname, 'thu-ai'), join(out, 'thu-ai'), { recursive: true });
+writeFileSync(join(out, 'thu-ai/Thu-Bang-Chung.cmd'), crlf('thu-ai/Thu-Bang-Chung.cmd'));
 
 const inLab = (path) => join(lab, 'apps/machlab', path);
 const lightElfs = JSON.parse(readFileSync(inLab('firmware/prebuilt/manifest.json'), 'utf8'));

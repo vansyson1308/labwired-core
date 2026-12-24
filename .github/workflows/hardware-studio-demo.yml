@@ -5,8 +5,9 @@
 # người xem lại; khi chạy tay thì nhập SHA khác được. Chỉ nhận SHA đủ 40 ký tự và phải thuộc
 # một nhánh của chính repo cad3d, vì GitHub trả được cả commit của bản fork qua SHA.
 #
-# Artifact hardware-studio-win-x64 chỉ xuất hiện khi mọi phép thử trên gói đã đạt. Đây là
-# artifact nội bộ của lượt chạy, không phải release.
+# Artifact Hardware-Studio-AI-win-x64.zip chỉ xuất hiện khi mọi phép thử trên gói đã đạt. Nó
+# là đúng tệp ZIP đã được thử, tải về giải nén một lần. Nhật ký thử nằm ở artifact kiem-thu.
+# Đây là artifact nội bộ của lượt chạy, không phải release.
 #
 # Không có bí mật, chỉ quyền đọc, không giữ token sau checkout.
 name: hardware-studio-demo
@@ -95,7 +96,9 @@ jobs:
           driver="$RUNNER_TEMP/driver"
           mkdir -p "$driver/apps/hardware-demo" "$driver/apps/machlab/mcp/integration" "$driver/node_modules"
           cp -r ../hardware-demo/e2e "$driver/apps/hardware-demo/e2e"
-          cp mcp/integration/png.mjs "$driver/apps/machlab/mcp/integration/"
+          cp mcp/integration/{png,session}.mjs "$driver/apps/machlab/mcp/integration/"
+          cp mcp/package.json "$driver/apps/machlab/mcp/"
+          cp -r mcp/node_modules "$driver/apps/machlab/mcp/node_modules"
           cp -r node_modules/playwright-core "$driver/node_modules/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -159,7 +162,7 @@ jobs:
         run: |
           $out = "$env:RUNNER_TEMP\giao"
           New-Item -ItemType Directory $out | Out-Null
-          & "$env:SystemRoot\System32\tar.exe" -a -c -f "$out\Hardware-Studio-AI-win-x64.zip" -C "$env:RUNNER_TEMP\goi" Hardware-Studio-AI
+          & "$env:SystemRoot\System32\tar.exe" -a -c -f "$out\Hardware-Studio-AI-win-x64.zip" -C "$env:RUNNER_TEMP\goi" Hardware-Studio-AI thu-ai
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item "$env:RUNNER_TEMP\goi\Hardware-Studio-AI\README-VI.txt", "$env:RUNNER_TEMP\goi\Hardware-Studio-AI\release-manifest.json" $out
           $sums = Get-ChildItem $out -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }
@@ -181,10 +184,21 @@ jobs:
           retention-days: 7
 
   verify:
-    name: mở gói trên máy khác, không mạng ngoài (Windows)
+    name: thử gói trên máy khác, ${{ matrix.phep }} (Windows)
     needs: package
     runs-on: windows-2025
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { phep: driver, phong: "Phòng STEM 8" }
+          - { phep: design, phong: "Phòng STEM 8" }
+          - { phep: cold, phong: "Phòng STEM 8" }
+          - { phep: clients, phong: "Phòng Ân's 8" }
+    env:
+      PHONG: ${{ matrix.phong }}
+      PHEP: ${{ matrix.phep }}
     defaults:
       run:
         shell: pwsh
@@ -202,14 +216,22 @@ jobs:
             gh run download ${{ github.run_id }} -R ${{ github.repository }} -n $name -D "$env:RUNNER_TEMP\$name"
             if ($LASTEXITCODE) { exit 1 }
           }
-      - name: Đối chiếu SHA256SUMS, giải nén vào "Phòng STEM 8"
+      - name: "Claude Code và Codex CLI, đúng bản đã ghi trong ứng dụng"
+        if: ${{ matrix.phep == 'clients' }}
+        run: |
+          $cli = "$env:RUNNER_TEMP\cli"
+          npm install -g --prefix $cli --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item (Get-Command node).Source $cli
+          Get-ChildItem $cli | Select-Object Name
+      - name: Đối chiếu SHA256SUMS, giải nén vào thư mục có tên tiếng Việt
         run: |
           $from = "$env:RUNNER_TEMP\goi-chua-kiem"
           foreach ($line in Get-Content "$from\SHA256SUMS") {
             $sha, $name = $line -split '  ', 2
             if ((Get-FileHash "$from\$name").Hash -ne $sha) { throw "Sai mã: $name" }
           }
-          $room = "$env:RUNNER_TEMP\Phòng STEM 8"
+          $room = "$env:RUNNER_TEMP\$env:PHONG"
           Expand-Archive "$from\Hardware-Studio-AI-win-x64.zip" $room
           $root = "$room\Hardware-Studio-AI"
           # Trình duyệt đánh dấu tệp tải về như thế này.
@@ -252,9 +274,11 @@ jobs:
           Start-Sleep 1
           "SINCE=$((Get-Date).ToString('o'))" >> $env:GITHUB_ENV
           exit 0
-      - name: Mở, bấm, phá, tắt
+      - name: Chạy phép thử
         if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; artifact giao vẫn cần mọi bước đạt
-        run: node "$env:RUNNER_TEMP\driver\apps\hardware-demo\e2e\driver.mjs" $env:HS "$env:RUNNER_TEMP\kiem-thu"
+        run: |
+          $more = @{ clients = "$env:RUNNER_TEMP\cli"; cold = '30' }[$env:PHEP]
+          node "$env:RUNNER_TEMP\driver\apps\hardware-demo\e2e\$env:PHEP.mjs" $env:HS "$env:RUNNER_TEMP\kiem-thu" $more
       - name: Ứng dụng không hề thử gọi ra ngoài
         if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; artifact giao vẫn cần mọi bước đạt
         run: |
@@ -263,27 +287,57 @@ jobs:
           "Kết nối ra ngoài bị chặn từ lúc mở ứng dụng: $($tried.Count)" | Tee-Object "$env:RUNNER_TEMP\kiem-thu\mang.txt"
           if ($tried.Count) { exit 1 }
           exit 0
-      - name: Gom gói đã đạt và nhật ký kiểm thử
-        run: |
-          Copy-Item "$env:RUNNER_TEMP\goi-chua-kiem" "$env:RUNNER_TEMP\giao" -Recurse
-          New-Item -ItemType Directory "$env:RUNNER_TEMP\giao\kiem-thu" | Out-Null
-          Copy-Item "$env:RUNNER_TEMP\kiem-thu\*" "$env:RUNNER_TEMP\giao\kiem-thu" -Include *.txt, *.json, *.png
-          Get-ChildItem "$env:RUNNER_TEMP\giao" -Recurse -File | ForEach-Object { "$($_.Length)  $($_.Name)" }
-          Get-Content "$env:RUNNER_TEMP\giao\SHA256SUMS"
-      - name: Bằng chứng khi hỏng
-        if: ${{ failure() }}
+      - name: Nhật ký, kể cả khi hỏng
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kiem-thu-hong
+          name: kiem-thu-${{ matrix.phep }}
           path: |
-            ${{ runner.temp }}/kiem-thu
-            !${{ runner.temp }}/kiem-thu/ban hong
+            ${{ runner.temp }}/kiem-thu/*.txt
+            ${{ runner.temp }}/kiem-thu/*.json
+            ${{ runner.temp }}/kiem-thu/*.png
+            ${{ runner.temp }}/kiem-thu/*.zip
           overwrite: true
           retention-days: 7
+
+  deliver:
+    name: giao đúng tệp ZIP đã thử
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Gom gói và nhật ký
+        run: |
+          gh run download ${{ github.run_id }} -n goi-chua-kiem -D giao
+          (cd giao && sha256sum -c SHA256SUMS)
+          for t in driver design cold clients; do gh run download ${{ github.run_id }} -n "kiem-thu-$t" -D "kiem-thu/$t"; jq -e '.status == "passed"' "kiem-thu/$t/report.json"; done
+          cp giao/SHA256SUMS giao/release-manifest.json kiem-thu/
+          echo "SHA=$(sha256sum giao/Hardware-Studio-AI-win-x64.zip | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hardware-studio-win-x64
-          path: ${{ runner.temp }}/giao
+          name: kiem-thu
+          path: kiem-thu
           if-no-files-found: error
           overwrite: true
           retention-days: 30
+      - id: giao
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: giao/Hardware-Studio-AI-win-x64.zip
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: Tải lại như người dùng, phải đúng từng byte tệp đã thử
+        run: |
+          gh api "repos/$GH_REPO/actions/artifacts/${{ steps.giao.outputs.artifact-id }}/zip" > tai-ve.zip
+          echo "$SHA  tai-ve.zip" | sha256sum -c
+          unzip -l tai-ve.zip | grep -E ' (Hardware-Studio-AI/Start-Hardware-Studio.cmd|thu-ai/HUONG-DAN-THU-AI.md)$'
+          {
+            echo "ZIP: ${{ steps.giao.outputs.artifact-url }}"
+            echo "SHA-256: $SHA, $(stat -c %s tai-ve.zip) byte"
+            jq -r '"labwired-core \(.labwired.sha)\ncad3d \(.cad3d.sha)\nchữ ký số: \(.signed)"' giao/release-manifest.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
