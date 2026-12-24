@@ -1,0 +1,256 @@
+# Đóng gói Hardware Studio AI cho Windows x64 từ hai commit cố định, rồi mở gói đó ở một
+# máy Windows khác, không có mã nguồn.
+#
+# Artifact hardware-studio-win-x64 chỉ xuất hiện khi mọi phép thử trên gói đã đạt. Đây là
+# artifact nội bộ của lượt chạy, không phải release.
+#
+# Không có bí mật, chỉ quyền đọc, không giữ token sau checkout.
+name: hardware-studio-demo
+
+on:
+  push:
+    branches: [claude/hardware-studio-demo]
+    paths:
+      - "apps/hardware-demo/**"
+      - "apps/machlab/**"
+      - "crates/**"
+      - "configs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/hardware-studio-demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # tải artifact của chính lượt chạy
+
+concurrency:
+  group: hardware-studio-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22.24.0"
+  WASM_PACK_VERSION: "0.13.1"
+  # Đổi SHA này là một commit có người xem lại.
+  CAD_SHA: 162f58f4f0bc69036dbf614d76ebfffd72d9e5d4
+
+jobs:
+  engine:
+    name: engine, giấy phép, driver (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/machlab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tools/build-engine.mjs cần commit cuối cùng chạm vào engine
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: "Môi trường: Rust, wasm-pack"
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' ../../rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
+          cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
+      - run: npm ci
+      - run: npm run engine
+      - run: npm ci
+        working-directory: apps/machlab/mcp
+      - name: Phép thử của ứng dụng
+        working-directory: apps/hardware-demo
+        run: npm test
+      - name: Gom engine, giấy phép của engine và driver
+        run: |
+          mkdir -p "$RUNNER_TEMP/tu-linux"
+          cp -r engine "$RUNNER_TEMP/tu-linux/engine"
+          (cd ../.. && node apps/hardware-demo/package/licenses.mjs . wasm32-unknown-unknown "$RUNNER_TEMP/tu-linux/rust-labwired-wasm.txt" labwired-wasm)
+          driver="$RUNNER_TEMP/driver"
+          mkdir -p "$driver/apps/hardware-demo" "$driver/apps/machlab/mcp/integration" "$driver/node_modules"
+          cp -r ../hardware-demo/e2e "$driver/apps/hardware-demo/e2e"
+          cp mcp/integration/png.mjs "$driver/apps/machlab/mcp/integration/"
+          cp -r node_modules/playwright-core "$driver/node_modules/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tu-linux
+          path: ${{ runner.temp }}/tu-linux
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: driver
+          path: ${{ runner.temp }}/driver
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  package:
+    name: đóng gói (Windows)
+    needs: engine
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: lab
+    steps:
+      - name: "Môi trường: giữ nguyên ký tự xuống dòng của hai repo"
+        working-directory: .
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: ${{ env.CAD_SHA }}
+          path: cad3d
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: "Môi trường: engine của job Linux, Rust của cad3d"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n tu-linux -D "$env:RUNNER_TEMP\tu-linux"
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "$env:RUNNER_TEMP\tu-linux\engine" apps\machlab\engine -Recurse
+          Set-Location "$env:GITHUB_WORKSPACE\cad3d\apps"
+          rustup show active-toolchain
+          if ($LASTEXITCODE) { rustup toolchain install; if ($LASTEXITCODE) { exit 1 } }
+      - name: Đóng gói
+        run: node apps/hardware-demo/package/build.mjs --cad-checkout "$env:GITHUB_WORKSPACE\cad3d" --out "$env:RUNNER_TEMP\goi" --wasm-licenses "$env:RUNNER_TEMP\tu-linux\rust-labwired-wasm.txt"
+      - name: Nén, tính mã SHA-256
+        run: |
+          $out = "$env:RUNNER_TEMP\giao"
+          New-Item -ItemType Directory $out | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -a -c -f "$out\Hardware-Studio-AI-win-x64.zip" -C "$env:RUNNER_TEMP\goi" Hardware-Studio-AI
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "$env:RUNNER_TEMP\goi\Hardware-Studio-AI\README-VI.txt", "$env:RUNNER_TEMP\goi\Hardware-Studio-AI\release-manifest.json" $out
+          $sums = Get-ChildItem $out -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }
+          [IO.File]::WriteAllText("$out\SHA256SUMS", ($sums -join "`n") + "`n")
+          Get-Content "$out\SHA256SUMS"
+          "ZIP: {0:N1} MB" -f ((Get-Item "$out\Hardware-Studio-AI-win-x64.zip").Length / 1MB)
+      - name: Phép thử của ứng dụng, trên Windows
+        run: |
+          npm ci --prefix apps/machlab/mcp
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location apps\hardware-demo
+          npm test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: goi-chua-kiem
+          path: ${{ runner.temp }}/giao
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  verify:
+    name: mở gói trên máy khác, không mạng ngoài (Windows)
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Không checkout. Node này chỉ chạy driver; ứng dụng dùng node.exe trong gói.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Tải gói và driver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($name in 'goi-chua-kiem', 'driver') {
+            gh run download ${{ github.run_id }} -R ${{ github.repository }} -n $name -D "$env:RUNNER_TEMP\$name"
+            if ($LASTEXITCODE) { exit 1 }
+          }
+      - name: Đối chiếu SHA256SUMS, giải nén vào "Phòng STEM 8"
+        run: |
+          $from = "$env:RUNNER_TEMP\goi-chua-kiem"
+          foreach ($line in Get-Content "$from\SHA256SUMS") {
+            $sha, $name = $line -split '  ', 2
+            if ((Get-FileHash "$from\$name").Hash -ne $sha) { throw "Sai mã: $name" }
+          }
+          $room = "$env:RUNNER_TEMP\Phòng STEM 8"
+          Expand-Archive "$from\Hardware-Studio-AI-win-x64.zip" $room
+          $root = "$room\Hardware-Studio-AI"
+          # Trình duyệt đánh dấu tệp tải về như thế này.
+          Get-ChildItem $root -Recurse -Include *.exe, *.cmd | ForEach-Object { Set-Content $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
+          "HS=$root" >> $env:GITHUB_ENV
+          (Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum) | ForEach-Object { "Sau khi giải nén: {0} tệp, {1:N0} MB" -f $_.Count, ($_.Sum / 1MB) }
+      - name: Thư mục gói thành chỉ đọc, có phép đối chứng
+        run: |
+          icacls $env:HS /inheritance:r /grant:r '*S-1-1-0:(OI)(CI)RX' /Q | Out-Null
+          if ($LASTEXITCODE) { exit 1 }
+          try { [IO.File]::WriteAllText("$env:HS\thu-ghi.txt", 'x'); $wrote = $true } catch { $wrote = $false; "Ghi thử bị từ chối: $($_.Exception.InnerException.Message)" }
+          if ($wrote) { throw 'Thư mục vẫn ghi được, phép thử vô nghĩa' }
+          exit 0
+      - name: Chặn ba tệp chạy của gói gọi ra ngoài, có phép đối chứng
+        run: |
+          Set-Content "$env:RUNNER_TEMP\goi-ngoai.mjs" "try { const r = await fetch('https://nodejs.org/', { signal: AbortSignal.timeout(15000) }); console.log('gọi được ' + r.status); } catch (e) { console.log('không gọi được: ' + (e.cause?.code ?? e.name)); process.exit(3); }"
+          $node = "$env:HS\app\node\node.exe"
+          & $node "$env:RUNNER_TEMP\goi-ngoai.mjs"
+          if ($LASTEXITCODE) { throw 'Đối chứng hỏng: trước khi chặn đã không có mạng' }
+          Set-NetFirewallProfile -All -Enabled True
+          foreach ($exe in 'node\node.exe', 'cad3d\cad3d-mcp.exe', 'cad3d\plate-studio.exe') {
+            New-NetFirewallRule -DisplayName "chan $exe" -Direction Outbound -Action Block -Program "$env:HS\app\$exe" | Out-Null
+          }
+          # Ghi mọi kết nối bị tường lửa chặn vào nhật ký Security, sự kiện 5157.
+          auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /failure:enable
+          if ($LASTEXITCODE) { exit 1 }
+          & $node "$env:RUNNER_TEMP\goi-ngoai.mjs"
+          if ($LASTEXITCODE -ne 3) { throw 'Đã chặn mà node.exe của gói vẫn ra được mạng' }
+          Start-Sleep 2
+          $seen = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5157 } -ErrorAction SilentlyContinue | Where-Object Message -Match 'Hardware-Studio-AI')
+          "Đối chứng: nhật ký ghi $($seen.Count) kết nối bị chặn của node.exe trong gói"
+          if (-not $seen.Count) { throw 'Nhật ký không thấy kết nối vừa bị chặn, không dùng làm bằng chứng được' }
+          Start-Sleep 1
+          "SINCE=$((Get-Date).ToString('o'))" >> $env:GITHUB_ENV
+          exit 0
+      - name: Mở, bấm, phá, tắt
+        run: node "$env:RUNNER_TEMP\driver\apps\hardware-demo\e2e\driver.mjs" $env:HS "$env:RUNNER_TEMP\kiem-thu"
+      - name: Ứng dụng không hề thử gọi ra ngoài
+        run: |
+          $tried = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5157; StartTime = [datetime]$env:SINCE } -ErrorAction SilentlyContinue | Where-Object Message -Match 'Hardware-Studio-AI')
+          $tried | ForEach-Object Message
+          "Kết nối ra ngoài bị chặn từ lúc mở ứng dụng: $($tried.Count)" | Tee-Object "$env:RUNNER_TEMP\kiem-thu\mang.txt"
+          if ($tried.Count) { exit 1 }
+          exit 0
+      - name: Gom gói đã đạt và nhật ký kiểm thử
+        run: |
+          Copy-Item "$env:RUNNER_TEMP\goi-chua-kiem" "$env:RUNNER_TEMP\giao" -Recurse
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\giao\kiem-thu" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\kiem-thu\*" "$env:RUNNER_TEMP\giao\kiem-thu" -Include *.txt, *.json, *.png
+          Get-ChildItem "$env:RUNNER_TEMP\giao" -Recurse -File | ForEach-Object { "$($_.Length)  $($_.Name)" }
+          Get-Content "$env:RUNNER_TEMP\giao\SHA256SUMS"
+      - name: Bằng chứng khi hỏng
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kiem-thu-hong
+          path: |
+            ${{ runner.temp }}/kiem-thu
+            !${{ runner.temp }}/kiem-thu/ban hong
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardware-studio-win-x64
+          path: ${{ runner.temp }}/giao
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30

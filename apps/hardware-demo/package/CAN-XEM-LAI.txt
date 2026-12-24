@@ -1,0 +1,17 @@
+VIỆC PHẢI GIẢI QUYẾT TRƯỚC KHI PHÁT HÀNH CÔNG KHAI
+
+1. ROM của Espressif trong engine.
+   Tệp labwired_wasm_bg.wasm có 1.484 byte trích từ boot ROM của chip ESP32
+   (crates/core/roms/esp32/brom_console.bin trong labwired-core). README cạnh các ROM
+   Espressif khác trong repo đó ghi rằng nội dung ROM thuộc bản quyền Espressif Systems
+   và không nằm trong giấy phép MIT của repo. Bản xem thử không chạy ESP32 và không dùng
+   đoạn này, nhưng nó có trong tệp. Cần một trong hai: Espressif cho phép, hoặc dựng
+   engine không kèm đoạn này.
+
+2. Một số crate Rust không kèm tệp giấy phép.
+   Danh sách ở đầu rust-labwired-wasm.txt. Chúng khai SPDX là MIT, Apache-2.0 hoặc cả hai.
+
+3. Chữ ký số.
+   Các tệp .exe chưa ký.
+
+Danh sách này lập khi đóng gói; không phải ý kiến pháp lý.

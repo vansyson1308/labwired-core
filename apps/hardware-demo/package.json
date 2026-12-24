@@ -1,0 +1,15 @@
+{
+  "name": "hardware-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hardware Studio AI, bản xem thử: Mạch Lab chạy firmware, CAD3D dựng hình, nối bằng hai MCP thật",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node start.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hardware Studio AI</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+
+<header class="top">
+  <h1>Hardware Studio AI <small id="version"></small></h1>
+  <ul id="parts" aria-label="Các phần của ứng dụng"></ul>
+  <button id="quit" type="button">Tắt ứng dụng</button>
+</header>
+<p id="alert" class="alert" role="alert" hidden></p>
+
+<nav class="picks" aria-label="Chọn dự án">
+  <button type="button" data-kind="digit"><b>Chữ số lật</b><span>Bảy thanh cơ khí lật theo bảy chân của firmware</span></button>
+  <button type="button" data-kind="light"><b>Đèn thông minh</b><span>Đèn tự bật khi trời tối, so hai cách đặt ngưỡng</span></button>
+</nav>
+
+<main>
+  <section class="ask">
+    <form id="digit-form" hidden>
+      <label for="digits">Dãy chữ số của bạn</label>
+      <input id="digits" inputmode="numeric" autocomplete="off" maxlength="24" value="0123456789" aria-describedby="digits-hint">
+      <p id="digits-hint" class="hint">1 đến 24 chữ số. Số 0 ở đầu được giữ nguyên.</p>
+      <fieldset>
+        <legend>Thử thách</legend>
+        <div id="challenges"></div>
+        <p id="question" class="question" hidden></p>
+        <p id="answer" class="answer" hidden></p>
+      </fieldset>
+    </form>
+    <form id="light-form" hidden>
+      <label for="samples">Mức sáng theo thứ tự</label>
+      <input id="samples" autocomplete="off" aria-describedby="samples-hint">
+      <p id="samples-hint" class="hint">1 đến 24 số từ 0 (tối) đến 100 (sáng), cách nhau bằng dấu cách. Thang quy ước, không phải lux.</p>
+      <p class="hint">Cùng dãy này chạy trên hai firmware: một ngưỡng 50, và hai ngưỡng 40/60.</p>
+    </form>
+    <div class="row">
+      <button id="run" type="button" class="primary">Chạy firmware</button>
+      <button id="stop" type="button">Dừng</button>
+      <button id="again" type="button">Chạy lại</button>
+    </div>
+    <p id="wrong" class="alert" role="alert" hidden></p>
+    <details id="check">
+      <summary>Kiểm lại một tệp tín hiệu chữ số</summary>
+      <p class="hint">Firmware chạy lại theo tệp và chỉ ra mẫu không khớp. CAD3D hiện đúng những gì ghi trong tệp.</p>
+      <label for="file">Tệp .json đã tải về</label>
+      <input id="file" type="file" accept=".json,application/json">
+      <label for="sha">Mã SHA-256 của tệp gốc, nếu có</label>
+      <input id="sha" autocomplete="off" spellcheck="false" maxlength="64">
+      <button id="verify" type="button">Kiểm tệp này</button>
+    </details>
+  </section>
+
+  <section class="stage" aria-live="polite">
+    <p id="say" class="say"></p>
+    <div id="pictures"></div>
+    <div id="player" hidden>
+      <div class="row"><button id="play" type="button">Phát</button><div id="strip" class="strip"></div></div>
+      <p id="caption" class="caption"></p>
+      <a id="page" class="button" target="_blank" rel="noopener noreferrer">Mở mẫu này trong CAD3D</a>
+    </div>
+    <div id="result" hidden></div>
+  </section>
+</main>
+
+<footer>Mô phỏng firmware ATmega328P và hình CAD danh nghĩa, phát lại theo số thứ tự mẫu. Không có bo thật, động cơ, lực hay thời gian lật. Không cần mạng. <span id="where"></span></footer>
+</html>

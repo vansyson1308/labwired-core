@@ -78,14 +78,14 @@ const tools = {
     if (mode === 'led-number') on = Number(on);
     const other = traces.get(compareWith);
     return {
-      project, version, contentHash: mode === 'other-dock' ? 'e'.repeat(64) : contentHash, trace: { trace: id }, frame: { sample: at }, sensor: { reading: trace.samples[at - 1] }, led: { element: 'status_led', on },
+      project, version, contentHash: mode === 'other-dock' ? 'e'.repeat(64) : contentHash, trace: { trace: id }, frame: { sample: at }, sensor: { reading: trace.samples[at - 1] }, led: { element: 'status_led', on }, page: `http://127.0.0.1:1/dock.html#project=${project}&trace=${id}&sample=${sample}`,
       ...(other && { comparedWith: { frame: { on: other.outputs[sample - 1] === 1 }, differ: trace.outputs.flatMap((v, i) => (v === other.outputs[i] ? [] : [i + 1])) } }),
       ...(!stateOnly && { image: picture(mode === 'picture7' && two && sample === 7 ? !on : on, { trace: id, sample: String(mode === 'old-picture' ? 1 : sample), contentHash }) }),
     };
   },
 };
 if (mode.startsWith('digit')) {
-  tools.cad_capabilities = () => ({ segmentTrace: { schema: 'hsa.segment-trace', version: 1 } });
+  tools.cad_capabilities = () => ({ lightTrace: { schema: 'hsa.light-trace', version: 1 }, segmentTrace: { schema: 'hsa.segment-trace', version: 1 } });
   tools.cad_create_digit = () => ({ project, version, contentHash, status: 'meetsRules', draft: { spec: SPEC } });
   tools.cad_import_segment_trace = ({ json, sha256: given }) => {
     if (given !== sha256(json)) refuse('traceAltered');
@@ -100,11 +100,12 @@ if (mode.startsWith('digit')) {
     const trace = traces.get(id) ?? refuse('traceNotFound');
     if (wanted !== project) refuse('notFound');
     if (!(sample >= 1 && sample <= trace.digits.length)) refuse('noSample');
-    const mask = trace.masks[sample - 1];
+    // digit-torn: từ mẫu 2, đoạn g còn của mẫu trước.
+    const mask = mode === 'digit-torn' && sample > 1 ? (trace.masks[sample - 1] & 63) | (trace.masks[sample - 2] & 64) : trace.masks[sample - 1];
     const segments = Array.from({ length: 7 }, (_, i) => ((mask >> i) & 1) === 1);
     if (mode === 'digit-one-segment' && sample === 7) segments[6] = !segments[6];
     if (mode === 'digit-reversed') segments.reverse();
-    const page = `http://${mode === 'digit-far-page' ? 'example.com' : '127.0.0.1:1'}/digit.html#project=${project}`;
+    const page = `http://${mode === 'digit-far-page' ? 'example.com' : '127.0.0.1:1'}/digit.html#project=${project}&trace=${id}&sample=${sample}`;
     const drawn = mode === 'digit-picture7' && sample === 7 ? 127 : mask;
     return { project, version, contentHash, trace: { trace: id }, frame: { sample, digit: trace.digits[sample - 1], mask }, mask, segments, page, ...(!stateOnly && { image: digitPicture(drawn, { trace: id, sample: String(sample), contentHash }) }) };
   };
