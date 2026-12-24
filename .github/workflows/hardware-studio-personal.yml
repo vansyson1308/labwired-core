@@ -82,13 +82,22 @@ jobs:
           $home2 = (Get-Content -Raw -Encoding UTF8 $state.FullName | ConvertFrom-Json).buildHome
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$(Split-Path (Get-Command git).Source);$(Split-Path (Get-Command node).Source)"
           node lab/apps/hardware-demo/e2e/cad-tests.mjs $home2
+      - name: PowerShell chặn script thì bộ cài dừng, không đổi gì
+        run: |
+          # Chỉ cho tiến trình con này. Restricted là mặc định của Windows PowerShell trên Windows 10 và 11.
+          $said = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Restricted -File lab\apps\hardware-demo\personal.ps1 -Action Setup -Client $env:CLIENT 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          $said
+          "mã $code"
+          if ($code -eq 0 -or $said -notmatch 'running scripts is disabled' -or $said -match 'Tai Node') { exit 1 }
+          exit 0
       - name: Đúng các lệnh in trong PERSONAL-SETUP.md, từ thư mục trống
-        shell: powershell
+        shell: powershell -NoProfile -ExecutionPolicy RemoteSigned -Command ". '{0}'"
         run: |
           $env:PATH = "$env:RUNNER_TEMP\client;$env:PATH"
           $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
           $guide = Get-Content -Raw -Encoding UTF8 lab\PERSONAL-SETUP.md
-          $lines = [regex]::Matches($guide, '(?s)```powershell\r?\n(.*?)\r?\n```') | ForEach-Object { $_.Groups[1].Value } | Select-Object -First 4
+          $lines = [regex]::Matches($guide, '(?s)```powershell\r?\n(.*?)\r?\n```') | ForEach-Object { $_.Groups[1].Value } | Select-Object -First 5
           New-Item -ItemType Directory "$env:RUNNER_TEMP\trong" | Set-Location
           foreach ($line in $lines) {
             $line = $line.Replace('<SHA>', $env:GITHUB_SHA).Replace('-Client codex', "-Client $env:CLIENT")
@@ -98,6 +107,14 @@ jobs:
             Invoke-Command ([scriptblock]::Create($line)) -NoNewScope
             if ($LASTEXITCODE) { exit 1 }
           }
+      - name: Máy thử và chỗ trên đĩa
+        run: |
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          "$($cpu.Name), $env:NUMBER_OF_PROCESSORS luồng; $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          $state = Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Recurse -Filter ca-nhan.json | Select-Object -First 1
+          $made = (Get-Content -Raw -Encoding UTF8 $state.FullName | ConvertFrom-Json).buildHome
+          $folders = @($made) + (Get-ChildItem $state.Directory.FullName -Directory).FullName + (Get-ChildItem "$($state.Directory.FullName)\versions" -Directory).FullName
+          foreach ($folder in $folders) { '{0,8:N0} MB  {1}' -f ((Get-ChildItem -LiteralPath $folder -Recurse -Force -File | Measure-Object Length -Sum).Sum / 1MB), $folder }
       - name: Nhật ký, kể cả khi hỏng
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

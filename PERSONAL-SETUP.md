@@ -13,6 +13,20 @@ Cần Windows 10 hoặc 11 x64, Git, mạng, khoảng 5 GB trống lúc dựng, 
 - Không bấm nút duyệt bản vẽ thay người dùng.
 - Kết quả của bộ cài ở dòng cuối: `KẾT QUẢ: PASS`, `FAIL` hoặc `BLOCKED`, mã thoát 0, 1, 3. `BLOCKED` là thiếu điều kiện: báo người dùng, đừng tìm đường vòng.
 
+## Trước hết: máy có cho chạy script PowerShell không
+
+Bộ cài bắt đầu bằng một tệp `.ps1`. Xem chính sách đang có hiệu lực; lệnh này chỉ đọc:
+
+```powershell
+Get-ExecutionPolicy
+```
+
+- `RemoteSigned`, `Unrestricted`: đi tiếp. Mã nguồn lấy bằng `git clone` không mang dấu "tải từ Internet" nên chạy được.
+- `Restricted` hoặc `AllSigned`: **dừng, chưa tải gì.** `Restricted` là mặc định của Windows PowerShell 5.1 trên Windows 10 và 11, nên gặp nó là bình thường. Nói cho người dùng hai lựa chọn, và để họ quyết định:
+  - Máy đã có PowerShell 7 (`pwsh`): nó có chính sách riêng, thường là `RemoteSigned`. Chạy `Get-ExecutionPolicy` trong `pwsh`; được phép thì chạy mọi lệnh dưới đây trong `pwsh`.
+  - Người dùng tự gõ `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Lệnh này cho phép mọi script viết trên máy và mọi script tải về có chữ ký, chỉ với tài khoản của họ. Agent không gõ thay, trừ khi người dùng đã hiểu và bảo làm.
+- Không đổi được vì máy do cơ quan quản lý: dừng, người dùng hỏi quản trị viên.
+
 ## Đường 1: chưa có ứng dụng, dựng từ mã nguồn
 
 Thay `<SHA>` bằng commit được đưa. Chọn nơi để mã nguồn mà người dùng đồng ý; dưới đây là thư mục đang đứng.
@@ -41,7 +55,7 @@ Setup tải công cụ, dựng, thử, cài, mở và nối. Lần đầu mất 
 .\apps\hardware-demo\personal.ps1 -Action Setup -Client codex
 ```
 
-Codex chạy lệnh trong sandbox: lệnh này cần mạng và cần ghi vào `%LOCALAPPDATA%`, nên hãy xin người dùng duyệt chạy ngoài sandbox. Từ bash, gọi `powershell -NoProfile -File apps/hardware-demo/personal.ps1 -Action Setup -Client claude`.
+Codex chạy lệnh trong sandbox: lệnh này cần mạng và cần ghi vào `%LOCALAPPDATA%`, nên hãy xin người dùng duyệt chạy ngoài sandbox. Từ Git Bash, gọi `powershell -NoProfile -File apps/hardware-demo/personal.ps1 -Action Setup -Client claude`.
 
 Kiểm lại bất cứ lúc nào:
 
@@ -118,7 +132,7 @@ Có đặt `HARDWARE_STUDIO_DATA` thì dữ liệu theo biến đó, và bộ c�
 
 | Thấy gì | Làm gì |
 |---|---|
-| "running scripts is disabled", "is not digitally signed" | PowerShell trên máy này chặn script. Dừng, báo người dùng. Chỉ người dùng quyết định có đổi chính sách của mình không |
+| "running scripts is disabled", "is not digitally signed" | PowerShell trên máy này chặn script. Dừng và làm theo [mục đầu](#trước-hết-máy-có-cho-chạy-script-powershell-không): người dùng quyết định |
 | Smart App Control, Defender hoặc quản trị viên chặn một tệp `.exe` | Dừng, báo nguyên văn. Đừng dựng lại nhiều lần để thử vận may |
 | "Không ghi đè cấu hình có sẵn" | Đã có mục cùng tên trỏ chương trình khác. Người dùng xem và tự gỡ nếu không cần |
 | "Bản … không còn nguyên" | Chạy lại Setup. Nó dựng bản thay cạnh bản hỏng |
