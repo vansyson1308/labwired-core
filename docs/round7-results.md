@@ -18,7 +18,7 @@ PASS chỉ ghi cho điều đã chạy và có link hoặc lệnh chạy lại. 
 | Gói vòng 7: thử trên Windows Server 2025 | PASS | [lượt 51665000418](https://github.com/vansyson1308/labwired-core/actions/runs/51665000418): `driver`, `design`, `cold`, `clients` | Windows Server không thay cho Windows 10/11 |
 | Duyệt trên trang CAD3D, nối thật | PASS trên Linux và Windows Server, với CAD3D `d00a74f0` | Phép `design` của cùng lượt, xem [mục CAD3D vòng 7](#cad3d-vòng-7) | Phép thử bấm nút duyệt, chưa có người dùng thật nào thử |
 | Nhập bản sao tấm, LightDock và chữ số từ kho vòng 6 | PASS trên Linux và Windows Server | Phép `design` của cùng lượt | Không |
-| CAD3D trong gói | **Ứng viên**, chưa phải bản bàn giao | Lượt soát độc lập phần duyệt đã xong và đã sửa mã. Phía CAD3D còn chờ CI của họ trên đúng commit này | Mã đổi thì ghim lại và chạy lại toàn bộ |
+| CAD3D trong gói | Đã bàn giao: `d00a74f0` | Theo phía CAD3D, [CI của họ](https://github.com/vansyson1308/cad3d/actions/runs/51664481433) đạt 11/11 việc. Phiên này không có quyền đọc lượt đó | Không |
 | Tải bằng Chrome trên Windows 10 và 11 | **BLOCKED** | Không có máy Windows 10/11. Tải qua API hay CI không được tính | Người được phép làm theo [danh mục kiểm](round7-chrome-checklist.md) |
 | SmartScreen lúc mở | **BLOCKED** | Như trên | Chỉ làm sau khi tải hợp lệ |
 | Chữ ký số | **BLOCKED**, UNSIGNED | `cad3d-mcp.exe`, `plate-studio.exe` chưa ký; `node.exe` có chữ ký hợp lệ của OpenJS Foundation | Chủ dự án quyết định danh tính nhà phát hành và hạ tầng ký. Không gửi khóa cho ai |
@@ -35,7 +35,7 @@ PASS chỉ ghi cho điều đã chạy và có link hoặc lệnh chạy lại. 
 - Đối chiếu tĩnh gói R6 trong máy cách ly, không chạy tệp nào trong gói. Từng tệp được so với hai commit, gói npm và bản Node chính thức. Hai tệp `.exe` tự xây không dựng lại cho ra đúng từng byte được, nên nguồn của chúng dựa vào nhật ký dựng.
 - Quy trình mới: dựng, đối chiếu và quét, rồi mới chạy thử. Defender không quét được thì ghi BLOCKED và phép thử không chạy.
 - Ngoại lệ đã biết: `cad3d-mcp.exe` được chạy một lần trên máy dựng, trước khi quét, để hỏi nó có những khả năng nào.
-- Không lượt nào tự giao gói. [Cổng giao](../.github/workflows/hardware-studio-giao.yml) cần đủ bằng chứng cho đúng một tệp ZIP và lời duyệt của người.
+- `package/phan-phoi.json` đã chọn lượt 51665000418 và ghi bốn bằng chứng do máy làm. Chrome, chữ ký, giấy phép, hai lượt AI và lời duyệt vẫn trống, nên cổng giao vẫn đóng. Không lượt nào tự giao gói. [Cổng giao](../.github/workflows/hardware-studio-giao.yml) cần đủ bằng chứng cho đúng một tệp ZIP và lời duyệt của người.
 - `void` 1.0.2 vào engine qua `cortex-m`, một phụ thuộc khai mà không dùng. Đã bỏ. 155 câu trả lời của firmware không đổi một byte so với engine cũ, và phép hồi quy này chạy trong CI đóng gói.
 
 ### Ứng dụng
@@ -73,6 +73,8 @@ Commit `d00a74f0e853962c9279cf63812d5aa567ff0f5a`, nhánh `claude/round7-approva
 - `0433f9f1` khai nhập được LightDock và chữ số nhưng trả 404. Không được ghim. Phía CAD3D xác nhận là lỗi của họ và đã sửa.
 - `1136db53` đạt trọn trên Windows ở [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285).
 - `d00a74f0` thay cho nó sau một lượt soát độc lập của phía CAD3D: theo họ, mười lỗi quanh bước duyệt, chín đã sửa, một là giới hạn. Mọi phép thử dưới đây đã chạy lại với bản này.
+
+Dữ liệu đi một chiều, theo phía CAD3D: tấm đã lưu bằng bản này thì bản vòng 6 từ chối mở, nhưng không làm hỏng tệp.
 
 Giới hạn của bước duyệt, theo hợp đồng của CAD3D:
 
