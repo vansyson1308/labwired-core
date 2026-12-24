@@ -1,0 +1,130 @@
+[
+ {
+  "name": "sai schema",
+  "file": "{\"schema\":\"hsa.light-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "phiên bản 2",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":2,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "phiên bản là chữ",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":\"1\",\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "nguồn lạ",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"real-board\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "bo khác",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-uno\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mốc giây",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"ms\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "thứ tự đoạn ngược",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"gfedcba\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mức thấp là bật",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":false,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "activeHigh là 1",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":1,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "đổi chỗ hai chân",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD3\",\"PD2\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "thiếu một chân",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "chân là chuỗi",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":\"PD2,PD3,PD4,PD5,PD6,PD7,PB0\",\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mã băm ngắn",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mã băm chữ hoa",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "chữ số 10",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[10,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "chữ số âm",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[-1,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "chữ số lẻ",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0.5,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "chữ số là chữ",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[\"0\",1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mặt nạ 128",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[128,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mặt nạ âm",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[-1,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mặt nạ là true",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[true,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "thiếu một mặt nạ",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111]}"
+ },
+ {
+  "name": "không mẫu",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[],\"masks\":[]}"
+ },
+ {
+  "name": "25 mẫu",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8],\"masks\":[127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127]}"
+ },
+ {
+  "name": "trường lạ",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63],\"note\":\"x\"}"
+ },
+ {
+  "name": "thiếu masks",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0]}"
+ },
+ {
+  "name": "chữ số viết 0.0",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0.0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mặt nạ viết 63.0",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63.0,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "mặt nạ viết 6e0",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6e0,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "chữ số viết -0",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[-0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "khóa masks lặp lại",
+  "file": "{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"masks\":[0],\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ },
+ {
+  "name": "BOM ở đầu",
+  "file": "﻿{\"schema\":\"hsa.segment-trace\",\"version\":1,\"source\":\"fixture\",\"board\":\"arduino-nano\",\"timebase\":\"sample-index\",\"order\":\"abcdefg\",\"pins\":[\"PD2\",\"PD3\",\"PD4\",\"PD5\",\"PD6\",\"PD7\",\"PB0\"],\"activeHigh\":true,\"engineSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"elfSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boardSha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"digits\":[0,1,2,3,4,5,6,7,8,9,0],\"masks\":[63,6,91,79,102,109,125,7,127,111,63]}"
+ }
+]

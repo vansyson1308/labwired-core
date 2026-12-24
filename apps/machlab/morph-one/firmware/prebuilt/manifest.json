@@ -1,0 +1,28 @@
+{
+  "schema": "machlab.morph-firmware/1",
+  "program": "chu-so",
+  "protocol": 1,
+  "status": "thử nghiệm, ngoài danh mục bài học",
+  "source": "chu_so_bay_doan.c",
+  "sourceSha256": "c54a872e4c97a9fd292c72d20a9162e09f952b32b23a60aa5c2ef2684dde9a45",
+  "toolchain": {
+    "gcc-avr": "1:7.3.0+Atmel3.7.0-1",
+    "avr-libc": "1:2.0.0+Atmel3.7.0-1",
+    "binutils-avr": "2.26.20160125+Atmel3.7.0-2"
+  },
+  "flags": [
+    "-mmcu=atmega328p",
+    "-Os",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fno-ident",
+    "-Wl,--build-id=none"
+  ],
+  "mcu": "atmega328p",
+  "cpuHz": 16000000,
+  "file": "chu-so.elf",
+  "bytes": 960,
+  "sha256": "c074be4ec807b1f7e4464f4b9f8f5b8eac9d235ade2ebc77d100f2bb0f55f4de"
+}

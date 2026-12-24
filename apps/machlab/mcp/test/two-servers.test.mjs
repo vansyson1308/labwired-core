@@ -75,6 +75,25 @@ describe('chế độ bắt buộc: mọi ca này đều phải đỏ', { concur
   });
 });
 
+describe('luồng chữ số, chế độ bắt buộc', { concurrency: 4 }, () => {
+  const cases = [
+    ['CAD chưa có công cụ chữ số', 'good', 'skipped', /thiếu cad_create_digit/],
+    ['máy chủ giả làm đúng hết', 'digit', 'unproven', /Không có checkout CAD3D/],
+    ['sai một đoạn ở mẫu 7', 'digit-one-segment', 'failed', /^Bảy đoạn mẫu 7, 0-9-0:/],
+    ['đoạn xếp ngược g tới a', 'digit-reversed', 'failed', /^Bảy đoạn mẫu 1, 0-9-0:/],
+    ['chỉ ảnh mẫu 7 sai', 'digit-picture7', 'failed', /^Mặt nạ đọc bằng điểm ảnh, digit-0-9-0-mau-07\.png: nhận 127, cần 125/],
+    ['trang nằm ở máy khác', 'digit-far-page', 'failed', /^Mẫu 1: địa chỉ trang không nằm trên máy này/],
+    ['không cảnh báo mặt nạ lạ', 'digit-no-warning', 'failed', /^Cảnh báo của CAD về tệp bị sửa mẫu 7/],
+  ];
+  for (const [name, mode, status, reason] of cases) {
+    test(name, async () => {
+      const report = await go(withCad(mode), ['--require-real', '--flow', 'digit']);
+      assert.deepEqual([report.status, report.code, report.flow], [status, 1, 'digit'], report.reason);
+      assert.match(report.reason, reason);
+    });
+  }
+});
+
 describe('ngoài chế độ bắt buộc', { concurrency: 4 }, () => {
   test('thiếu CAD thì thoát 0 nhưng không bao giờ ghi passed', async () => {
     for (const [config, status] of [[{}, 'skipped'], [withCad('good'), 'unproven']]) {

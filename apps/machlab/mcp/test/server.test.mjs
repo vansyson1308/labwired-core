@@ -14,7 +14,7 @@ const APP = resolve(import.meta.dirname, '../..');
 const SAMPLES = [80, 49, 51, 48, 52, 20, 51, 49, 52, 48, 80];
 const WIDE = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0];
 const FLICKER = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0];
-const TOOLS = ['lab_capabilities', 'lab_compare_light', 'lab_export_trace', 'lab_list_presets', 'lab_run_light', 'lab_verify_trace'];
+const TOOLS = ['lab_capabilities', 'lab_compare_light', 'lab_export_segment_trace', 'lab_export_trace', 'lab_list_presets', 'lab_run_digit', 'lab_run_light', 'lab_verify_segment_trace', 'lab_verify_trace'];
 const sha = (x) => createHash('sha256').update(x).digest('hex');
 
 describe('máy chủ thật, client viết tay', () => {
@@ -58,7 +58,10 @@ describe('máy chủ thật, client viết tay', () => {
   test('khả năng và danh sách cấu hình', async () => {
     const caps = await ok('lab_capabilities');
     assert.deepEqual(caps.tools.toSorted(), TOOLS);
-    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }]);
+    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }, { schema: 'hsa.segment-trace', version: 1, produces: true }]);
+    assert.deepEqual([caps.digit.order, caps.digit.pins, caps.digit.activeHigh, caps.digit.maxDigits], ['abcdefg', ['PD2', 'PD3', 'PD4', 'PD5', 'PD6', 'PD7', 'PB0'], true, 24]);
+    assert.match(caps.digit.status, /Thử nghiệm.*không phải bo thật/);
+    assert.equal(caps.digit.elfSha256, sha(readFileSync(join(APP, 'morph-one/firmware/prebuilt/chu-so.elf'))));
     const { presets } = await ok('lab_list_presets');
     assert.equal(presets.length, 25);
     for (const p of presets) assert.equal(p.elfSha256, sha(readFileSync(join(APP, 'firmware/prebuilt', JSON.parse(readFileSync(join(APP, 'firmware/prebuilt/manifest.json'))).presets.find((x) => x.id === p.id).file))));
@@ -99,6 +102,25 @@ describe('máy chủ thật, client viết tay', () => {
     const fixture = JSON.parse(readFileSync(join(APP, 'tests/contracts/light-trace-v1/fixture-40-60.json')));
     assert.deepEqual([(await verify(fixture)).ok, (await verify(fixture)).status], [false, 'fixture']);
     for (const change of [{ version: 2 }, { lop: '8A' }, { samples: [] }, { outputs: 'x' }]) assert.deepEqual([(await verify(change)).ok, (await verify(change)).status], [false, 'invalid']);
+  });
+
+  test('chữ số bảy đoạn: chạy, xuất, kiểm', async () => {
+    const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+    const masks = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111, 63];
+    const run = await ok('lab_run_digit', { digits });
+    assert.deepEqual([run.masks, run.segments[1], run.segments[8], run.order], [masks, 'bc', 'abcdefg', 'abcdefg']);
+    const x = await ok('lab_export_segment_trace', { digits });
+    assert.deepEqual([x.sha256, x.trace.masks], [sha(x.text), masks]);
+    assert.deepEqual(JSON.parse(x.text), x.trace);
+    const verify = (change) => ok('lab_verify_segment_trace', { trace: { ...x.trace, ...change } });
+    assert.equal((await verify({})).status, 'match');
+    const bad = await verify({ masks: masks.with(6, 124) });
+    assert.deepEqual([bad.ok, bad.status, bad.firstMismatch], [false, 'mismatch', 7]);
+    assert.equal((await verify(JSON.parse(readFileSync(join(APP, 'tests/contracts/segment-trace-v1/fixture-0-9-0.json'))))).status, 'fixture');
+    for (const change of [{ version: 2 }, { order: 'gfedcba' }, { activeHigh: false }, { masks: [128] }]) assert.equal((await verify(change)).status, 'invalid');
+    assert.equal((await ok('lab_verify_trace', { trace: x.trace })).status, 'invalid', 'hai hợp đồng không lẫn nhau');
+    for (const wrong of [[], Array(25).fill(1), [10], [-1], [1.5], ['1'], 'x']) await refused('lab_run_digit', { digits: wrong }, /validation/i);
+    await refused('lab_run_digit', { digits, elf: 'x' }, /Unrecognized key/);
   });
 
   test('từ chối cấu hình lạ, tham số lạ, đầu vào ngoài giới hạn', async () => {
@@ -165,7 +187,7 @@ test('thiếu engine: thoát với lỗi rõ ở stderr, không in gì ra stdout
   const dir = mkdtempSync(join(tmpdir(), 'mcp-thieu-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const app = join(dir, 'apps/machlab');
-  for (const part of ['src', 'tools', 'firmware', 'package.json', 'mcp']) cpSync(join(APP, part), join(app, part), { recursive: true });
+  for (const part of ['src', 'tools', 'firmware', 'morph-one', 'package.json', 'mcp']) cpSync(join(APP, part), join(app, part), { recursive: true });
   // Worker nhập engine/ khi chạy, còn máy chủ phải dừng trước đó.
   const c = new RawClient(process.execPath, [join(app, 'mcp/server.mjs')]);
   assert.equal((await c.exited).code, 1);
