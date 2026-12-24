@@ -15,20 +15,21 @@ concurrency:
 
 jobs:
   do:
-    name: dò ${{ matrix.host }}
+    name: dò ${{ matrix.dll }}
     runs-on: windows-2025
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        host: [x86_64-pc-windows-gnu, x86_64-pc-windows-gnullvm]
+        dll: [gnu, llvm]
     defaults:
       run:
         shell: pwsh
     steps:
       - name: Dựng với PATH chỉ có Windows và git
         env:
-          HOST: ${{ matrix.host }}
+          HOST: x86_64-pc-windows-gnu
+          DLL: ${{ matrix.dll }}
         run: |
           $git = Split-Path (Get-Command git).Source
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$git"
@@ -38,8 +39,12 @@ jobs:
           $c = Get-Date
           Invoke-WebRequest https://static.rust-lang.org/rustup/archive/1.29.4/x86_64-pc-windows-gnu/rustup-init.exe -OutFile "$t\rustup-init.exe" -UseBasicParsing
           if ((Get-FileHash "$t\rustup-init.exe").Hash -ne '3363f8d4543cb7fc4fccd01acfd3cab48d17d6c2243e4fd8e8cc82db71ad5def') { throw 'sai ma' }
-          & "$t\rustup-init.exe" -y --no-modify-path --profile minimal --default-host $env:HOST --default-toolchain 1.99.0
+          & "$t\rustup-init.exe" -y --no-modify-path --profile minimal --default-host $env:HOST --default-toolchain 1.99.0 -c llvm-tools
           if ($LASTEXITCODE) { exit 1 }
+          $lib = "$t\rustup\toolchains\1.99.0-$env:HOST\lib\rustlib\$env:HOST\bin"
+          Get-ChildItem $lib -Recurse -File | Select-Object Name, Length
+          New-Item -ItemType Directory "$t\dll" | Out-Null
+          if ($env:DLL -eq 'llvm') { Copy-Item "$lib\llvm-ar.exe" "$t\dll\dlltool.exe"; Copy-Item "$lib\*.dll" "$t\dll"; $env:PATH = "$t\dll;$env:PATH" } else { $env:PATH = "$lib\self-contained;$env:PATH" }
           "rust: $(((Get-Date) - $c).TotalSeconds) s"
           git -c core.autocrlf=false -c core.longpaths=true clone -q --filter=blob:none --no-checkout https://github.com/vansyson1308/cad3d.git "$t\cad3d"
           git -C "$t\cad3d" -c core.autocrlf=false checkout -q --detach d00a74f0e853962c9279cf63812d5aa567ff0f5a
