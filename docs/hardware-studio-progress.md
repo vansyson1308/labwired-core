@@ -105,8 +105,10 @@ cd apps/machlab && npm run export:segment-trace && node --test test/segment-trac
 | 23/12/2026 | `e4c4eb3e` | `17d37d3f`, `8967f047` | `npm run integration:digit` | `skipped`: CAD chưa có `cad_create_digit`, `cad_import_segment_trace`, `cad_digit_frame` |
 | 24/12/2026 | `f8b7b280` | `162f58f4` | `npm run integration:digit`, bản cũ, chưa đọc điểm ảnh | `passed`, 26 khung |
 | 24/12/2026 | `f8b7b280` | `162f58f4` | `morph.mjs` của CAD3D, rồi `verify_morph.py --full` | `passed`: 26 ảnh MCP và 26 ảnh trang, 52/52 mã băm ảnh đúng |
+| 24/12/2026 | `4903caa9` | `162f58f4` | `npm run integration:digit`, có đọc điểm ảnh | `passed`, 32 khung (máy Linux) |
+| 24/12/2026 | `4903caa9` | `162f58f4` | `morph.mjs`, `verify_morph.py --full`, `confirm.mjs` | `passed`, 52/52 mã băm ảnh đúng (máy Linux) |
 
-Kịch bản sau các lần trên: đọc từng thanh bằng điểm ảnh, thêm chuỗi `8 0 8 6 1 9`, sửa một bit ở mẫu 7 với SHA tính lại, và 77 tệp trái hợp đồng (45 của CAD3D, 32 của Mạch Lab). Kết quả ở commit mới xem mô tả của PR 4, vì tệp này không thể ghi SHA của chính nó.
+Kịch bản sau các lần trên: đọc từng thanh bằng điểm ảnh, thêm chuỗi `8 0 8 6 1 9`, sửa một bit ở mẫu 7 với SHA tính lại, và 77 tệp trái hợp đồng (45 của CAD3D, 32 của Mạch Lab). Kết quả CI ở commit mới xem mô tả của PR 4, vì tệp này không thể ghi SHA của chính nó. `4903caa9` không có lượt CI: lúc đẩy, GitHub Actions không tạo lượt chạy nào.
 
 Mã SHA-256 của tín hiệu do CAD3D lưu khác tín hiệu do CI của Mạch Lab tạo, vì `engineSha256` ghi trong tệp khác nhau: hai bản dựng WebAssembly không giống nhau từng byte. `digits` và `masks` giống nhau. Không sửa tệp nào cho khớp.
 
