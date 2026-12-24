@@ -67,7 +67,7 @@ function launch(home, { dir = root, env = {} } = {}) {
   const system = windows ? `${process.env.SystemRoot}\\System32;${process.env.SystemRoot};${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0` : '/usr/bin:/bin';
   const options = { cwd: tmpdir(), env: { ...base, PATH: system, HARDWARE_STUDIO_DATA: home, HARDWARE_STUDIO_NO_OPEN: '1', ...env }, stdio: 'ignore', windowsHide: true };
   const child = windows
-    ? spawn(process.env.ComSpec, ['/d', '/s', '/c', `"${join(dir, 'Start-Hardware-Studio.cmd')}"`], { ...options, windowsVerbatimArguments: true })
+    ? spawn(process.env.ComSpec, ['/d', '/s', '/c', `""${join(dir, 'Start-Hardware-Studio.cmd')}""`], { ...options, windowsVerbatimArguments: true })
     : spawn(join(dir, 'app/node/node'), [join(dir, 'app/lab/apps/hardware-demo/start.mjs')], options);
   return new Promise((done) => { child.on('exit', (code) => done(code)); });
 }

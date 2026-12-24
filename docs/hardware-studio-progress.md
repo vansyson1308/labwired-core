@@ -10,6 +10,7 @@ Phạm vi: Mạch Lab (`apps/machlab`), tín hiệu đèn cho CAD3D và MCP. C�
 | C. MCP qua STDIO | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | Đạt, CI xem thẻ Checks |
 | D. Hai MCP thật với nhau | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | **Đạt với CAD3D thật**, Linux; CI xem thẻ Checks |
 | E. MORPH ONE, một chữ số bảy đoạn | `claude/machlab-morph-one` | [PR 4](https://github.com/vansyson1308/labwired-core/pull/4), nháp | Đạt với CAD3D thật `162f58f4`; CI xem thẻ Checks |
+| F. Bản xem thử Windows x64 | `claude/hardware-studio-demo`, từ nhánh E | Chưa mở PR, theo đặc tả vòng 5 | Đạt trên Linux; kết quả Windows xem workflow `hardware-studio-demo` |
 
 PR của A và B nhắm vào nhánh của PR 1; PR của C và D nhắm vào nhánh A và B; PR của E nhắm vào nhánh C và D. Thứ tự gộp: A/B, C/D, E, sau PR 1. Không gộp tự động.
 
@@ -109,6 +110,33 @@ cd apps/machlab && npm run export:segment-trace && node --test test/segment-trac
 Kịch bản sau các lần trên: đọc từng thanh bằng điểm ảnh, thêm chuỗi `8 0 8 6 1 9`, sửa một bit ở mẫu 7 với SHA tính lại, và 77 tệp trái hợp đồng (45 của CAD3D, 32 của Mạch Lab). Kết quả ở commit mới xem mô tả của PR 4, vì tệp này không thể ghi SHA của chính nó.
 
 Mã SHA-256 của tín hiệu do CAD3D lưu khác tín hiệu do CI của Mạch Lab tạo, vì `engineSha256` ghi trong tệp khác nhau: hai bản dựng WebAssembly không giống nhau từng byte. `digits` và `masks` giống nhau. Không sửa tệp nào cho khớp.
+
+## F. Bản xem thử Windows x64
+
+Một ZIP: giải nén, bấm đúp, gõ dãy số, xem bảy thanh lật theo firmware. Chi tiết: [`apps/hardware-demo`](../apps/hardware-demo/README.md).
+
+Kết quả chạy trên Linux ngày 24/12/2026, mã nguồn trên nền `4903caa9`, CAD3D `162f58f4`:
+
+| Phép kiểm | Kết quả |
+|---|---|
+| `npm test` trong `apps/hardware-demo` | 36/36, gồm 100 cặp chữ số bằng firmware thật và khung bị xé giữa hai cổng |
+| `e2e/driver.mjs` trên gói dựng bằng `package/build.mjs`, thư mục có dấu và khoảng trắng | Đạt: 32 mẫu chữ số và 22 khung đèn, đều đọc bằng điểm ảnh; tệp sửa mẫu 7; mất CAD3D; tắt ngang; mở hai lần; thiếu và sai ELF |
+
+Thời gian máy tính ở lần đó, mili giây, không phải thời gian vật lý:
+
+| Bước | p50 | p95 |
+|---|---|---|
+| Mở tới khi sẵn sàng (3 lần) | 1.045 | 1.353 |
+| Firmware chữ số (5 lần) | 22 | 423 |
+| Chạy lại để kiểm (5 lần) | 10 | 23 |
+| Một khung chữ số có ảnh (38 khung) | 323 | 355 |
+| Một khung đèn có ảnh (22 khung) | 372 | 414 |
+
+Với 3 hoặc 5 lần đo, p95 chính là lần chậm nhất.
+
+Bản Linux chỉ dùng để thử kịch bản, không chứng minh gói Windows. Bằng chứng Windows là lượt chạy của workflow, vì tệp này không thể ghi SHA của chính nó.
+
+Engine WebAssembly có 1.484 byte trích từ boot ROM của ESP32. Bản xem thử không dùng đoạn đó, nhưng phải giải quyết quyền phân phối trước khi phát hành công khai: [`CAN-XEM-LAI.txt`](../apps/hardware-demo/package/CAN-XEM-LAI.txt).
 
 ## Chưa có bằng chứng
 
