@@ -5,8 +5,10 @@ VIỆC PHẢI GIẢI QUYẾT TRƯỚC KHI PHÁT HÀNH CÔNG KHAI
    (crates/core/roms/esp32/brom_console.bin trong labwired-core). Lệnh npm run engine dò
    lại tệp .wasm và dừng nếu còn thấy. Engine dịch theo cách khác vẫn có đoạn này.
 
-2. Một số crate Rust không kèm tệp giấy phép.
-   Danh sách ở đầu rust-labwired-wasm.txt. Chúng khai SPDX là MIT, Apache-2.0 hoặc cả hai.
+2. Một crate Rust không có tệp giấy phép: void 1.0.2.
+   Gói khai MIT nhưng không kèm nguyên văn và không ghi nó dựng từ commit nào. Repo gốc
+   có LICENSE-MIT ở nhánh chính, thêm sau bản 1.0.2; cần người xem quyết định có dùng
+   được không. Tám crate khác thiếu tệp đã được bù bằng bản lấy từ repo gốc.
 
 3. Chữ ký số.
    Các tệp .exe chưa ký.
