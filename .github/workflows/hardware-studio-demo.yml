@@ -89,6 +89,9 @@ jobs:
       - run: npm run engine
       - run: npm ci
         working-directory: apps/machlab/mcp
+      - name: "Hồi quy engine: 155 câu trả lời của firmware không đổi"
+        working-directory: apps/machlab/mcp
+        run: node --test test/hoi-quy.test.mjs
       - name: Phép thử của ứng dụng
         working-directory: apps/hardware-demo
         run: npm test
