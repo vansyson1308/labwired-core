@@ -71,7 +71,7 @@ const asks = {
 
 1. Liệt kê mọi kích thước, gốc tọa độ, hướng trục, và chỗ nào chưa chắc hay còn thiếu. Thiếu số thì hỏi tôi, đừng tự điền. Nếu không mở được ảnh, nói thẳng.
 2. Dùng MCP hardware-studio-cad. Gọi cad_capabilities trước; dataFolder phải là ${shop().folder}. Nếu khác, dừng lại và báo tôi.
-3. Lập dự án tấm mới tên “${name}”. Gửi đủ 13 số của tấm, cụm A và cụm B trong một lần: cad_create_plate tự điền số nào bạn bỏ sót mà không báo. Cho tôi xem bảng số, tọa độ từng lỗ và hình. Chưa lưu mốc.
+3. Lập dự án tấm mới tên “${name}”. Gửi đủ 13 số của tấm, cụm A và cụm B trong một lần: cad_create_plate tự điền số nào bạn bỏ sót rồi liệt kê ở startingValues. Nêu tên mọi số trong danh sách đó cho tôi, đừng coi là số của bản vẽ. Cho tôi xem bảng số, tọa độ từng lỗ và hình. Chưa lưu mốc.
 4. Chờ tôi đối chiếu với ảnh và đồng ý. Sau đó mới lưu mốc R1 và xuất hồ sơ đã kiểm.
 5. Trả lại ID dự án, phiên bản, contentHash và đường dẫn tệp ZIP.`,
   go: (p) => `Mở dự án ${p.id} (“${p.name}”) qua MCP hardware-studio-cad. Gọi cad_capabilities trước; dataFolder phải là ${shop().folder}. Nếu khác, dừng lại và báo tôi.
@@ -168,7 +168,7 @@ function revisions(p, d) {
   const early = d && p.revisions.some((r) => r.contentHash === p.contentHash) && !approved;
   return [
     h('h2', { textContent: 'Mốc và hồ sơ' }),
-    h('p', { className: 'hint', textContent: 'Mốc đã lưu không đổi được nữa. Hồ sơ gồm STEP, bảng lỗ, bản vẽ soát và mã kiểm; “đạt” chỉ nói hình học danh nghĩa, chưa phải duyệt gia công.' }),
+    h('p', { className: 'hint', textContent: 'Mốc đã lưu không đổi được nữa. Hồ sơ gồm STEP, DXF, bảng lỗ, bản vẽ soát và mã kiểm; “đạt” chỉ nói hình học danh nghĩa, chưa phải duyệt gia công.' }),
     early && h('p', { className: 'bad', textContent: 'Mốc này được lưu khi bạn chưa duyệt bảng số ở trên. Đối chiếu trước khi dùng.' }),
     p.revisions.length > 0 && h('div', { className: 'wide' }, h('table', { id: 'revision-list' }, h('tbody', {}, ...p.revisions.map((r) => {
       const made = p.exports.findLast((e) => e.revision === r.id);

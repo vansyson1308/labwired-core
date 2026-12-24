@@ -245,9 +245,11 @@ await trial(async () => {
   assert.equal((await stateOf(app.port)).workshop.projects.filter((p) => p.name.includes(variant.id)).length, 0);
   await shot(page, '07-thieu-so');
   const forgot = await one.call('cad_create_plate', { name: `HS-07 ${variant.id}`, set: { ...SET07, 'plate.thickness': undefined } });
+  const invented = Object.keys(forgot.startingValues);
+  assert.ok(invented.includes('plate.thickness') && !invented.some((k) => k !== 'plate.thickness' && k in SET07), JSON.stringify(invented));
   await page.locator('#figures').waitFor({ timeout: 15000 });
   assert.match(await page.locator('[data-figure="plate.thickness"]').innerText(), /trùng số CAD3D tự điền/);
-  step('Nhập tay thiếu độ dày: gọi đúng tên số thiếu, không tạo gì. Client bỏ sót: bảng duyệt đánh dấu dòng CAD3D tự điền', { filled: forgot.draft.spec.plate.thickness });
+  step('Nhập tay thiếu độ dày: gọi đúng tên số thiếu, không tạo gì. Client bỏ sót: CAD3D nêu tên số nó tự điền, bảng duyệt đánh dấu dòng đó', { filled: forgot.draft.spec.plate.thickness });
 
   // 9. Chiều ngược lại, trên bản vẽ biến thể, trong khi HS-06 vẫn mở ở thẻ khác.
   const other = forgot.project;
