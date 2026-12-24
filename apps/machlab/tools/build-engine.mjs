@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 // Dịch crates/wasm bằng wasm-pack, đúng cấu hình release của repo, vào engine/.
-// Không sửa gì trong core. Cần wasm-pack 0.13.1 và target wasm32-unknown-unknown.
+// Tắt tính năng mặc định esp32-rom-console: bài học chỉ chạy ATmega328P, nên engine này
+// không mang ROM có bản quyền của Espressif. Dịch xong thì dò lại trong tệp .wasm.
+// Cần wasm-pack 0.13.1 và target wasm32-unknown-unknown.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
+import { romWindows } from './rom-scan.mjs';
 
 const APP = resolve(import.meta.dirname, '..');
 const REPO = resolve(APP, '../..');
@@ -33,6 +36,14 @@ if (dirty) {
 // wasm-opt của gói npm binaryen nằm trong node_modules/.bin.
 const env = { ...process.env, PATH: `${join(APP, 'node_modules/.bin')}${delimiter}${process.env.PATH}` };
 rmSync(OUT, { recursive: true, force: true });
-execFileSync('wasm-pack', ['build', 'crates/wasm', '--target', 'web', '--release', '--no-typescript', '--no-pack', '--out-dir', OUT], { cwd: REPO, env, stdio: 'inherit' });
-writeFileSync(join(OUT, 'engine.json'), `${JSON.stringify({ commit }, null, 2)}\n`);
-console.log(`engine/ xong: ${statSync(join(OUT, 'labwired_wasm_bg.wasm')).size} byte, commit ${commit}`);
+execFileSync('wasm-pack', ['build', 'crates/wasm', '--target', 'web', '--release', '--no-typescript', '--no-pack', '--out-dir', OUT, '--', '--no-default-features'], { cwd: REPO, env, stdio: 'inherit' });
+
+const wasm = join(OUT, 'labwired_wasm_bg.wasm');
+const found = romWindows(readFileSync(join(REPO, 'crates/core/roms/esp32/brom_console.bin')), readFileSync(wasm));
+if (found.length) {
+  rmSync(OUT, { recursive: true });
+  console.error(`Engine vẫn chứa ROM ESP32 của Espressif: ${found.length} đoạn 16 byte, đoạn đầu ở byte ${found[0]} của brom_console.bin. Đã xóa engine/.`);
+  process.exit(1);
+}
+writeFileSync(join(OUT, 'engine.json'), `${JSON.stringify({ commit, esp32Rom: false }, null, 2)}\n`);
+console.log(`engine/ xong: ${statSync(wasm).size} byte, không có ROM ESP32, commit ${commit}`);
