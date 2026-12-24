@@ -51,8 +51,11 @@ jobs:
           git -C "$t\cad3d" -c core.autocrlf=false checkout -q --detach d00a74f0e853962c9279cf63812d5aa567ff0f5a
           Set-Location "$t\cad3d\apps"
           $env:RUSTUP_TOOLCHAIN = "1.99.0-$env:HOST"
+          # GNU ld đọc hỏng thư viện nhập kiểu ngắn của LLVM: dịch được, chạy thì ACCESS_VIOLATION. lld đọc đúng.
+          $us = [char]0x1f
+          $env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static', '-C', 'link-arg=-fuse-ld=lld', '-C', "link-arg=-B$lib\gcc-ld") -join $us
           $c = Get-Date
-          & "$t\cargo\bin\cargo.exe" build --release --locked -p cad3d-mcp -p plate-studio --target-dir "$t\target" --config "target.$env:HOST.rustflags=['-C','target-feature=+crt-static']"
+          & "$t\cargo\bin\cargo.exe" build --release --locked -p cad3d-mcp -p plate-studio --target-dir "$t\target" 
           if ($LASTEXITCODE) { exit 1 }
           "build: $(((Get-Date) - $c).TotalSeconds) s"
           Get-ChildItem "$t\target\release\*.exe" | Select-Object Name, Length
@@ -60,6 +63,6 @@ jobs:
           & "$t\target\release\plate-studio.exe" --help
           "ma: $LASTEXITCODE"
           $c = Get-Date
-          & "$t\cargo\bin\cargo.exe" test --release --locked --target-dir "$t\target"
+          & "$t\cargo\bin\cargo.exe" test --release --locked --no-fail-fast --target-dir "$t\target"
           "test: $LASTEXITCODE $(((Get-Date) - $c).TotalSeconds) s"
           exit $LASTEXITCODE
