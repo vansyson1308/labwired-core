@@ -13,12 +13,12 @@ PASS chỉ ghi cho điều đã chạy và có link hoặc lệnh chạy lại. 
 | Nguyên nhân Chrome chặn gói R6 | **CHƯA RÕ** | [Tài liệu điều tra](round7-download-investigation.md) | Chủ máy xem `chrome://downloads`, `chrome://policy`, Lịch sử bảo vệ. Không tải lại |
 | Đối chiếu tĩnh gói R6 | PASS | [Lượt 51646408772](https://github.com/vansyson1308/labwired-core/actions/runs/51646408772): 1.613 tệp, không thấy điều gì lệch | Không. Đây không phải kết luận an toàn |
 | Defender trên gói R6 | PASS, chỉ với chữ ký tại máy | Cùng lượt: engine 1.1.26110.10, chữ ký 1.467.152.0 | Không |
-| Ứng dụng: chọn một client hoặc nhập tay | PASS | [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285), phép `design` và `clients` | Người thật dùng thử, sau khi có gói được duyệt |
-| Gói vòng 7: đối chiếu tĩnh, Defender | PASS, chỉ với chữ ký tại máy | [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285), job "đối chiếu và quét" | Quét lại khi đổi byte |
-| Gói vòng 7: thử trên Windows Server 2025 | PASS | [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285): `driver`, `design`, `cold`, `clients` | Windows Server không thay cho Windows 10/11 |
-| Duyệt trên trang CAD3D, nối thật | PASS trên Linux và Windows Server, với CAD3D `1136db53` | Phép `design` của cùng lượt, xem [mục CAD3D vòng 7](#cad3d-vòng-7) | Phép thử bấm nút duyệt, chưa có người dùng thật nào thử |
+| Ứng dụng: chọn một client hoặc nhập tay | PASS | [lượt 51665000418](https://github.com/vansyson1308/labwired-core/actions/runs/51665000418), phép `design` và `clients` | Người thật dùng thử, sau khi có gói được duyệt |
+| Gói vòng 7: đối chiếu tĩnh, Defender | PASS, chỉ với chữ ký tại máy | [lượt 51665000418](https://github.com/vansyson1308/labwired-core/actions/runs/51665000418), job "đối chiếu và quét" | Quét lại khi đổi byte |
+| Gói vòng 7: thử trên Windows Server 2025 | PASS | [lượt 51665000418](https://github.com/vansyson1308/labwired-core/actions/runs/51665000418): `driver`, `design`, `cold`, `clients` | Windows Server không thay cho Windows 10/11 |
+| Duyệt trên trang CAD3D, nối thật | PASS trên Linux và Windows Server, với CAD3D `d00a74f0` | Phép `design` của cùng lượt, xem [mục CAD3D vòng 7](#cad3d-vòng-7) | Phép thử bấm nút duyệt, chưa có người dùng thật nào thử |
 | Nhập bản sao tấm, LightDock và chữ số từ kho vòng 6 | PASS trên Linux và Windows Server | Phép `design` của cùng lượt | Không |
-| CAD3D trong gói | **Ứng viên**, chưa phải bản bàn giao | Phía CAD3D còn chờ lượt Windows của họ và một lượt soát độc lập phần duyệt | Mã đổi thì ghim lại và chạy lại toàn bộ |
+| CAD3D trong gói | **Ứng viên**, chưa phải bản bàn giao | Lượt soát độc lập phần duyệt đã xong và đã sửa mã. Phía CAD3D còn chờ CI của họ trên đúng commit này | Mã đổi thì ghim lại và chạy lại toàn bộ |
 | Tải bằng Chrome trên Windows 10 và 11 | **BLOCKED** | Không có máy Windows 10/11. Tải qua API hay CI không được tính | Người được phép làm theo [danh mục kiểm](round7-chrome-checklist.md) |
 | SmartScreen lúc mở | **BLOCKED** | Như trên | Chỉ làm sau khi tải hợp lệ |
 | Chữ ký số | **BLOCKED**, UNSIGNED | `cad3d-mcp.exe`, `plate-studio.exe` chưa ký; `node.exe` có chữ ký hợp lệ của OpenJS Foundation | Chủ dự án quyết định danh tính nhà phát hành và hạ tầng ký. Không gửi khóa cho ai |
@@ -52,13 +52,13 @@ Nằm ở `thu-ai/so-sanh/`, ngoài thư mục ứng dụng. Nó tạo kho riên
 
 ## Phép thử đã chạy
 
-Trên Windows Server 2025, thư mục chỉ đọc, đường dẫn có tiếng Việt và dấu nháy, tường lửa chặn ba tệp chạy gọi ra ngoài. [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285), Lab `a4c0b7173a7e4791e6c411f1197c790133773bb1`, CAD3D `1136db5309789468036f96413000e2e88fe58558`, ZIP 56.679.195 byte, SHA-256 `6bdf0abbe7a0e5b006f23118c9724955d57dcd3a9b5f53d13a2dfebd61f8e224`. Defender: engine 1.1.26110.10, chữ ký 1.467.152.0.
+Trên Windows Server 2025, thư mục chỉ đọc, đường dẫn có tiếng Việt và dấu nháy, tường lửa chặn ba tệp chạy gọi ra ngoài. [lượt 51665000418](https://github.com/vansyson1308/labwired-core/actions/runs/51665000418), Lab `ae5ec00ca1f80f5450fe98c6258b37389534cd78`, CAD3D `d00a74f0e853962c9279cf63812d5aa567ff0f5a`, ZIP 56.691.973 byte, SHA-256 `296c0c21cc1a45438937da9bbdc19aef85d9171b7b1704edd7dd8431b9600476`. Defender: engine 1.1.26110.10, chữ ký 1.467.152.0.
 
 | Phép thử | Kết quả |
 |---|---|
 | `driver` | 32 mẫu chữ số, 22 khung đèn, sửa một bit bị bắt đúng mẫu, mất tiến trình, thiếu hoặc sai ELF |
 | `design` | Lập dự án, chưa duyệt thì không lưu được, duyệt trên trang CAD3D, R1 còn nguyên sau R2, dời cụm B tới (16, 10) báo A.NE cắt B.NE, xung đột hai client, kho chỉ đọc, 808619, nhập bản sao tấm, đèn, chữ số từ kho vòng 6 |
-| `cold` | 30 lần mở nguội, không lần nào hỏng, trung vị 1.620 ms |
+| `cold` | 30 lần mở nguội, không lần nào hỏng, trung vị 1.659 ms |
 | `clients` | Thêm, kiểm, gỡ bằng PowerShell 5.1 và 7 với Claude Code 2.1.358 và Codex CLI 0.180.0, trong hồ sơ tạm. Không có AI nào chạy |
 | Gọi ra ngoài | 0 lần ở cả bốn máy |
 | `npm test` của ứng dụng | 72/72 trên Linux và trên Windows |
@@ -68,7 +68,16 @@ Người bấm nút duyệt trong phép `design` là chương trình thử, khô
 
 ## CAD3D vòng 7
 
-Commit `1136db5309789468036f96413000e2e88fe58558`, nhánh `claude/round7-approval`. Bản `0433f9f1` trước đó khai nhập được LightDock và chữ số nhưng trả 404, nên không được ghim. Phía CAD3D xác nhận đó là lỗi của họ và đã sửa.
+Commit `d00a74f0e853962c9279cf63812d5aa567ff0f5a`, nhánh `claude/round7-approval`.
+
+- `0433f9f1` khai nhập được LightDock và chữ số nhưng trả 404. Không được ghim. Phía CAD3D xác nhận là lỗi của họ và đã sửa.
+- `1136db53` đạt trọn trên Windows ở [lượt 51657975285](https://github.com/vansyson1308/labwired-core/actions/runs/51657975285).
+- `d00a74f0` thay cho nó sau một lượt soát độc lập của phía CAD3D: theo họ, mười lỗi quanh bước duyệt, chín đã sửa, một là giới hạn. Mọi phép thử dưới đây đã chạy lại với bản này.
+
+Giới hạn của bước duyệt, theo hợp đồng của CAD3D:
+
+- AI đi qua MCP không duyệt được. Một chương trình có quyền chạy lệnh hoặc điều khiển trình duyệt thay người dùng thì bấm được nút đó.
+- Trên máy dùng chung, chương trình của tài khoản hệ điều hành khác đang chạy cùng lúc cũng gửi được lời duyệt.
 
 | Điều kiểm | Linux | Windows Server |
 |---|---|---|
