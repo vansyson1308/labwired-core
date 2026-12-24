@@ -4,50 +4,73 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Problem } from './studio.mjs';
+import { MAX_IMAGE } from './drawings.mjs';
+import { Problem } from './problem.mjs';
 
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', png: 'image/png' };
-const WEB = new Map(['index.html', 'app.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', png: 'image/png', zip: 'application/zip' };
+const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'connect.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
 const SAFE = {
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
 };
 const MAX_BODY = 200 * 1024;
 
-async function bodyOf(req) {
+async function bytesOf(req, most) {
   const parts = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size <= MAX_BODY) parts.push(chunk); // phần thừa đọc rồi bỏ, để câu trả lời còn tới được trang
+    if (size <= most) parts.push(chunk); // phần thừa đọc rồi bỏ, để câu trả lời còn tới được trang
   }
-  if (size > MAX_BODY) throw new Problem('input', 'Dữ liệu gửi lên quá lớn.');
+  if (size > most) throw new Problem('input', 'Dữ liệu gửi lên quá lớn.');
+  return Buffer.concat(parts);
+}
+async function bodyOf(req) {
+  const text = (await bytesOf(req, MAX_BODY)).toString('utf8');
   let value;
-  try { value = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { /* báo ở dưới */ }
+  try { value = JSON.parse(text); } catch { /* báo ở dưới */ }
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Problem('input', 'Yêu cầu không đọc được.');
   return value;
 }
 
-/** @param {{studio: import('./studio.mjs').Studio, about: object, instance: string, port?: number, quit: () => void}} options */
-export function serve({ studio, about, instance, port = 0, quit }) {
+/** @param {{studio: import('./studio.mjs').Studio, workshop?: import('./workshop.mjs').Workshop, connect?: import('./connect.mjs').Connect, about: object, instance: string, port?: number, quit: () => void}} options */
+export function serve({ studio, workshop, connect, about, instance, port = 0, quit }) {
   const pages = new Set();
-  const state = () => `data: ${JSON.stringify({ about, ...studio.state })}\n\n`;
+  const whole = () => ({ about, ...studio.state, ...(workshop && { workshop: workshop.state }), ...(connect && { connect: connect.state }) });
+  const state = () => `data: ${JSON.stringify(whole())}\n\n`;
   let queued = false;
-  studio.on('change', () => {
+  const changed = () => {
     if (queued) return;
     queued = true;
     setImmediate(() => { queued = false; const s = state(); for (const page of pages) page.write(s); });
-  });
+  };
+  for (const source of [studio, workshop, connect]) source?.on('change', changed);
 
   const actions = {
     '/api/run': (body) => ({ run: studio.run(body).id }),
     '/api/stop': () => { studio.stop(); return {}; },
     '/api/restart': ({ part }) => {
-      if (!['lab', 'cad'].includes(part)) throw new Problem('input', 'Không có phần này.');
+      if (!['lab', 'cad', ...(workshop ? ['store'] : [])].includes(part)) throw new Problem('input', 'Không có phần này.');
       studio.start(part);
       return {};
     },
     '/api/quit': () => { setTimeout(quit, 50); return {}; },
+    ...(workshop && {
+      '/api/refresh': async () => { await workshop.refresh(); return {}; },
+      '/api/link': async (body) => { workshop.link(body); return {}; },
+      '/api/create': (body) => workshop.create(body),
+      '/api/approve': async (body) => { await workshop.approve(body); return {}; },
+      '/api/revision': (body) => workshop.saveRevision(body),
+      '/api/export': (body) => workshop.export(body),
+      '/api/compare': (body) => workshop.compare(body),
+    }),
+    ...(connect && {
+      '/api/self-test': () => connect.selfTest(),
+      '/api/client': (body) => connect.check(body),
+      '/api/old': () => connect.findOld(),
+      '/api/import': (body) => connect.import(body),
+      '/api/open-old': (body) => connect.openOld(body),
+    }),
   };
 
   const server = createServer(async (req, res) => {
@@ -60,13 +83,19 @@ export function serve({ studio, about, instance, port = 0, quit }) {
       const path = new URL(req.url, `http://${here}`).pathname;
       if (req.method === 'POST') {
         if (req.headers.origin !== `http://${here}`) { json(403, { error: 'Chỉ nhận yêu cầu từ trang của ứng dụng.' }); return; }
+        if (workshop && path === '/api/drawing') {
+          let name = '';
+          try { name = decodeURIComponent(req.headers['x-ten-tep'] ?? ''); } catch { /* tên hỏng thì dùng tên chung */ }
+          json(200, { drawing: workshop.addDrawing(name, await bytesOf(req, MAX_IMAGE)).id });
+          return;
+        }
         if (!Object.hasOwn(actions, path)) { json(404, { error: 'Không có lệnh này.' }); return; }
-        json(200, actions[path](await bodyOf(req)));
+        json(200, await actions[path](await bodyOf(req)));
         return;
       }
       if (req.method !== 'GET') { json(405, { error: 'Không hỗ trợ.' }); return; }
       if (path === '/api/ping') { json(200, { app: 'hardware-studio', instance }); return; }
-      if (path === '/api/state') { json(200, { about, pages: pages.size, ...studio.state }); return; }
+      if (path === '/api/state') { json(200, { pages: pages.size, ...whole() }); return; }
       if (path === '/api/events') {
         res.writeHead(200, { ...SAFE, 'content-type': 'text/event-stream' });
         res.write(state());
@@ -76,6 +105,20 @@ export function serve({ studio, about, instance, port = 0, quit }) {
         return;
       }
       if (WEB.has(path)) { const file = WEB.get(path); send(200, file.split('.')[1], readFileSync(join(import.meta.dirname, 'web', file))); return; }
+      const own = workshop && /^\/(?:ban-ve\/(bv-[0-9a-f]+)|hinh\/([pdm]-[0-9a-f]+)\/([0-9a-f]{64})|ho-so\/([pdm]-[0-9a-f]+)\/(R\d+))$/.exec(path);
+      if (own) {
+        const [, drawing, project, hash, packed, revision] = own;
+        if (drawing) {
+          const bytes = workshop.drawings.read(workshop.drawings.get(drawing));
+          if (!bytes) throw new Problem('altered', 'Tệp ảnh đã bị xóa hoặc đã khác ảnh đã nhận.');
+          send(200, 'png', bytes);
+        } else if (project) send(200, 'png', await workshop.picture(project, hash));
+        else {
+          const { name, bytes } = workshop.packageOf(packed, revision);
+          send(200, 'zip', bytes, { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` });
+        }
+        return;
+      }
       const asked = /^\/runs\/([\w-]+)\/([\w-]+\.(png|json|html))$/.exec(path);
       const run = asked && studio.runs.get(asked[1]);
       if (run) { send(200, asked[3], readFileSync(join(run.folder, asked[2])), asked[3] === 'json' ? { 'content-disposition': `attachment; filename="${asked[2]}"` } : {}); return; }
@@ -84,6 +127,7 @@ export function serve({ studio, about, instance, port = 0, quit }) {
       if (res.headersSent) { res.destroy(); return; }
       if (error instanceof Problem) json(error.code === 'input' ? 400 : 409, { error: error.message, code: error.code });
       else if (error.code === 'ENOENT') json(404, { error: 'Không có tệp này.' });
+      else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error.code)) json(409, { error: `Không ghi được ${error.path ?? 'xuống đĩa'}: ${error.code === 'ENOSPC' ? 'đĩa đầy' : 'thư mục chỉ đọc hoặc thiếu quyền'}. Chưa có gì được lưu.`, code: 'disk' });
       else { console.error(error); json(500, { error: 'Ứng dụng gặp lỗi. Xem nhật ký.' }); }
     }
   });
@@ -91,7 +135,7 @@ export function serve({ studio, about, instance, port = 0, quit }) {
     server.once('error', failed);
     server.listen(port, '127.0.0.1', () => {
       const at = server.address().port;
-      done({ server, port: at, url: `http://127.0.0.1:${at}/`, close: () => { for (const page of pages) page.end(); server.close(); server.closeAllConnections(); } });
+      done({ server, port: at, pages: () => pages.size, url: `http://127.0.0.1:${at}/`, close: () => { for (const page of pages) page.end(); server.close(); server.closeAllConnections(); } });
     });
   });
 }

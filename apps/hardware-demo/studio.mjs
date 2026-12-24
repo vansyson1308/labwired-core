@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Session, Refused } from '../machlab/mcp/integration/session.mjs';
 import { checkPackage, packageRoot } from './layout.mjs';
+import { Problem } from './problem.mjs';
 import { reportPage } from './report.mjs';
 
 export const MAX_SAMPLES = 24;
@@ -20,14 +21,17 @@ const TOOLS = {
   lab: ['lab_list_presets', 'lab_export_trace', 'lab_verify_trace', 'lab_export_segment_trace', 'lab_verify_segment_trace'],
   cad: ['cad_capabilities', 'cad_open', 'cad_create_digit', 'cad_import_segment_trace', 'cad_digit_frame', 'cad_create_lightdock', 'cad_import_light_trace', 'cad_light_frame'],
 };
-const NAMES = { lab: 'Mạch Lab', cad: 'CAD3D' };
+/** Công cụ mà kho thiết kế và client ngoài cần, cho cả hai máy chủ. */
+export const DESIGN_TOOLS = ['cad_capabilities', 'cad_list_projects', 'cad_open', 'cad_create_plate', 'cad_propose', 'cad_preview', 'cad_evaluate', 'cad_compare', 'cad_apply', 'cad_save_revision', 'cad_export_verified'];
+TOOLS.store = DESIGN_TOOLS;
+/** `cad` là kho riêng của hai bài mẫu, nằm trong phiên; `store` là kho thiết kế của người dùng. */
+const NAMES = { lab: 'Mạch Lab', cad: 'CAD3D của bài mẫu', store: 'Kho thiết kế' };
+const ROLES = ['lab', 'cad', 'store'];
 /** Hai cổng của bảy chân: a đến f ở PORTD, g ở PORTB. */
 const PORT_D = 0b0111111;
 const PORT_B = 0b1000000;
 
-export class Problem extends Error {
-  constructor(code, message) { super(message); this.code = code; }
-}
+export { Problem };
 class Stopped extends Error {}
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const need = (ok, code, message) => { if (!ok) throw new Problem(code, message); };
@@ -61,10 +65,10 @@ export function readInput({ kind, digits, samples, text, sha256: sha }) {
 }
 
 /** Câu lỗi của máy chủ: CAD3D trả JSON, Mạch Lab trả "mã: câu". */
-function saidBy(error) {
+export function saidBy(error) {
   if (!(error instanceof Refused)) return error.message;
-  const text = error.message.slice(error.message.indexOf(': ') + 2);
-  return /"message":"((?:[^"\\]|\\.)*)"/.exec(text)?.[1] ?? text;
+  const text = error.body ?? error.message.slice(error.message.indexOf(': ') + 2);
+  try { return JSON.parse(text).error.message ?? text; } catch { return text; }
 }
 
 export const percentile = (values, p) => {
@@ -80,18 +84,29 @@ export class Studio extends EventEmitter {
   #count = 0;
 
   /**
-   * @param {{home: string, servers: Record<'lab'|'cad', {command: string, args: string[]}>, check?: () => Promise<{total: number, missing: string[], changed: string[]}>}} options
+   * @param {{home: string, servers: Record<'lab'|'cad'|'store', {command: string, args: string[]}>, check?: () => Promise<{total: number, missing: string[], changed: string[]}>}} options
    */
   constructor({ home, servers, check = packageRoot ? () => checkPackage() : null, timeoutMs = 60000 }) {
     super();
     Object.assign(this, { home, servers, check, timeoutMs });
-    this.parts = { files: { status: 'waiting' }, lab: { status: 'waiting' }, cad: { status: 'waiting' } };
+    this.roles = ROLES.filter((name) => name !== 'store' || servers.store);
+    this.parts = Object.fromEntries(['files', ...this.roles].map((name) => [name, { status: 'waiting' }]));
     this.runs = new Map();
     for (const dir of ['logs', 'runs']) mkdirSync(join(home, dir), { recursive: true });
   }
 
   get state() { return { parts: this.parts, run: this.#run }; }
   pidOf(name) { return this.#sessions[name]?.transport.pid ?? null; }
+
+  /** Gọi một công cụ ngoài các lần chạy bài mẫu. */
+  async call(name, tool, args = {}) {
+    const session = this.#sessions[name];
+    need(session && this.parts[name].status === 'ready', 'not-ready', `${NAMES[name]} chưa sẵn sàng.`);
+    try { return await session.call(tool, args); } catch (error) {
+      if (!(error instanceof Refused)) throw new Problem('lost', `${NAMES[name]} không trả lời: ${error.message}`);
+      throw Object.assign(new Problem('refused', saidBy(error)), { why: /"code":"(\w+)"/.exec(error.body)?.[1] });
+    }
+  }
 
   #part(name, status, say) {
     this.parts[name] = { status, ...(say && { say }) };
@@ -105,12 +120,12 @@ export class Studio extends EventEmitter {
       if (missing.length || changed.length) {
         const list = [...missing.map((f) => `thiếu ${f}`), ...changed.map((f) => `đã bị đổi: ${f}`)];
         this.#part('files', 'error', `Gói không còn nguyên (${list.slice(0, 3).join('; ')}${list.length > 3 ? `; và ${list.length - 3} tệp khác` : ''}). Giải nén lại từ tệp ZIP gốc.`);
-        for (const name of ['lab', 'cad']) this.#part(name, 'blocked', 'Chưa mở, vì gói không còn nguyên');
+        for (const name of this.roles) this.#part(name, 'blocked', 'Chưa mở, vì gói không còn nguyên');
         return;
       }
       this.#part('files', 'ready', `${total} tệp đúng mã SHA-256`);
     } else this.#part('files', 'source', 'Chạy từ mã nguồn, không có danh sách mã SHA-256');
-    await Promise.all(['lab', 'cad'].map((name) => this.start(name)));
+    await Promise.all(this.roles.map((name) => this.start(name)));
   }
 
   async start(name) {
@@ -121,7 +136,7 @@ export class Studio extends EventEmitter {
     const began = performance.now();
     this.#count += 1;
     const log = `${name}-${this.#count}.txt`;
-    const session = new Session(name, { command, args, cwd: this.home }, { log: join(this.home, 'logs', log), timeoutMs: this.timeoutMs });
+    const session = new Session(name, { command, args, cwd: this.home }, { log: join(this.home, 'logs', log), timeoutMs: this.timeoutMs, name: 'hardware-studio' });
     let words = '';
     session.transport.stderr.on('data', (chunk) => { words = (words + chunk).slice(-600); });
     this.#sessions[name] = session;
@@ -129,14 +144,14 @@ export class Studio extends EventEmitter {
       await session.open();
       const missing = TOOLS[name].filter((t) => !session.tools.includes(t));
       need(!missing.length, 'tools', `${NAMES[name]} thiếu công cụ ${missing.join(', ')}`);
-      if (name === 'cad') {
+      if (name !== 'lab') {
         const can = await session.call('cad_capabilities');
         need(can.segmentTrace?.version === 1 && can.lightTrace?.version === 1, 'contract', 'CAD3D không hỗ trợ hợp đồng tín hiệu phiên bản 1');
       }
       if (this.#closing) { await session.close(); return; }
       session.client.onclose = () => this.#lost(name, session);
       this.#part(name, 'ready', `Sẵn sàng sau ${((performance.now() - began) / 1000).toFixed(1)} giây`);
-      this.parts[name].ms = Math.round(performance.now() - began);
+      Object.assign(this.parts[name], { ms: Math.round(performance.now() - began), pid: session.transport.pid });
     } catch (error) {
       await session.close();
       if (this.#closing) return;
@@ -150,7 +165,7 @@ export class Studio extends EventEmitter {
     delete this.#sessions[name];
     if (name === 'cad') this.#projects = {};
     this.#part(name, 'lost', `Tiến trình ${NAMES[name]} đã dừng ngoài ý muốn`);
-    if (this.#run?.status === 'running') this.#end(this.#run, 'failed', `Mất tiến trình ${NAMES[name]} giữa chừng. Bấm Mở lại rồi chạy lại.`);
+    if (name !== 'store' && this.#run?.status === 'running') this.#end(this.#run, 'failed', `Mất tiến trình ${NAMES[name]} giữa chừng. Bấm Mở lại rồi chạy lại.`);
   }
 
   // ---------------------------------------------------------------- chạy

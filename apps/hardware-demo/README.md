@@ -1,8 +1,15 @@
 # Hardware Studio AI, bản xem thử
 
-Một trang tiếng Việt trên máy của bạn. Người xem gõ một dãy số, firmware ATmega328P thật chạy trong LabWired, và CAD3D lật bảy thanh theo mức của bảy chân. Có thêm bài đèn tự bật khi trời tối.
+Một ứng dụng trên máy của bạn: đưa ảnh bản vẽ vào, tự nhập số hoặc nhờ Claude Code, Codex CLI đọc, duyệt từng số, lưu mốc và xuất hồ sơ STEP. Kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired: chữ số lật và đèn tự bật.
 
-Launcher nói chuyện với hai tiến trình MCP thật qua STDIO: `apps/machlab/mcp/server.mjs` và `cad3d-mcp`. Nó không gọi mạng ngoài, không có tài khoản, không gọi AI. Trang học sinh của Mạch Lab không đổi.
+Ứng dụng không gọi mạng ngoài, không có tài khoản, không gọi AI. Claude Code và Codex là hai client MCP riêng do người dùng cài; ứng dụng chỉ đưa ra lệnh để họ tự dán.
+
+| Kho | Chỗ | Ai dùng |
+|---|---|---|
+| Thiết kế | `%LOCALAPPDATA%\HardwareStudioAI\workspaces\v1\cad` | Ứng dụng, trang CAD3D, Claude Code, Codex, qua cùng một `cad3d-mcp --data-dir` |
+| Bài mẫu, nhật ký, tự kiểm | `…\phien-<giờ mở>` | Chỉ ứng dụng |
+
+Đường dẫn và hai lệnh chỉ định nghĩa một lần, trong [`layout.mjs`](layout.mjs).
 
 ## Chạy từ mã nguồn
 
@@ -26,15 +33,19 @@ Gồm cả 100 cặp chữ số liền nhau bằng firmware thật. Khi một kh
 
 ## Gói Windows
 
-Workflow [`hardware-studio-demo.yml`](../../.github/workflows/hardware-studio-demo.yml) dựng `cad3d` ở SHA cố định và repo này ở commit đang chạy, đóng ZIP, rồi mở ZIP đó trên một máy Windows khác. Artifact `hardware-studio-win-x64` chỉ có khi mọi phép thử trên gói đã đạt.
+Workflow [`hardware-studio-demo.yml`](../../.github/workflows/hardware-studio-demo.yml) dựng `cad3d` ở SHA cố định và repo này ở commit đang chạy, đóng ZIP, rồi mở ZIP đó trên một máy Windows khác. Bốn phép thử chạy trên bốn máy. Artifact `Hardware-Studio-AI-win-x64.zip` chỉ có khi cả bốn đạt, và là đúng tệp đã thử.
 
 | Tệp | Việc |
 |---|---|
 | `package/build.mjs` | Đóng gói; tải Node chính thức và đối chiếu SHA-256; dừng nếu một `.exe` cần cài thêm DLL |
 | `package/licenses.mjs` | Gom giấy phép của các crate Rust có trong tệp chạy |
 | `package/CAN-XEM-LAI.txt` | Việc phải giải quyết trước khi phát hành công khai |
-| `e2e/driver.mjs` | Mở gói như người dùng, bấm, tắt ngang, phá tệp |
+| `package/thu-ai/` | Hướng dẫn thử với AI thật và script gom bằng chứng đã lọc |
+| `e2e/driver.mjs` | Hai bài mẫu: mở gói như người dùng, bấm, tắt ngang, phá tệp |
+| `e2e/design.mjs` | Bài HS-06 và biến thể: trang cùng hai tiến trình MCP độc lập, tắt mở lại, xung đột, kho chỉ đọc |
+| `e2e/cold.mjs` | 30 lần mở nguội |
+| `e2e/clients.mjs` | Dán lệnh cấu hình vào `claude` và `codex` thật, nhà tạm, không đăng nhập |
 
 Kịch bản trình diễn một phút nằm trong [`package/README-VI.txt`](package/README-VI.txt).
 
-Mỗi lần mở tạo một thư mục `phien-…` dưới `%LOCALAPPDATA%\HardwareStudioAI`. Ứng dụng tự tắt sau 5 phút không có trang nào mở.
+Ứng dụng tự tắt sau 5 phút không có trang nào mở, trừ khi còn client hay trang CAD3D đang dùng kho.

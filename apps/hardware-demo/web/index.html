@@ -14,12 +14,78 @@
 </header>
 <p id="alert" class="alert" role="alert" hidden></p>
 
-<nav class="picks" aria-label="Chọn dự án">
-  <button type="button" data-kind="digit"><b>Chữ số lật</b><span>Bảy thanh cơ khí lật theo bảy chân của firmware</span></button>
-  <button type="button" data-kind="light"><b>Đèn thông minh</b><span>Đèn tự bật khi trời tối, so hai cách đặt ngưỡng</span></button>
+<nav class="tabs" aria-label="Các màn">
+  <a href="#/">Bắt đầu</a>
+  <a href="#/ban-ve">Từ bản vẽ</a>
+  <a href="#/du-an">Dự án</a>
+  <a href="#/ket-noi">Kết nối AI</a>
+  <a href="#/chu-so">Chữ số lật</a>
+  <a href="#/den">Đèn thông minh</a>
 </nav>
+<p id="wrong" class="alert" role="alert" hidden></p>
 
-<main>
+<main id="home" class="page" hidden>
+  <div class="picks">
+    <a href="#/ban-ve"><b>Thiết kế từ bản vẽ</b><span>Đưa ảnh PNG, để Claude Code hoặc Codex đọc số, hoặc tự nhập. Bạn duyệt rồi mới lưu mốc.</span></a>
+    <a href="#/du-an"><b>Mở dự án</b><span id="home-projects">Các tấm, vỏ đèn và chữ số đã lưu trên máy này</span></a>
+    <a href="#/chu-so"><b>Bài mẫu: chữ số lật</b><span>Bảy thanh cơ khí lật theo bảy chân của firmware</span></a>
+    <a href="#/den"><b>Bài mẫu: đèn thông minh</b><span>Đèn tự bật khi trời tối, so hai cách đặt ngưỡng</span></a>
+  </div>
+  <section id="recent"></section>
+</main>
+
+<main id="design" class="page" hidden>
+  <section class="card">
+    <h2>Chọn ảnh bản vẽ</h2>
+    <p>Ảnh được chép vào thư mục riêng trên máy này và hiện lại nguyên bản. Ứng dụng không đọc số trong ảnh và không gửi ảnh đi đâu.</p>
+    <input id="picture" type="file" accept=".png,image/png" aria-label="Ảnh bản vẽ, tệp PNG">
+  </section>
+  <section id="drawings"></section>
+</main>
+
+<main id="drawing" class="page" hidden>
+  <div id="drawing-head"></div>
+  <div class="ways" id="ways">
+    <section class="card" id="way-ai"></section>
+    <section class="card">
+      <h2>Tự nhập số</h2>
+      <p>Không cần AI hay mạng. Nhập đúng số ghi trên bản vẽ, đơn vị mm. Thiếu số nào thì hỏi người vẽ, đừng đo trên ảnh.</p>
+      <form id="manual" autocomplete="off">
+        <label>Tên dự án <input name="name" maxlength="80"></label>
+        <p class="hint">Gốc ở tâm tấm, X sang phải, Y lên trên. Tấm có hai cụm A và B, mỗi cụm bốn lỗ tròn xuyên ở bốn góc hình chữ nhật.</p>
+        <div id="manual-figures" class="figures"></div>
+        <button class="primary">Dựng thử mô hình</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+<main id="projects" class="page" hidden>
+  <section id="project-list"></section>
+  <section class="card" id="old"></section>
+</main>
+
+<main id="project" class="page" hidden>
+  <div id="project-head"></div>
+  <div class="pair">
+    <section class="card" id="origin"></section>
+    <section class="card" id="model"></section>
+  </div>
+  <section class="card" id="numbers"></section>
+  <section class="card" id="revisions"></section>
+  <section class="card" id="handover"></section>
+  <section class="card" id="changes"></section>
+</main>
+
+<main id="connect" class="page" hidden>
+  <p class="notice"><b>Trước khi dùng AI:</b> Claude Code và Codex CLI là chương trình riêng, bạn tự cài và đăng nhập. Khi bạn đưa ảnh hay câu hỏi cho chúng, nội dung đó đi tới dịch vụ của Anthropic hoặc OpenAI theo tài khoản của bạn. Ứng dụng này không gửi gì ra ngoài và không giữ thông tin đăng nhập.</p>
+  <section class="card" id="self-test"></section>
+  <section class="card" id="claude"></section>
+  <section class="card" id="codex"></section>
+  <section class="card" id="folders"></section>
+</main>
+
+<main id="demo" hidden>
   <section class="ask">
     <form id="digit-form" hidden>
       <label for="digits">Dãy chữ số của bạn</label>
@@ -43,7 +109,6 @@
       <button id="stop" type="button">Dừng</button>
       <button id="again" type="button">Chạy lại</button>
     </div>
-    <p id="wrong" class="alert" role="alert" hidden></p>
     <details id="check">
       <summary>Kiểm lại một tệp tín hiệu chữ số</summary>
       <p class="hint">Firmware chạy lại theo tệp và chỉ ra mẫu không khớp. CAD3D hiện đúng những gì ghi trong tệp.</p>
@@ -67,5 +132,5 @@
   </section>
 </main>
 
-<footer>Mô phỏng firmware ATmega328P và hình CAD danh nghĩa, phát lại theo số thứ tự mẫu. Không có bo thật, động cơ, lực hay thời gian lật. Không cần mạng. <span id="where"></span></footer>
+<footer>Mô phỏng firmware và hình CAD danh nghĩa. Không có bo thật; “đạt” không phải là duyệt gia công. Không cần mạng. <span id="where"></span></footer>
 </html>

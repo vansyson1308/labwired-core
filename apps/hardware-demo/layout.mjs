@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 const REPO = resolve(import.meta.dirname, '../..');
@@ -17,7 +17,7 @@ export const packageRoot = (() => {
   return existsSync(join(root, 'release-manifest.json')) ? root : null;
 })();
 
-export const cadProgram = (cad) => cad ?? (packageRoot && join(packageRoot, 'app/cad3d', `cad3d-mcp${EXE}`));
+export const cadProgram = (cad) => (cad ? resolve(cad) : packageRoot && join(packageRoot, 'app/cad3d', `cad3d-mcp${EXE}`));
 
 /** Chỗ ghi dữ liệu. Không bao giờ là nơi cài đặt. */
 export function dataHome(env = process.env) {
@@ -25,6 +25,23 @@ export function dataHome(env = process.env) {
   if (process.platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData/Local'), 'HardwareStudioAI');
   return join(env.XDG_DATA_HOME ?? join(homedir(), '.local/share'), 'hardware-studio-ai');
 }
+
+/**
+ * Kho thiết kế bền vững của người dùng. Ứng dụng, lệnh cấu hình cho Claude Code và Codex,
+ * và phép tự kiểm đều hỏi ở đây, nên không thể nói về hai kho khác nhau.
+ * Nhật ký, bài mẫu và phép tự kiểm nằm trong thư mục phiên, không nằm ở đây.
+ */
+export function workspace(env = process.env) {
+  const root = join(dataHome(env), 'workspaces', 'v1');
+  return { root, cad: join(root, 'cad'), drawings: join(root, 'ban-ve'), links: join(root, 'lien-ket.json') };
+}
+
+/** Đúng hai lệnh mà ứng dụng tự chạy và cũng là hai lệnh đưa cho client ngoài. */
+export const servers = ({ cad, env } = {}) => ({
+  cad: { command: cadProgram(cad), args: ['--data-dir', workspace(env).cad] },
+  lab: { command: process.execPath, args: [LAB_SERVER] },
+});
+export const studioProgram = (cad) => join(dirname(cadProgram(cad)), `plate-studio${EXE}`);
 
 export const manifest = () => (packageRoot ? JSON.parse(readFileSync(join(packageRoot, 'release-manifest.json'), 'utf8')) : null);
 

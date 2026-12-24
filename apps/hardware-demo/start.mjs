@@ -14,15 +14,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { LAB_SERVER, cadProgram, dataHome, manifest } from './layout.mjs';
+import { LAB_SERVER, dataHome, manifest, servers, studioProgram, workspace } from './layout.mjs';
 import { claim } from './lock.mjs';
 
 // Chạy ẩn thì đầu ra có thể không có ai đọc; đó không phải lỗi của ứng dụng.
 for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {});
 
 const { values } = parseArgs({ options: { cad: { type: 'string' } } });
-/** Không còn trang nào mở thì ứng dụng tự tắt sau ngần này. */
+/** Không còn trang nào mở và không ai dùng kho thì ứng dụng tự tắt sau ngần này. */
 const IDLE_MS = (Number(process.env.HARDWARE_STUDIO_IDLE_SECONDS) || 300) * 1000;
+/** Còn người dùng kho thì chờ thêm, nhưng không chạy ẩn mãi. */
+const LONGEST_MS = 12 * 3600 * 1000;
+/** Trang đang mở thì đọc lại kho theo nhịp này, để thấy việc client ngoài vừa làm. */
+const LOOK_MS = 2000;
 
 function show(url) {
   if (process.env.HARDWARE_STUDIO_NO_OPEN === '1') return;
@@ -50,7 +54,7 @@ try {
     process.exit(0);
   }
   // Chỉ nạp phần còn lại sau khi có khóa, để lần mở thứ hai trả lời ngay.
-  const [{ Studio }, { serve }] = await Promise.all([import('./studio.mjs'), import('./http.mjs')]);
+  const [{ Studio }, { serve }, { Workshop }, { Connect }, { atWork }] = await Promise.all(['studio', 'http', 'workshop', 'connect', 'at-work'].map((n) => import(`./${n}.mjs`)));
   const session = join(home, `phien-${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`);
   mkdirSync(session);
   const log = createWriteStream(join(session, 'nhat-ky.txt'));
@@ -60,10 +64,22 @@ try {
     console[level] = (...args) => { note(args.map((a) => a?.stack ?? a).join(' ')); said(...args); };
   }
 
-  const cad = cadProgram(values.cad);
+  // Kho thiết kế dùng đúng lệnh đưa cho client ngoài. Bài mẫu có kho riêng trong phiên.
+  const place = workspace();
+  mkdirSync(place.cad, { recursive: true });
+  const own = servers({ cad: values.cad });
   const studio = new Studio({
     home: session,
-    servers: { lab: { command: process.execPath, args: [LAB_SERVER] }, cad: { command: cad, args: ['--data-dir', join(session, 'cad')] } },
+    servers: { lab: { command: process.execPath, args: [LAB_SERVER] }, cad: { ...own.cad, args: ['--data-dir', join(session, 'cad')] }, store: own.cad },
+  });
+  const workshop = new Workshop({ studio, place, verifier: studioProgram(values.cad) });
+  const connect = new Connect({ workshop, servers: own, home: session, program: studioProgram(values.cad) });
+  let was = '';
+  studio.on('change', () => {
+    const now = studio.parts.store.status;
+    if (now === was) return;
+    was = now;
+    if (['ready', 'lost', 'error', 'missing'].includes(now)) workshop.refresh();
   });
   let shown = '';
   studio.on('change', () => {
@@ -73,12 +89,15 @@ try {
 
   let ending = false;
   let web;
+  let looking;
   const quit = async (why) => {
     if (ending) return;
     ending = true;
     note(`tắt: ${why}`);
     lock.release();
+    clearInterval(looking);
     web?.close();
+    connect.close();
     await studio.close();
     log.end(() => process.exit(0));
   };
@@ -86,11 +105,24 @@ try {
   process.on('exit', () => lock.release());
 
   const { version, labwired, cad3d } = manifest() ?? { version: 'mã nguồn' };
-  web = await serve({ studio, instance, quit: () => quit('người dùng'), about: { version, labwired: labwired?.sha, cad3d: cad3d?.sha, dataFolder: session, maxSamples: 24 } });
-  let idle = setTimeout(quit, IDLE_MS, 'không có trang nào mở');
+  web = await serve({ studio, workshop, connect, instance, quit: () => quit('người dùng'), about: { version, labwired: labwired?.sha, cad3d: cad3d?.sha, dataFolder: session, storeFolder: place.cad, maxSamples: 24 } });
+  let idle;
+  let since;
+  const wait = () => {
+    idle = setTimeout(async () => {
+      const ports = [workshop.url, studio.state.run?.series.at(-1)?.frames.at(-1)?.page].filter(Boolean).map((u) => Number(new URL(u).port));
+      const who = await atWork({ own: ['cad', 'store'].map((n) => studio.pidOf(n)).filter(Boolean), ports });
+      if (web.pages() || ending) return;
+      if (who && Date.now() - since < LONGEST_MS) { note(`chưa tắt: ${who}`); wait(); } else quit('không có trang nào mở');
+    }, IDLE_MS);
+  };
+  const leave = () => { since = Date.now(); wait(); };
+  leave();
   web.server.on('pages', (count) => {
     clearTimeout(idle);
-    if (!count) idle = setTimeout(quit, IDLE_MS, 'không có trang nào mở');
+    clearInterval(looking);
+    if (count) looking = setInterval(() => { if (studio.parts.store.status === 'ready') workshop.refresh(); }, LOOK_MS);
+    else leave();
   });
   lock.ready(web.port);
   console.log(`Hardware Studio AI: ${web.url}`);
