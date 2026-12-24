@@ -5,9 +5,11 @@
 //   node licenses.mjs THƯ_MỤC_WORKSPACE TARGET TỆP_RA CRATE...
 //
 // Tệp ra có bảng SPDX rồi nguyên văn các tệp giấy phép mà crate mang theo. Crate không có
-// tệp nào thì được liệt kê riêng, không bị bỏ qua im lặng.
+// tệp nào thì được liệt kê riêng, không bị bỏ qua im lặng. Với crate không mang theo tệp,
+// licenses-extra/<crate>-<phiên bản>.txt chép nguyên văn từ repo gốc, đúng commit ghi trong
+// .cargo_vcs_info.json của gói; dòng đầu ghi nguồn.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const [workspace, target, out, ...roots] = process.argv.slice(2);
@@ -23,23 +25,28 @@ for (const id of todo) for (const d of nodes.get(id).deps) if (d.dep_kinds.some(
 const crates = [...used].map((id) => packages.get(id)).filter((p) => p.source).sort((a, b) => a.name.localeCompare(b.name));
 const texts = new Map(); // nguyên văn → các crate dùng chung
 const without = [];
+const fetched = []; // gói thiếu tệp, đã có bản lấy từ repo gốc
 for (const p of crates) {
   const dir = dirname(p.manifest_path);
   const files = readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile() && /^(licen[sc]e|copying|copyright|notice|unlicense)/i.test(f.name)).map((f) => f.name);
-  if (!files.length) without.push(p);
-  for (const f of files) {
-    const text = readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '\n').trim();
-    texts.set(text, [...(texts.get(text) ?? []), `${p.name} ${p.version} (${f})`]);
+  const extra = join(import.meta.dirname, 'licenses-extra', `${p.name}-${p.version}.txt`);
+  const sources = files.map((f) => [join(dir, f), f]);
+  if (!files.length && existsSync(extra)) { sources.push([extra, 'lấy từ repo gốc']); fetched.push(p); }
+  if (!sources.length) without.push(p);
+  for (const [path, label] of sources) {
+    const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n').trim();
+    texts.set(text, [...(texts.get(text) ?? []), `${p.name} ${p.version} (${label})`]);
   }
 }
 const row = (p) => `${p.name} ${p.version}\t${p.license ?? 'KHÔNG GHI'}\t${p.repository ?? ''}`;
 writeFileSync(out, [
   `Crate Rust trong ${roots.join(', ')} (${target}): ${crates.length}`, '', ...crates.map(row), '',
   ...(without.length ? ['Các crate sau không kèm tệp giấy phép trong gói mà tác giả phát hành; giấy phép SPDX ghi ở bảng trên:', ...without.map(row), ''] : []),
+  ...(fetched.length ? ['Các crate sau không kèm tệp giấy phép trong gói; nguyên văn bên dưới lấy từ repo gốc:', ...fetched.map(row), ''] : []),
   ...[...texts].flatMap(([text, who]) => ['='.repeat(78), who.join('\n'), '-'.repeat(78), text, '']),
 ].join('\n'));
 const spdx = Object.entries(Object.groupBy(crates, (p) => p.license ?? 'KHÔNG GHI')).map(([l, ps]) => `${ps.length} × ${l}`);
-console.log(`${out}: ${crates.length} crate, ${without.length} không kèm tệp giấy phép\n  ${spdx.join('\n  ')}`);
+console.log(`${out}: ${crates.length} crate, ${without.length} không kèm tệp giấy phép, ${fetched.length} lấy từ repo gốc\n  ${spdx.join('\n  ')}`);
 const unknown = crates.filter((p) => !p.license && !p.license_file);
 const copyleft = crates.filter((p) => /GPL/.test(p.license ?? '') && !/\bOR\b/.test(p.license));
 if (unknown.length || copyleft.length) { console.error(`Cần người xem lại: ${[...unknown, ...copyleft].map((p) => `${p.name} (${p.license})`).join(', ')}`); process.exit(1); }
