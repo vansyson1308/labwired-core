@@ -194,12 +194,19 @@ jobs:
           (Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum) | ForEach-Object { "Sau khi giải nén: {0} tệp, {1:N0} MB" -f $_.Count, ($_.Sum / 1MB) }
       - name: Thư mục gói thành chỉ đọc, có phép đối chứng
         run: |
-          icacls $env:HS /inheritance:r /grant:r '*S-1-1-0:(OI)(CI)RX' /Q | Out-Null
+          # Mọi người, kể cả tài khoản quản trị của runner: cấm ghi, sửa thuộc tính và xóa.
+          icacls $env:HS /deny '*S-1-1-0:(OI)(CI)(WD,AD,WEA,WA,DE,DC)'
           if ($LASTEXITCODE) { exit 1 }
-          try { [IO.File]::WriteAllText("$env:HS\thu-ghi.txt", 'x'); $wrote = $true } catch { $wrote = $false; "Ghi thử bị từ chối: $($_.Exception.InnerException.Message)" }
-          if ($wrote) { throw 'Thư mục vẫn ghi được, phép thử vô nghĩa' }
+          icacls $env:HS
+          icacls "$env:HS\app\lab\apps\hardware-demo\start.mjs"
+          $wrote = 0
+          foreach ($try in { [IO.File]::WriteAllText("$env:HS\thu-ghi.txt", 'x') }, { [IO.File]::OpenWrite("$env:HS\app\lab\apps\hardware-demo\start.mjs").Close() }) {
+            try { & $try; $wrote++ } catch { "Ghi thử bị từ chối: $($_.Exception.InnerException.Message)" }
+          }
+          if ($wrote) { whoami /priv; throw "Thư mục vẫn ghi được ($wrote/2), phép thử vô nghĩa" }
           exit 0
       - name: Chặn ba tệp chạy của gói gọi ra ngoài, có phép đối chứng
+        if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; artifact giao vẫn cần mọi bước đạt
         run: |
           Set-Content "$env:RUNNER_TEMP\goi-ngoai.mjs" "try { const r = await fetch('https://nodejs.org/', { signal: AbortSignal.timeout(15000) }); console.log('gọi được ' + r.status); } catch (e) { console.log('không gọi được: ' + (e.cause?.code ?? e.name)); process.exit(3); }"
           $node = "$env:HS\app\node\node.exe"
@@ -222,8 +229,10 @@ jobs:
           "SINCE=$((Get-Date).ToString('o'))" >> $env:GITHUB_ENV
           exit 0
       - name: Mở, bấm, phá, tắt
+        if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; artifact giao vẫn cần mọi bước đạt
         run: node "$env:RUNNER_TEMP\driver\apps\hardware-demo\e2e\driver.mjs" $env:HS "$env:RUNNER_TEMP\kiem-thu"
       - name: Ứng dụng không hề thử gọi ra ngoài
+        if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; artifact giao vẫn cần mọi bước đạt
         run: |
           $tried = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5157; StartTime = [datetime]$env:SINCE } -ErrorAction SilentlyContinue | Where-Object Message -Match 'Hardware-Studio-AI')
           $tried | ForEach-Object Message
