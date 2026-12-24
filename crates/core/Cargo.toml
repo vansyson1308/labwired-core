@@ -91,7 +91,13 @@ libc.workspace = true
 unicorn-engine = { version = "=2.1.5", optional = true, default-features = false, features = ["arch_arm"] }
 
 [features]
-default = []
+default = ["esp32-rom-console"]
+# Embed the classic-ESP32 boot ROM's console routines
+# (`roms/esp32/brom_console.bin`, 1,484 bytes of Espressif copyrighted code).
+# On by default. Without it, firmware that calls those routines stops with an
+# error naming this feature; see `system::xtensa::esp32_rom_console`. The other
+# crates in the browser build forward it so one flag there drops the bytes.
+esp32-rom-console = []
 # Runner for Flex test scripts (`flex_script`): portable firmware in the wasmi
 # interpreter. `labwired test` and the browser binding enable it.
 flex-script = ["dep:wasmi"]
@@ -172,7 +178,8 @@ name = "mlx90640_decode"
 required-features = ["mlx90640-decode-test"]
 
 [dev-dependencies]
-labwired-loader = { path = "../loader" }
+# Without defaults, or it would switch `esp32-rom-console` back on here.
+labwired-loader = { path = "../loader", default-features = false }
 svd-ingestor = { path = "../svd-ingestor" }
 svd-parser = "0.14"
 jpeg-decoder = { version = "0.3", default-features = false }
