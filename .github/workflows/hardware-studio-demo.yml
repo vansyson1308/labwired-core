@@ -87,6 +87,8 @@ jobs:
           cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
       - run: npm ci
       - run: npm run engine
+      - name: Engine vừa dịch từ nguồn đúng từng byte bản dựng sẵn mà bộ cài cá nhân dùng
+        run: node tools/engine-dung-san.mjs so
       - run: npm ci
         working-directory: apps/machlab/mcp
       - name: "Hồi quy engine: 155 câu trả lời của firmware không đổi"

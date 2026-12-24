@@ -1,10 +1,27 @@
-# Bản cá nhân: dò đường dựng CAD3D trên Windows không có Visual Studio.
+# Bộ cài cá nhân (PERSONAL-SETUP.md), chạy thật trên Windows: dựng từ mã nguồn, cài, nối một
+# client, kiểm, đổi phiên bản, quay lại, gỡ. Mỗi job chỉ có một client và không có Node, Rust,
+# npm hay Visual Studio trong PATH của lệnh được thử.
+#
+# Mọi thứ nằm trong một hồ sơ người dùng tạm. Không đăng nhập client nào, không gọi AI, nên
+# OWNER_CONNECTED không thể đạt ở đây. Không đưa ứng dụng ra làm artifact, không phát hành.
+#
+# Không có bí mật, chỉ quyền đọc, không giữ token sau checkout.
 name: hardware-studio-personal
 
 on:
   push:
     branches: [claude/hardware-studio-demo]
-    paths: [".github/workflows/hardware-studio-personal.yml"]
+    paths:
+      - "apps/hardware-demo/**"
+      - "!apps/hardware-demo/package/phan-phoi.json"
+      - "apps/machlab/**"
+      - "crates/**"
+      - "configs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/hardware-studio-personal.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,72 +31,79 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  do:
-    name: dò ${{ matrix.noi }}
+  may-sach:
+    name: cài trên Windows, chỉ có ${{ matrix.client }}
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        dll: [llvm]
-        noi: ['C:\ProgramData\HardwareStudioAI-build', 'C:\ProgramData\Hardware Studio AI']
+        client: [codex, claude]
+    env:
+      CLIENT: ${{ matrix.client }}
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Dựng với PATH chỉ có Windows và git
-        env:
-          HOST: x86_64-pc-windows-gnu
-          DLL: ${{ matrix.dll }}
+      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0" # chỉ để chạy phép thử; lệnh được thử không thấy nó
+          package-manager-cache: false
+      - name: "Đúng một client, đặt ở thư mục riêng"
         run: |
-          $git = Split-Path (Get-Command git).Source
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$git"
-          $t = "${{ matrix.noi }}"
-          New-Item -ItemType Directory $t | Out-Null
-          $env:RUSTUP_HOME = "$t\rustup"; $env:CARGO_HOME = "$t\cargo"
-          $c = Get-Date
-          Invoke-WebRequest https://static.rust-lang.org/rustup/archive/1.29.4/x86_64-pc-windows-gnu/rustup-init.exe -OutFile "$t\rustup-init.exe" -UseBasicParsing
-          if ((Get-FileHash "$t\rustup-init.exe").Hash -ne '3363f8d4543cb7fc4fccd01acfd3cab48d17d6c2243e4fd8e8cc82db71ad5def') { throw 'sai ma' }
-          & "$t\rustup-init.exe" -y --no-modify-path --profile minimal --default-host $env:HOST --default-toolchain 1.99.0 -c llvm-tools
+          $cli = "$env:RUNNER_TEMP\cli"
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\client" | Out-Null
+          $package = @{ codex = '@openai/codex@0.180.0'; claude = '@anthropic-ai/claude-code@2.1.358' }[$env:CLIENT]
+          npm install -g --prefix $cli --no-audit --no-fund $package
           if ($LASTEXITCODE) { exit 1 }
-          $lib = "$t\rustup\toolchains\1.99.0-$env:HOST\lib\rustlib\$env:HOST\bin"
-          Get-ChildItem $lib -Recurse -File | Select-Object Name, Length
-          New-Item -ItemType Directory "$t\dll" | Out-Null
-          if ($env:DLL -eq 'llvm') { Copy-Item "$lib\llvm-ar.exe" "$t\dll\dlltool.exe"; Copy-Item "$lib\*.dll" "$t\dll"; $env:PATH = "$t\dll;$env:PATH" } else { $env:PATH = "$lib\self-contained;$env:PATH" }
-          "rust: $(((Get-Date) - $c).TotalSeconds) s"
-          git -c core.autocrlf=false -c core.longpaths=true clone -q --filter=blob:none --no-checkout https://github.com/vansyson1308/cad3d.git "$t\cad3d"
-          git -C "$t\cad3d" -c core.autocrlf=false checkout -q --detach d00a74f0e853962c9279cf63812d5aa567ff0f5a
-          Set-Location "$t\cad3d\apps"
-          $env:RUSTUP_TOOLCHAIN = "1.99.0-$env:HOST"
-          $env:CARGO_TARGET_DIR = "$t\target"
-          $env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static') -join [char]0x1f
-          $c = Get-Date
-          & "$t\cargo\bin\cargo.exe" build --release --locked -p cad3d-mcp
-          "build: $(((Get-Date) - $c).TotalSeconds) s"
-          & "$t\target\release\cad3d-mcp.exe" --version
-          "GNU ld: ma $LASTEXITCODE"
-          New-Item -ItemType Directory "$t\lld" | Out-Null
-          Copy-Item "$lib\rust-lld.exe" "$t\lld\ld.exe"; Copy-Item "$lib\*.dll" "$t\lld"
-          $ways = [ordered]@{
-            'linker=rust-lld' = @('-C', 'linker=rust-lld')
-            '-B ld.exe la rust-lld' = @('-C', "link-arg=-B$t\lld")
+          if ($env:CLIENT -eq 'codex') {
+            # Như bản cài riêng: một codex.exe, không cần Node.
+            $exe = Get-ChildItem $cli -Recurse -Filter codex.exe | Select-Object -First 1
+            Copy-Item "$($exe.Directory.FullName)\*" "$env:RUNNER_TEMP\client" -Recurse
+          } else {
+            # Như bản cài bằng npm: claude.cmd.
+            Copy-Item "$cli\*" "$env:RUNNER_TEMP\client" -Recurse
           }
-          $good = $null
-          foreach ($way in $ways.Keys) {
-            "=== $way"
-            Remove-Item "$t\target\release\cad3d-mcp.exe", "$t\target\release\deps\cad3d_mcp-*.exe" -ErrorAction SilentlyContinue
-            & "$t\cargo\bin\cargo.exe" rustc --release --locked -p cad3d-mcp --bin cad3d-mcp -- @($ways[$way]) --print link-args 2>&1 | ForEach-Object { $x = "$_"; if ($x.Length -gt 900) { $x.Substring(0, 400) + ' ... ' + $x.Substring($x.Length - 400) } else { $x } }
-            "lien ket: ma $LASTEXITCODE"
-            if (Test-Path "$t\target\release\cad3d-mcp.exe") {
-              & "$t\target\release\cad3d-mcp.exe" --version
-              "chay: ma $LASTEXITCODE"
-              if ($LASTEXITCODE -eq 0 -and -not $good) { $good = $way }
-            }
+          Get-ChildItem "$env:RUNNER_TEMP\client" | Select-Object Name
+      - name: Chạy bộ cài từ đầu tới cuối
+        run: node lab/apps/hardware-demo/e2e/personal.mjs lab "$env:RUNNER_TEMP\kiem-thu" $env:CLIENT "$env:RUNNER_TEMP\client"
+      - name: "Bộ test của cad3d, bằng đúng bộ Rust và cờ của bộ cài"
+        if: matrix.client == 'codex'
+        run: |
+          $state = Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Recurse -Filter ca-nhan.json | Select-Object -First 1
+          $home2 = (Get-Content -Raw -Encoding UTF8 $state.FullName | ConvertFrom-Json).buildHome
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$(Split-Path (Get-Command git).Source);$(Split-Path (Get-Command node).Source)"
+          node lab/apps/hardware-demo/e2e/cad-tests.mjs $home2
+      - name: Đúng các lệnh in trong PERSONAL-SETUP.md, từ thư mục trống
+        shell: powershell
+        run: |
+          $env:PATH = "$env:RUNNER_TEMP\client;$env:PATH"
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
+          $guide = Get-Content -Raw -Encoding UTF8 lab\PERSONAL-SETUP.md
+          $lines = [regex]::Matches($guide, '(?s)```powershell\r?\n(.*?)\r?\n```') | ForEach-Object { $_.Groups[1].Value } | Select-Object -First 4
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\trong" | Set-Location
+          foreach ($line in $lines) {
+            $line = $line.Replace('<SHA>', $env:GITHUB_SHA).Replace('-Client codex', "-Client $env:CLIENT")
+            "PS> $line"
+            $ErrorActionPreference = 'Continue'
+            $global:LASTEXITCODE = 0
+            Invoke-Command ([scriptblock]::Create($line)) -NoNewScope
+            if ($LASTEXITCODE) { exit 1 }
           }
-          "DUNG: $good"
-          if (-not $good) { exit 1 }
-          $env:CARGO_ENCODED_RUSTFLAGS = (@('-C', 'target-feature=+crt-static') + $ways[$good]) -join [char]0x1f
-          $c = Get-Date
-          & "$t\cargo\bin\cargo.exe" test --release --locked --no-fail-fast
-          "test: $LASTEXITCODE $(((Get-Date) - $c).TotalSeconds) s"
-          exit $LASTEXITCODE
+      - name: Nhật ký, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ca-nhan-${{ matrix.client }}
+          path: |
+            ${{ runner.temp }}/kiem-thu/*.txt
+            ${{ runner.temp }}/kiem-thu/*.json
+            ${{ runner.temp }}/kiem-thu/nhat-ky-cai
+          overwrite: true
+          retention-days: 14

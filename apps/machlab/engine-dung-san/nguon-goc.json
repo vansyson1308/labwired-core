@@ -1,0 +1,27 @@
+{
+  "schema": "machlab.engine-prebuilt",
+  "version": 1,
+  "repo": "vansyson1308/labwired-core",
+  "commit": "9558bee96dd5be823cdab36c1b36a75983b508fd",
+  "trees": {
+    "crates": "318b00aa92719bceeb521a0979dbd55409fa011f",
+    "configs": "58c4a5a37c8dfb6d967bd6f2282233e27f9eb603",
+    "Cargo.toml": "1ea002b319df1b68f02ee5e91e3bfc31ee5b34a2",
+    "Cargo.lock": "668eb698129486eaaeb7285d2e19531fb13028f9",
+    "rust-toolchain.toml": "4a3446099a314a59fe33737cdb141761d87fbeb6"
+  },
+  "toolchain": {
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
+    "wasmPack": "wasm-pack 0.13.1",
+    "wasmBindgen": "0.2.121",
+    "binaryen": "132.0.0"
+  },
+  "how": "npm run engine, trên Linux x64. CI dịch lại từ nguồn và so từng byte bằng tools/engine-dung-san.mjs so.",
+  "sha256": {
+    "engine.json": "1b04f20483afaee0e2c58a287c080e2ecc2d515b2ccbcb09079b0f5b19c22597",
+    "labwired_wasm.js": "41ca8f6bc87948d9413bcebbf173060e3ebc574dd5ce04e2c715620e250e8b1f",
+    "labwired_wasm_bg.wasm": "78b2029572e4b75a3b49c7e860cdfac61eecbb62fdb9d9e433a258e7519dae04",
+    "rust-labwired-wasm.txt": "80a71ab65709b54add72540785332e20a1b95e1e0d8ff2a50a91352ae101ce3a",
+    "rust-labwired-wasm.json": "24365f88ecb23fa80d23184536647a3e03c8dfd680b0a063f4d7d99a5a3c63d4"
+  }
+}
