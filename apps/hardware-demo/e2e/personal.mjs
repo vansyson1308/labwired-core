@@ -23,7 +23,8 @@ mkdirSync(out, { recursive: true });
 const user = join(out, 'Nhà của Ân 8');
 const code = join(user, 'mã nguồn', 'labwired-core');
 const local = join(user, 'AppData', 'Local');
-for (const dir of [local, join(user, 'AppData', 'Roaming'), join(user, '.codex'), dirname(code)]) mkdirSync(dir, { recursive: true });
+const temp = join(local, 'Temp');
+for (const dir of [temp, join(user, 'AppData', 'Roaming'), join(user, '.codex'), dirname(code)]) mkdirSync(dir, { recursive: true });
 const base = windows ? join(local, 'HardwareStudioAI') : join(user, '.local', 'share', 'hardware-studio-ai');
 const KEY = 'khoa-gia-khong-duoc-in-ra';
 
@@ -41,11 +42,11 @@ function nodeOnly() {
   return dir;
 }
 // Đúng những biến mà Windows cho mọi chương trình. Không có gì của máy chạy thử.
-const keep = Object.fromEntries(['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'ProgramW6432', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS', 'PATHEXT', 'TEMP', 'TMP', ...(windows ? [] : ['CARGO_HOME', 'RUSTUP_HOME', 'HTTPS_PROXY', 'https_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'GIT_SSL_CAINFO', 'CARGO_HTTP_CAINFO'])].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const keep = Object.fromEntries(['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'ProgramW6432', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS', 'PATHEXT', ...(windows ? [] : ['CARGO_HOME', 'RUSTUP_HOME', 'HTTPS_PROXY', 'https_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'GIT_SSL_CAINFO', 'CARGO_HTTP_CAINFO'])].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 const gitDir = dirname(windows ? execFileSync('where.exe', ['git.exe'], { encoding: 'utf8' }).split(/\r?\n/)[0] : '/usr/bin/git');
 const system = windows ? [join(process.env.SystemRoot, 'System32'), process.env.SystemRoot, join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0'), gitDir] : ['/usr/bin', '/bin', join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin'), nodeOnly()];
 const env = {
-  ...keep, PATH: [bin, ...system].join(windows ? ';' : ':'), HOME: user, USERPROFILE: user, LOCALAPPDATA: local, APPDATA: join(user, 'AppData', 'Roaming'), CODEX_HOME: join(user, '.codex'),
+  ...keep, PATH: [bin, ...system].join(windows ? ';' : ':'), HOME: user, USERPROFILE: user, LOCALAPPDATA: local, APPDATA: join(user, 'AppData', 'Roaming'), TEMP: temp, TMP: temp, TMPDIR: temp, CODEX_HOME: join(user, '.codex'),
   ...(windows ? {} : { CARGO_HOME: process.env.CARGO_HOME ?? join(homedir(), '.cargo'), RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(homedir(), '.rustup') }),
   HARDWARE_STUDIO_NO_OPEN: '1', HARDWARE_STUDIO_IDLE_SECONDS: '7200', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
 };
