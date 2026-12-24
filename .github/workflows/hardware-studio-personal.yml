@@ -17,7 +17,7 @@ jobs:
   do:
     name: dò ${{ matrix.noi }}
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -51,18 +51,35 @@ jobs:
           git -C "$t\cad3d" -c core.autocrlf=false checkout -q --detach d00a74f0e853962c9279cf63812d5aa567ff0f5a
           Set-Location "$t\cad3d\apps"
           $env:RUSTUP_TOOLCHAIN = "1.99.0-$env:HOST"
-          # GNU ld đọc hỏng thư viện nhập kiểu ngắn của LLVM: dịch được, chạy thì ACCESS_VIOLATION. lld đọc đúng.
-          $us = [char]0x1f
-          $env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static', '-C', 'link-arg=-fuse-ld=lld', '-C', "link-arg=-B$lib\gcc-ld") -join $us
+          $env:CARGO_TARGET_DIR = "$t\target"
+          $env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static') -join [char]0x1f
           $c = Get-Date
-          & "$t\cargo\bin\cargo.exe" build --release --locked -p cad3d-mcp -p plate-studio --target-dir "$t\target" 
-          if ($LASTEXITCODE) { exit 1 }
+          & "$t\cargo\bin\cargo.exe" build --release --locked -p cad3d-mcp
           "build: $(((Get-Date) - $c).TotalSeconds) s"
-          Get-ChildItem "$t\target\release\*.exe" | Select-Object Name, Length
-          "Rust: {0:N0} MB, target: {1:N0} MB" -f ((Get-ChildItem "$t\rustup","$t\cargo" -Recurse -File | Measure-Object Length -Sum).Sum/1MB), ((Get-ChildItem "$t\target" -Recurse -File | Measure-Object Length -Sum).Sum/1MB)
-          & "$t\target\release\plate-studio.exe" --help
-          "ma: $LASTEXITCODE"
+          & "$t\target\release\cad3d-mcp.exe" --version
+          "GNU ld: ma $LASTEXITCODE"
+          New-Item -ItemType Directory "$t\lld" | Out-Null
+          Copy-Item "$lib\rust-lld.exe" "$t\lld\ld.exe"; Copy-Item "$lib\*.dll" "$t\lld"
+          $ways = [ordered]@{
+            'linker=rust-lld' = @('-C', 'linker=rust-lld')
+            '-B ld.exe la rust-lld' = @('-C', "link-arg=-B$t\lld")
+          }
+          $good = $null
+          foreach ($way in $ways.Keys) {
+            "=== $way"
+            Remove-Item "$t\target\release\cad3d-mcp.exe", "$t\target\release\deps\cad3d_mcp-*.exe" -ErrorAction SilentlyContinue
+            & "$t\cargo\bin\cargo.exe" rustc --release --locked -p cad3d-mcp --bin cad3d-mcp -- @($ways[$way]) --print link-args 2>&1 | ForEach-Object { $x = "$_"; if ($x.Length -gt 900) { $x.Substring(0, 400) + ' ... ' + $x.Substring($x.Length - 400) } else { $x } }
+            "lien ket: ma $LASTEXITCODE"
+            if (Test-Path "$t\target\release\cad3d-mcp.exe") {
+              & "$t\target\release\cad3d-mcp.exe" --version
+              "chay: ma $LASTEXITCODE"
+              if ($LASTEXITCODE -eq 0 -and -not $good) { $good = $way }
+            }
+          }
+          "DUNG: $good"
+          if (-not $good) { exit 1 }
+          $env:CARGO_ENCODED_RUSTFLAGS = (@('-C', 'target-feature=+crt-static') + $ways[$good]) -join [char]0x1f
           $c = Get-Date
-          & "$t\cargo\bin\cargo.exe" test --release --locked --no-fail-fast --target-dir "$t\target"
+          & "$t\cargo\bin\cargo.exe" test --release --locked --no-fail-fast
           "test: $LASTEXITCODE $(((Get-Date) - $c).TotalSeconds) s"
           exit $LASTEXITCODE
