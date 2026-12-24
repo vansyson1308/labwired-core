@@ -62,11 +62,15 @@ const gone = (dir = root) => until('mọi tiến trình của ứng dụng dừn
 
 let homes = 0;
 const newHome = () => { homes += 1; const home = join(out, 'du-lieu', `nha ${homes}`); mkdirSync(home, { recursive: true }); return home; };
-/** Mở như bấm đúp, với môi trường tối thiểu của Windows. */
-function launch(home, { dir = root, env = {} } = {}) {
+/** Môi trường tối thiểu của Windows: không có gì từ toolchain của máy chạy thử. */
+function plainEnv(extra) {
   const base = Object.fromEntries(['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'HOME', 'ProgramFiles', 'ProgramData'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
   const system = windows ? `${process.env.SystemRoot}\\System32;${process.env.SystemRoot};${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0` : '/usr/bin:/bin';
-  const options = { cwd: tmpdir(), env: { ...base, PATH: system, HARDWARE_STUDIO_DATA: home, HARDWARE_STUDIO_NO_OPEN: '1', ...env }, stdio: 'ignore', windowsHide: true };
+  return { ...base, PATH: system, ...extra };
+}
+/** Mở như bấm đúp. */
+function launch(home, { dir = root, env = {} } = {}) {
+  const options = { cwd: tmpdir(), env: plainEnv({ HARDWARE_STUDIO_DATA: home, HARDWARE_STUDIO_NO_OPEN: '1', ...env }), stdio: 'ignore', windowsHide: true };
   const child = windows
     ? spawn(process.env.ComSpec, ['/d', '/s', '/c', `""${join(dir, 'Start-Hardware-Studio.cmd')}""`], { ...options, windowsVerbatimArguments: true })
     : spawn(join(dir, 'app/node/node'), [join(dir, 'app/lab/apps/hardware-demo/start.mjs')], options);
@@ -79,12 +83,13 @@ async function start(home, options) {
   // Tệp khóa của lần bị tắt ngang có thể còn đó cho tới khi ứng dụng mới thay nó.
   const old = existsSync(join(home, 'dang-chay.json')) ? lockOf(home).pid : null;
   const from = performance.now();
-  launch(home, options);
+  let cmd = null;
+  launch(home, options).then(() => { if (windows) cmd = Math.round(performance.now() - from); });
   const port = await until('ứng dụng mở cổng', () => { const lock = lockOf(home); return lock.pid !== old && lock.port; }, 60000);
   const page = Math.round(performance.now() - from);
   const state = await until('các phần của ứng dụng sẵn sàng', async () => { const s = await stateOf(port); return settled(s) && s; }, 90000);
   const ms = Math.round(performance.now() - from);
-  log(`     mở: có trang sau ${page} ms, đủ phần sau ${ms} ms (${Object.entries(state.parts).map(([k, p]) => `${k} ${p.ms ?? '-'}`).join(', ')})`);
+  log(`     mở: ${windows ? `.cmd xong sau ${cmd ?? '-'} ms, ` : ''}có trang sau ${page} ms, đủ phần sau ${ms} ms (${Object.entries(state.parts).map(([k, p]) => `${k} ${p.ms ?? '-'}`).join(', ')})`);
   return { port, state, ms, page };
 }
 
@@ -112,10 +117,17 @@ try {
   const manifest = JSON.parse(readFileSync(join(root, 'release-manifest.json'), 'utf8'));
   report.manifest = manifest;
   assert.deepEqual([manifest.labwired.clean, manifest.cad3d.clean], windows ? [true, true] : [manifest.labwired.clean, manifest.cad3d.clean]);
+  if (windows) {
+    const time = (script) => { const from = performance.now(); execFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], { env: plainEnv(), windowsHide: true }); return Math.round(performance.now() - from); };
+    const scripts = { 'không làm gì': 'exit 0', '[Type]::new()': '[void][Diagnostics.ProcessStartInfo]::new()', 'New-Object': '[void](New-Object Diagnostics.ProcessStartInfo)' };
+    report.powershellMs = Object.fromEntries(Object.entries(scripts).map(([name, script]) => [name, [time(script), time(script)]]));
+    log(`     PowerShell của Windows tự khởi động, ms, hai lần mỗi kiểu: ${JSON.stringify(report.powershellMs)}`);
+  }
   browser = await chromium.launch(windows ? { channel: 'msedge' } : { executablePath: '/opt/pw-browsers/chromium' });
   report.browser = `${windows ? 'Edge' : 'Chromium'} ${browser.version()}`;
   context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true, reducedMotion: 'reduce' });
-  context.on('request', (request) => { if (!request.url().startsWith('data:') && !request.url().startsWith('blob:')) report.browserRequests.push(new URL(request.url()).host); });
+  // Trang nội bộ của trình duyệt (edge://…) không phải mạng: ghi riêng, không trộn với http.
+  context.on('request', (request) => { const url = new URL(request.url()); if (/^(https?|wss?):$/.test(url.protocol)) report.browserRequests.push(url.host); else if (!['data:', 'blob:'].includes(url.protocol)) (report.browserInternal ??= new Set()).add(`${url.protocol}//${url.host}`); });
 
   // 1. Mở, đủ phần, tiến trình nào cũng là tệp trong gói.
   assert.deepEqual(processes(), [], 'Có tiến trình của gói đang chạy từ trước');
@@ -352,6 +364,7 @@ try {
   assert.deepEqual(report.connections.filter((c) => !local(c.RemoteAddress) || !local(c.LocalAddress) || (c.State === 'Listen' && !['127.0.0.1', '::1'].includes(c.LocalAddress))), []);
   if (windows) assert.ok(report.connections.length > 0, 'Không ghi được kết nối nào để kiểm');
   report.connectionsSeen = report.connections.length;
+  if (report.browserInternal) { report.browserInternal = [...report.browserInternal]; log(`     trang nội bộ của trình duyệt: ${report.browserInternal.join(', ')}`); }
   step(`Trang chỉ gọi 127.0.0.1${windows ? `; ${report.connections.length} kết nối đã ghi của ứng dụng đều ở trong máy` : ''}`);
   assert.equal(report.pageError, undefined);
 
