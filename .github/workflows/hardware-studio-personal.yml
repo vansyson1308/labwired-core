@@ -1,0 +1,59 @@
+# Bản cá nhân: dò đường dựng CAD3D trên Windows không có Visual Studio.
+name: hardware-studio-personal
+
+on:
+  push:
+    branches: [claude/hardware-studio-demo]
+    paths: [".github/workflows/hardware-studio-personal.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hardware-studio-personal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  do:
+    name: dò ${{ matrix.host }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [x86_64-pc-windows-gnu, x86_64-pc-windows-gnullvm]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Dựng với PATH chỉ có Windows và git
+        env:
+          HOST: ${{ matrix.host }}
+        run: |
+          $git = Split-Path (Get-Command git).Source
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$git"
+          $t = "$env:RUNNER_TEMP\Nhà Ân 8"
+          New-Item -ItemType Directory $t | Out-Null
+          $env:RUSTUP_HOME = "$t\rustup"; $env:CARGO_HOME = "$t\cargo"
+          $c = Get-Date
+          Invoke-WebRequest https://static.rust-lang.org/rustup/archive/1.29.4/x86_64-pc-windows-gnu/rustup-init.exe -OutFile "$t\rustup-init.exe" -UseBasicParsing
+          if ((Get-FileHash "$t\rustup-init.exe").Hash -ne '3363f8d4543cb7fc4fccd01acfd3cab48d17d6c2243e4fd8e8cc82db71ad5def') { throw 'sai ma' }
+          & "$t\rustup-init.exe" -y --no-modify-path --profile minimal --default-host $env:HOST --default-toolchain 1.99.0
+          if ($LASTEXITCODE) { exit 1 }
+          "rust: $(((Get-Date) - $c).TotalSeconds) s"
+          git -c core.autocrlf=false -c core.longpaths=true clone -q --filter=blob:none --no-checkout https://github.com/vansyson1308/cad3d.git "$t\cad3d"
+          git -C "$t\cad3d" -c core.autocrlf=false checkout -q --detach d00a74f0e853962c9279cf63812d5aa567ff0f5a
+          Set-Location "$t\cad3d\apps"
+          $env:RUSTUP_TOOLCHAIN = "1.99.0-$env:HOST"
+          $c = Get-Date
+          & "$t\cargo\bin\cargo.exe" build --release --locked -p cad3d-mcp -p plate-studio --target-dir "$t\target" --config "target.$env:HOST.rustflags=['-C','target-feature=+crt-static']"
+          if ($LASTEXITCODE) { exit 1 }
+          "build: $(((Get-Date) - $c).TotalSeconds) s"
+          Get-ChildItem "$t\target\release\*.exe" | Select-Object Name, Length
+          "Rust: {0:N0} MB, target: {1:N0} MB" -f ((Get-ChildItem "$t\rustup","$t\cargo" -Recurse -File | Measure-Object Length -Sum).Sum/1MB), ((Get-ChildItem "$t\target" -Recurse -File | Measure-Object Length -Sum).Sum/1MB)
+          & "$t\target\release\plate-studio.exe" --help
+          "ma: $LASTEXITCODE"
+          $c = Get-Date
+          & "$t\cargo\bin\cargo.exe" test --release --locked --target-dir "$t\target"
+          "test: $LASTEXITCODE $(((Get-Date) - $c).TotalSeconds) s"
+          exit $LASTEXITCODE
