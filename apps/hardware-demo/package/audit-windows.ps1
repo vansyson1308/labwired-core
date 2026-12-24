@@ -28,7 +28,7 @@ function RunDefender {
     $report.privacy = [ordered]@{ submitSamplesConsent = [int]$now.SubmitSamplesConsent; mapsReporting = [int]$now.MAPSReporting }
     if ([int]$now.SubmitSamplesConsent -ne 2 -or [int]$now.MAPSReporting -ne 0) { Blocked 'Khong tat duoc viec gui mau, nen khong quet.'; return }
   } catch { Blocked "Khong doc hoac khong dat duoc cai dat Defender: $($_.Exception.Message)"; return }
-  $program = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object { [version](($_.Directory.Name -replace '-.*$')) } | Select-Object -Last 1 -ExpandProperty FullName
+  $program = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -match '^\d+(\.\d+){1,3}(-|$)' } | Sort-Object { [version](($_.Directory.Name -replace '-.*$')) } | Select-Object -Last 1 -ExpandProperty FullName
   if (-not $program) { $program = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
   if (-not (Test-Path $program)) { Blocked 'May nay khong co MpCmdRun.exe.'; return }
   $report.program = $program
