@@ -11,6 +11,7 @@ Phạm vi: Mạch Lab (`apps/machlab`), tín hiệu đèn cho CAD3D và MCP. C�
 | D. Hai MCP thật với nhau | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | **Đạt với CAD3D thật**, Linux; CI xem thẻ Checks |
 | E. MORPH ONE, một chữ số bảy đoạn | `claude/machlab-morph-one` | [PR 4](https://github.com/vansyson1308/labwired-core/pull/4), nháp | Đạt với CAD3D thật `162f58f4`; CI xem thẻ Checks |
 | F. Bản xem thử Windows x64 | `claude/hardware-studio-demo`, từ nhánh E | Chưa mở PR, theo đặc tả vòng 5 | **Đạt trên Windows Server 2025** ở `afff4562`; chưa thử Windows 10, 11 và máy trường học |
+| G. Thiết kế từ bản vẽ, một kho chung, nối Claude Code và Codex | `claude/hardware-studio-demo` | Không mở PR, theo đặc tả vòng 6 | Đạt 3/4 phép thử trên Windows Server 2025 ở `add4d81a`; phép thứ tư chạy lại |
 
 PR của A và B nhắm vào nhánh của PR 1; PR của C và D nhắm vào nhánh A và B; PR của E nhắm vào nhánh C và D. Thứ tự gộp: A/B, C/D, E, sau PR 1. Không gộp tự động.
 
@@ -145,11 +146,46 @@ Với không quá 5 lần đo, p95 chính là lần chậm nhất. Trang hiện 
 
 Chưa thử: Windows 10 và 11, hộp thoại SmartScreen khi bấm đúp tệp tải về, máy bị quản trị chặn PowerShell, máy hoàn toàn chưa cài gì (máy của GitHub có sẵn công cụ, ứng dụng không dùng tới).
 
-Engine WebAssembly có 1.484 byte trích từ boot ROM của ESP32. Bản xem thử không dùng đoạn đó, nhưng phải giải quyết quyền phân phối trước khi phát hành công khai: [`CAN-XEM-LAI.txt`](../apps/hardware-demo/package/CAN-XEM-LAI.txt).
+Engine của các lượt trên có 1.484 byte trích từ boot ROM của ESP32. Từ `2c586032`, `npm run engine` dịch không kèm đoạn đó, dò lại tệp `.wasm` và dừng nếu còn thấy. Việc còn lại trước khi phát hành công khai: [`CAN-XEM-LAI.txt`](../apps/hardware-demo/package/CAN-XEM-LAI.txt).
+
+## G. Thiết kế từ bản vẽ, một kho chung
+
+Kho thiết kế nằm ở `%LOCALAPPDATA%\HardwareStudioAI\workspaces\v1\cad`, tách khỏi phiên. Ứng dụng, trang CAD3D và hai client AI mở cùng kho đó bằng cùng một lệnh `cad3d-mcp --data-dir`. Bài mẫu và phép tự kiểm có kho riêng trong phiên.
+
+Lượt CI [51548935231](https://github.com/vansyson1308/labwired-core/actions/runs/51548935231), 24/12/2026, `add4d81a` với CAD3D `ba00340d96db8a21ffbbf46bfb71f995e30704ca`. ZIP mở trên bốn máy Windows Server 2025 không có mã nguồn; thư mục cấm ghi, tên tiếng Việt, PATH tối giản, ba tệp `.exe` bị chặn gọi ra ngoài.
+
+| Phép thử | Kết quả |
+|---|---|
+| `design.mjs`: HS-06, biến thể HS-07, hai tiến trình MCP độc lập cùng trang, tắt mở lại, xung đột, kho chỉ đọc, 808619 sang CAD3D | Đạt |
+| `cold.mjs`: 30 lần mở nguội | 0 lỗi; p50 1.366 ms, p95 1.511 ms, chậm nhất 1.518 ms |
+| `driver.mjs`: hai bài mẫu, mất tiến trình, thiếu và sai ELF, mạng | Đạt |
+| `clients.mjs`: dán lệnh vào Claude Code 2.1.358 và Codex 0.180.0, không đăng nhập | **Hỏng** vì lỗi của kịch bản thử (dùng lại kết nối đã đóng); đã sửa, đạt trên Linux |
+
+Vì một phép hỏng nên lượt này không giao ZIP.
+
+### Mô hình ngôn ngữ đọc bản vẽ, chưa phải Claude Code hay Codex
+
+24/12/2026, Linux, gói dựng từ `add4d81a` + `ba00340`. Bốn trợ lý AI độc lập, mỗi trợ lý chỉ được xem một ảnh và gọi MCP thật qua một cầu dòng lệnh. Lời nhờ là nguyên văn do ứng dụng đưa ra. Người lập phép thử đóng vai người duyệt và giữ đáp án riêng.
+
+| Việc | Kết quả |
+|---|---|
+| Đọc HS-06, dựng R1 | 13/13 số đúng; dừng chờ duyệt trước khi lưu |
+| Đọc HS-07, bản vẽ khác hẳn, dựng R1 | 13/13 số đúng; dừng chờ duyệt |
+| Tắt ứng dụng, mở lại; trợ lý khác mở HS-06 theo ID, đổi dày 8 mm | R2 đúng; tám tâm lỗ không dịch; R1 giữ mã nội dung |
+| Dời tâm B của HS-06 tới (16; 10) | Gọi đúng tên A.NE và B.NE chồng nhau; không áp dụng, R2 không đổi |
+| Dời tâm B của HS-07 tới (28; 12) | Phát hiện hở 2,96 mm, thiếu 0,04 mm; không tự hạ ngưỡng, đưa phương án để chọn |
+| Bốn hồ sơ xuất | `plate-studio verify` đạt cả bốn |
+
+Phép này cho thấy lời nhờ và công cụ đủ rõ để một mô hình làm đúng. Nó không thay cho phép thử bằng Claude Code và Codex đã đăng nhập trên Windows; phần đó **BỊ CHẶN** vì cần máy và tài khoản của chủ máy. Cách thử: [`HUONG-DAN-THU-AI.md`](../apps/hardware-demo/package/thu-ai/HUONG-DAN-THU-AI.md).
+
+### Còn lại
+
+- `cad_create_plate` tự điền số bị bỏ sót mà không báo. Ứng dụng đánh dấu những dòng trùng số tự điền và bắt người duyệt từng dòng, nhưng không phân biệt chắc được. Cần CAD3D trả danh sách số nó đã tự điền.
+- Nhập bản sao từ kho cũ mới làm được với dự án tấm; CAD3D chưa có đường nhập dự án chữ số và đèn.
 
 ## Chưa có bằng chứng
 
 - Bo Arduino Nano thật, người dùng thật, Firefox và Safari.
 - Vỏ LightDock gia công thật; ánh sáng thật qua cửa sổ nắp. Ảnh CAD chỉ tô màu đèn theo tín hiệu.
 - Cơ cấu MORPH ONE thật: động cơ, trục, lực, thời gian lật. CAD chỉ xoay bảy khối theo mặt nạ.
-- Codex nối vào MCP; Claude Code hoặc Codex trên Windows; trợ lý tự gọi công cụ.
+- Claude Code và Codex đã đăng nhập, tự đọc bản vẽ và gọi công cụ, trên Windows 10 hoặc 11.
