@@ -221,7 +221,10 @@ await trial(async () => {
   page = await openPage(app.port, `#/du-an/${id}`);
   o = await agree(app.port, page, two, id);
   assert.deepEqual([o.revisions.length, o.revisions[0].contentHash], [1, r1.contentHash]);
-  if (r7) await page.locator('#approval.good').waitFor();
+  if (r7) {
+    await page.locator('#approval.good').waitFor();
+    assert.deepEqual([...new Set(Object.values(await origins()))], ['provided'], 'Mở lại thì mất nguồn của số');
+  }
 
   // Chỉ đổi độ dày, xem trước khi áp dụng.
   const thick = await two.call('cad_propose', { project: id, version: o.version, set: { 'plate.thickness': 8 }, unlock: ['thickness'], label: 'Dày 8 mm' });
