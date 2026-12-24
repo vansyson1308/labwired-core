@@ -161,7 +161,7 @@ if (windows) {
     writeFileSync(zip, Buffer.from(await answer.arrayBuffer()));
   }
   if (sha256(zip) !== NODE.sha256) throw new Error('Tệp Node tải về sai mã SHA-256');
-  run(join(process.env.SystemRoot, 'System32/tar.exe'), ['-xf', zip, '-C', out, `${NODE.zip}/node.exe`, `${NODE.zip}/LICENSE`]);
+  run(join(process.env.SystemRoot, 'System32/tar.exe'), ['-xf', 'node.zip', `${NODE.zip}/node.exe`, `${NODE.zip}/LICENSE`], { cwd: out }); // tên tương đối: tar.exe không mở được đường dẫn có dấu
   put(join(out, NODE.zip, 'node.exe'), join(nodeDir, 'node.exe'), { from: 'node', at: 'node.exe' });
   put(join(out, NODE.zip, 'LICENSE'), join(root, 'LICENSES/node.txt'), { from: 'node', at: 'LICENSE' });
   rmSync(join(out, NODE.zip), { recursive: true });

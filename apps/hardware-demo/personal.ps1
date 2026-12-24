@@ -18,6 +18,16 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+# Nap san hai module co ban, de PowerShell 5.1 khong phai do moi module trong may (22 giay o ho so moi).
+Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility
+# In duoc duong dan co dau. Chay khong co cua so dong lenh thi khong doi duoc bang ma: van chay tiep.
+$encoding = $null
+try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { $encoding = $null }
+function Exit-With([int]$Code) {
+  if ($encoding) { try { [Console]::OutputEncoding = $encoding } catch { $null = $_ } }
+  exit $Code
+}
+
 $NodeName = 'node-v22.24.0-win-x64'
 $NodeUrl = "https://nodejs.org/dist/v22.24.0/$NodeName.zip"
 $NodeZipSha = '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366'
@@ -26,7 +36,7 @@ $NodeExeSha = 'f691be7921d1e32d13307f3ed4ef16958d2ea36b69586c5a51043cbd220ca825'
 function Stop-Blocked([string]$Why) {
   Write-Output "BLOCKED: $Why"
   Write-Output 'KET QUA: BLOCKED'
-  exit 3
+  Exit-With 3
 }
 function Test-Sha([string]$Path, [string]$Want) {
   (Test-Path -LiteralPath $Path -PathType Leaf) -and ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $Want)
@@ -84,9 +94,9 @@ if (-not $node -and $Action -eq 'Doctor') {
     }
     Write-Output "  $(if (Test-Path -LiteralPath (Join-Path $base 'workspaces')) { 'OK      Da co kho thiet ke, se duoc giu' } else { 'OK      Chua co kho thiet ke' }): $base"
     Write-Output "  Setup se tai Node chinh thuc 22.24.0 vao $tools, so ma SHA-256, roi kiem ky hon truoc khi lam."
-    if ($missing) { Write-Output 'KET QUA: BLOCKED'; exit 3 }
+    if ($missing) { Write-Output 'KET QUA: BLOCKED'; Exit-With 3 }
     Write-Output 'KET QUA: PASS'
-    exit 0
+    Exit-With 0
   }
 }
 
@@ -105,8 +115,12 @@ if (-not $node) {
   $half = Join-Path $tools 'node-dang-giai'
   if (Test-Path -LiteralPath $half) { Remove-Item -LiteralPath $half -Recurse -Force }
   New-Item -ItemType Directory $half | Out-Null
-  & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $half
-  if ($LASTEXITCODE) { Stop-Blocked "Khong giai nen duoc $zip" }
+  # Dung ten tuong doi: tar.exe cua Windows khong mo duoc duong dan co dau tieng Viet.
+  Push-Location -LiteralPath $tools
+  & "$env:SystemRoot\System32\tar.exe" -xf "$NodeName.zip" -C 'node-dang-giai'
+  $unpacked = $LASTEXITCODE
+  Pop-Location
+  if ($unpacked) { Stop-Blocked "Khong giai nen duoc $zip" }
   Move-Item -LiteralPath (Join-Path $half $NodeName) -Destination (Join-Path $tools $NodeName)
   Remove-Item -LiteralPath $half -Recurse -Force
   if (-not (Test-Sha $own $NodeExeSha)) { Stop-Blocked "$own sai ma SHA-256." }
@@ -116,12 +130,6 @@ if (-not $node) {
 $list = @($main, '--action', $Action)
 if ($Client) { $list += '--client', $Client }
 if ($AppRoot) { $list += '--app-root', $AppRoot }
-$encoding = [Console]::OutputEncoding
-$code = 1
-try {
-  [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
-  $ErrorActionPreference = 'Continue'
-  & $node $list
-  $code = $LASTEXITCODE
-} finally { [Console]::OutputEncoding = $encoding }
-exit $code
+$ErrorActionPreference = 'Continue'
+& $node $list
+Exit-With $LASTEXITCODE

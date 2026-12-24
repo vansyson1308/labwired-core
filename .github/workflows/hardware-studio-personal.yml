@@ -14,6 +14,8 @@ on:
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json"
+      - "PERSONAL-SETUP.md" # một bước chạy đúng các lệnh in trong đó
+      - "docs/round7.1-results.md" # để commit bàn giao cũng có lượt chạy của chính nó
       - "apps/machlab/**"
       - "crates/**"
       - "configs/**"

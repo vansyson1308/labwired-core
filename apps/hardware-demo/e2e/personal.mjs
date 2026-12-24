@@ -65,7 +65,7 @@ function personal(action, { who = client, root, shell = PS5, more = {} } = {}) {
     // 'exit' chứ không 'close': ứng dụng vừa mở không được giữ lệnh cài lại.
     child.on('exit', (exit) => setTimeout(() => {
       const ms = Math.round(performance.now() - began);
-      log(`\n>>> ${action}${root ? ' -AppRoot' : ''} (${who ?? 'không client'}, ${windows ? shell.split('\\').pop() : 'node'}): mã ${exit}, ${ms} ms\n${said.trimEnd().replace(/^/gm, '    ')}`);
+      log(`\n>>> ${action}${root ? ' -AppRoot' : ''} (${who ?? 'không client'}, ${windows ? shell.split('\\').pop() : 'node'}): mã ${exit}, ${ms} ms\n${said.trimEnd().replaceAll('\r', '').replace(/^/gm, '    ')}`);
       assert.ok(!said.includes(KEY), 'Khóa trong cấu hình client bị in ra');
       assert.doesNotMatch(said, /OWNER_CONNECTED: PASS/);
       done({ exit, said, ms });
@@ -108,7 +108,8 @@ try {
   assert.equal(ask('mcp', 'add', ...scope, ...(client === 'claude' ? ['cua-nguoi-dung', '-e', `KEY=${KEY}`] : ['--env', `KEY=${KEY}`, 'cua-nguoi-dung']), '--', 'chuong-trinh-khac').code, 0);
 
   // 1. Máy sạch, Doctor không để lại gì.
-  await expect(0, 'Doctor');
+  const doctor = await expect(0, 'Doctor');
+  assert.ok(doctor.said.includes(base), 'Đường dẫn có dấu bị in hỏng');
   assert.ok(!existsSync(base), 'Doctor đã ghi vào máy');
   await expect(3, 'Doctor', { who: other });
   await expect(3, 'Verify');
