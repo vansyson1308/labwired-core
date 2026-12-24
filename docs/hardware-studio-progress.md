@@ -10,7 +10,7 @@ Phạm vi: Mạch Lab (`apps/machlab`), tín hiệu đèn cho CAD3D và MCP. C�
 | C. MCP qua STDIO | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | Đạt, CI xem thẻ Checks |
 | D. Hai MCP thật với nhau | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | **Đạt với CAD3D thật**, Linux; CI xem thẻ Checks |
 | E. MORPH ONE, một chữ số bảy đoạn | `claude/machlab-morph-one` | [PR 4](https://github.com/vansyson1308/labwired-core/pull/4), nháp | Đạt với CAD3D thật `162f58f4`; CI xem thẻ Checks |
-| F. Bản xem thử Windows x64 | `claude/hardware-studio-demo`, từ nhánh E | Chưa mở PR, theo đặc tả vòng 5 | Đạt trên Linux; kết quả Windows xem workflow `hardware-studio-demo` |
+| F. Bản xem thử Windows x64 | `claude/hardware-studio-demo`, từ nhánh E | Chưa mở PR, theo đặc tả vòng 5 | **Đạt trên Windows Server 2025** ở `afff4562`; chưa thử Windows 10, 11 và máy trường học |
 
 PR của A và B nhắm vào nhánh của PR 1; PR của C và D nhắm vào nhánh A và B; PR của E nhắm vào nhánh C và D. Thứ tự gộp: A/B, C/D, E, sau PR 1. Không gộp tự động.
 
@@ -115,26 +115,35 @@ Mã SHA-256 của tín hiệu do CAD3D lưu khác tín hiệu do CI của Mạch
 
 Một ZIP: giải nén, bấm đúp, gõ dãy số, xem bảy thanh lật theo firmware. Chi tiết: [`apps/hardware-demo`](../apps/hardware-demo/README.md).
 
-Kết quả chạy trên Linux ngày 24/12/2026, mã nguồn trên nền `4903caa9`, CAD3D `162f58f4`:
+Lượt CI [51503261624](https://github.com/vansyson1308/labwired-core/actions/runs/51503261624), 24/12/2026, `afff4562294335a8240ba3df99a6538a3fd6f7de` với CAD3D `162f58f4`. Máy mở gói không có mã nguồn; ứng dụng chạy với PATH chỉ có thư mục của Windows; thư mục "Phòng STEM 8" bị cấm ghi; ba tệp `.exe` bị tường lửa chặn gọi ra ngoài. Cấm ghi và chặn mạng đều có phép đối chứng.
 
-| Phép kiểm | Kết quả |
+| Phép kiểm trên gói | Kết quả |
 |---|---|
-| `npm test` trong `apps/hardware-demo` | 36/36, gồm 100 cặp chữ số bằng firmware thật và khung bị xé giữa hai cổng |
-| `e2e/driver.mjs` trên gói dựng bằng `package/build.mjs`, thư mục có dấu và khoảng trắng | Đạt: 32 mẫu chữ số và 22 khung đèn, đều đọc bằng điểm ảnh; tệp sửa mẫu 7; mất CAD3D; tắt ngang; mở hai lần; thiếu và sai ELF |
+| Ba bài bắt buộc (26 mẫu) và `808619` | 32/32 đúng, đọc cả bằng điểm ảnh |
+| Đèn, hai cấu hình | 22/22 đúng; mẫu 3 và 7 cùng 51, 40/60 cho tắt rồi sáng |
+| Sửa một bit ở mẫu 7 | Firmware chỉ mẫu 7; SHA cũ thì bị từ chối |
+| Đổi dự án, mở hai lần, mất CAD3D, tắt ngang, tự tắt, trình duyệt mặc định | Đạt, không còn tiến trình |
+| Thiếu ELF, ELF sai mã | Báo đúng tệp, không chạy |
+| Mạng | 31 kết nối ghi được đều trong máy; 0 lần thử gọi ra ngoài |
+| `npm test`, gồm 100 cặp chữ số và khung bị xé giữa hai cổng | 36/36 trên Linux và Windows |
 
-Thời gian máy tính ở lần đó, mili giây, không phải thời gian vật lý:
+Các lượt trước đều đỏ ở job mở gói: `51492160065` và `51495974418` do lỗi kịch bản kiểm thử, `51499774377` do đếm nhầm trang `edge://` là mạng. Lượt `51499774377` cũng cho thấy trang hiện sau 12 đến 18 giây. Nguyên nhân là `New-Object` trong tệp `.cmd`: riêng lệnh đó mất 22 đến 30 giây trên máy thử, còn `[Type]::new()` mất 0,2 giây.
+
+Thời gian máy tính trên máy Windows của GitHub, mili giây, không phải thời gian vật lý:
 
 | Bước | p50 | p95 |
 |---|---|---|
-| Mở tới khi sẵn sàng (3 lần) | 1.045 | 1.353 |
-| Firmware chữ số (5 lần) | 22 | 423 |
-| Chạy lại để kiểm (5 lần) | 10 | 23 |
-| Một khung chữ số có ảnh (38 khung) | 323 | 355 |
-| Một khung đèn có ảnh (22 khung) | 372 | 414 |
+| Mở tới khi sẵn sàng, lần đầu (1 lần) | 1.798 | |
+| Mở tới khi sẵn sàng, các lần sau (2 lần) | 2.023 | 2.838 |
+| Firmware chữ số (5 lần) | 34 | 367 |
+| Chạy lại để kiểm (5 lần) | 16 | 32 |
+| CAD3D nhận tín hiệu (5 lần) | 4 | 4 |
+| Một khung chữ số có ảnh (38 khung) | 437 | 489 |
+| Một khung đèn có ảnh (22 khung) | 423 | 434 |
 
-Với 3 hoặc 5 lần đo, p95 chính là lần chậm nhất.
+Với không quá 5 lần đo, p95 chính là lần chậm nhất. Trang hiện sau 0,6 đến 0,8 giây. ZIP 52,6 MB, giải nén 140 MB, 1.596 tệp.
 
-Bản Linux chỉ dùng để thử kịch bản, không chứng minh gói Windows. Bằng chứng Windows là lượt chạy của workflow, vì tệp này không thể ghi SHA của chính nó.
+Chưa thử: Windows 10 và 11, hộp thoại SmartScreen khi bấm đúp tệp tải về, máy bị quản trị chặn PowerShell, máy hoàn toàn chưa cài gì (máy của GitHub có sẵn công cụ, ứng dụng không dùng tới).
 
 Engine WebAssembly có 1.484 byte trích từ boot ROM của ESP32. Bản xem thử không dùng đoạn đó, nhưng phải giải quyết quyền phân phối trước khi phát hành công khai: [`CAN-XEM-LAI.txt`](../apps/hardware-demo/package/CAN-XEM-LAI.txt).
 
