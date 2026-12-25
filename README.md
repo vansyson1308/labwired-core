@@ -12,7 +12,7 @@
 > | Ở nhánh nào | `claude/hardware-studio-demo`. Nhánh `main` **chưa có** ứng dụng này |
 > | Bản tương thích | Commit [cad3d](https://github.com/vansyson1308/cad3d) ghi trong [`cad-sha.txt`](apps/hardware-demo/package/cad-sha.txt); không ghép với commit khác |
 > | Dữ liệu | Ở lại máy bạn. Ứng dụng không gọi mạng ngoài, không gọi AI |
-> | Đọc thêm | [Ứng dụng](apps/hardware-demo/README.md) · [Kết quả thử và giới hạn](docs/round7.1-results.md) · [Lớp học Mạch Lab](apps/machlab/README.md) |
+> | Đọc thêm | [Ứng dụng](apps/hardware-demo/README.md) · [Kết quả thử và giới hạn](docs/round7.2-results.md) · [Vòng 7.1](docs/round7.1-results.md) · [Lớp học Mạch Lab](apps/machlab/README.md) |
 
 <a href="https://labwired.com">
   <picture>
