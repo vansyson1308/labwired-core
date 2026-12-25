@@ -132,6 +132,26 @@ jobs:
           overwrite: true
           retention-days: 7
 
+  bo-cham:
+    name: bộ chấm hình học tự thử (Open CASCADE)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/hardware-demo/cham-hinh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Open CASCADE đúng bản, đúng mã băm"
+        run: |
+          python="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 | sort -V | tail -1)"
+          "$python" -m venv "$RUNNER_TEMP/occ"
+          "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r requirements.txt
+      - name: Khối đúng phải qua, mỗi điều sai phải bị bắt đúng chỗ
+        run: '"$RUNNER_TEMP/occ/bin/python" -I test_cham.py'
+
   package:
     name: đóng gói (Windows)
     needs: engine
