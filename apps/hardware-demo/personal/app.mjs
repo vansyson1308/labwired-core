@@ -3,7 +3,7 @@
 // mở, tắt, thử. Mọi phép thử chạy bằng node.exe và mã của chính bản đó.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkPackage } from '../layout.mjs';
@@ -88,11 +88,20 @@ export async function quit(app, data) {
   throw new Stop('Ứng dụng đang mở không tắt sau 30 giây.', 'FAIL');
 }
 
+/** Kho chỉ đọc thì ứng dụng không mở được. Nói ngay, trước khi tắt hay đổi gì. */
+export function needWritable(data) {
+  const at = join(data, 'workspaces', 'v1');
+  if (!existsSync(at)) return;
+  const probe = join(at, `.thu-ghi-${process.pid}`);
+  try { writeFileSync(probe, ''); rmSync(probe); } catch (error) { throw new Stop(`Không ghi được vào kho ${at} (${error.code}): thư mục chỉ đọc, thiếu quyền hoặc đĩa đầy. Chưa đổi gì; mở lại quyền ghi cho đúng thư mục này rồi chạy lại.`); }
+}
+
 /** Mở bản này. Đang mở sẵn đúng bản này thì không mở thêm. */
 export async function open(root, data) {
   const from = performance.now();
   const now = await running(data);
   if (now && runsFrom(now, root)) return { ...now, already: true, ms: 0 };
+  needWritable(data);
   if (now) await quit(now, data);
   const env = { ...process.env, HARDWARE_STUDIO_DATA: data };
   delete env.NODE_OPTIONS;

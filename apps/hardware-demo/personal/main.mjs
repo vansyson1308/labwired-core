@@ -14,7 +14,7 @@ import { atWork } from '../at-work.mjs';
 import { NAMES, ownerPrompt } from '../clients.mjs';
 import { Notes, configOf, installed, lastError, reportText, traceCheck } from '../diagnose.mjs';
 import { workspace } from '../layout.mjs';
-import { check, inspect, LAUNCHER, open, runsFrom, running, quit, smoke } from './app.mjs';
+import { check, inspect, LAUNCHER, needWritable, open, runsFrom, running, quit, smoke } from './app.mjs';
 import { clientOf as makeClient, conflicts } from './client.mjs';
 import { Place, Stop, copyTree, windows } from './place.mjs';
 import { defender } from './scan.mjs';
@@ -286,6 +286,7 @@ async function setup(name, asked, scope) {
   const free = place.lock();
   try {
     const data = place.data();
+    needWritable(data);
     const client = await needClient(name, scopeOf(name, scope));
     at = 'PERSONAL_BUILD';
     const v = asked ? await stage('Kiểm thư mục ứng dụng được đưa', () => inspect(resolve(asked), place.state.receipts)) : await fromSource();
@@ -314,6 +315,7 @@ async function rollback() {
     const state = place.state;
     if (!state.previous) throw new Stop('Không có bản trước để quay lại.');
     const data = place.data();
+    needWritable(data);
     at = 'PERSONAL_BUILD';
     const { store } = state.previous;
     if (!store || !existsSync(store)) throw new Stop(`Không có bản sao kho lúc rời ${state.previous.id}. Quay lại lúc này là để phần mềm cũ mở kho mà bản mới đã ghi, nên dừng. Kho và bản đang dùng còn nguyên.`);

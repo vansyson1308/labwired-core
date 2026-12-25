@@ -9,117 +9,18 @@
 // REPO là một bản clone sạch; phép thử clone lại nó và chỉ commit trong bản clone của mình.
 // Không đăng nhập, không gọi AI: OWNER_CONNECTED phải luôn là CHƯA THỬ.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { copyTree } from '../personal/place.mjs';
+import { KEY, profile, sha256 } from './profile.mjs';
 
 const [repo, outArg, client, binArg] = process.argv.slice(2);
-const [from, out, bin] = [resolve(repo), resolve(outArg), resolve(binArg)];
-const windows = process.platform === 'win32';
+const from = resolve(repo);
 const other = client === 'codex' ? 'claude' : 'codex';
-mkdirSync(out, { recursive: true });
-const user = join(out, 'Nhà của Ân 8');
-const code = join(user, 'mã nguồn', 'labwired-core');
-const local = join(user, 'AppData', 'Local');
-const temp = join(local, 'Temp');
-for (const dir of [temp, join(user, 'AppData', 'Roaming'), join(user, '.codex'), dirname(code)]) mkdirSync(dir, { recursive: true });
-const base = windows ? join(local, 'HardwareStudioAI') : join(user, '.local', 'share', 'hardware-studio-ai');
-const KEY = 'khoa-gia-khong-duoc-in-ra';
+const { user, code, temp, base, PS7, report, step, expect, handsOf, state, lock, alive, git, commit, kill, store, sameMachine, finish } = profile({ out: resolve(outArg), bin: resolve(binArg), client });
+const { desktop, configFile, mcpPart, theirs, entry } = handsOf(client);
 
-const lines = [];
-const report = { client, platform: process.platform, steps: [], times: {} };
-const log = (text) => { console.log(text); lines.push(text); };
-const step = (name, detail) => { report.steps.push(name); log(`ĐẠT  ${name}${detail ? `: ${detail}` : ''}`); };
-const sha256 = (data) => createHash('sha256').update(data).digest('hex');
-
-/** Hệ khác Windows: chỉ node và npm, vì cạnh node có thể có cả hai client. */
-function nodeOnly() {
-  const dir = join(out, 'node');
-  mkdirSync(dir, { recursive: true });
-  for (const name of ['node', 'npm']) if (!existsSync(join(dir, name))) symlinkSync(realpathSync(join(dirname(process.execPath), name)), join(dir, name));
-  return dir;
-}
-// Đúng những biến mà Windows cho mọi chương trình. Không có gì của máy chạy thử.
-const keep = Object.fromEntries(['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'ProgramW6432', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS', 'PATHEXT', ...(windows ? [] : ['CARGO_HOME', 'RUSTUP_HOME', 'HTTPS_PROXY', 'https_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'GIT_SSL_CAINFO', 'CARGO_HTTP_CAINFO'])].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-const gitDir = dirname(windows ? execFileSync('where.exe', ['git.exe'], { encoding: 'utf8' }).split(/\r?\n/)[0] : '/usr/bin/git');
-const system = windows ? [join(process.env.SystemRoot, 'System32'), process.env.SystemRoot, join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0'), gitDir] : ['/usr/bin', '/bin', join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin'), nodeOnly()];
-const env = {
-  ...keep, PATH: [bin, ...system].join(windows ? ';' : ':'), HOME: user, USERPROFILE: user, LOCALAPPDATA: local, APPDATA: join(user, 'AppData', 'Roaming'), TEMP: temp, TMP: temp, TMPDIR: temp, CODEX_HOME: join(user, '.codex'),
-  ...(windows ? {} : { CARGO_HOME: process.env.CARGO_HOME ?? join(homedir(), '.cargo'), RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(homedir(), '.rustup') }),
-  HARDWARE_STUDIO_NO_OPEN: '1', HARDWARE_STUDIO_IDLE_SECONDS: '7200', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-};
-const PS5 = windows && join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
-const PS7 = windows && join(process.env.ProgramFiles, 'PowerShell/7/pwsh.exe');
-
-/** Một lệnh của bộ cài, như agent sẽ gõ ở gốc repo. */
-function personal(action, { who = client, root, shell = PS5, more = {} } = {}) {
-  const began = performance.now();
-  const args = windows
-    ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', join(code, 'apps/hardware-demo/personal.ps1'), '-Action', action, ...(who ? ['-Client', who] : []), ...(root ? ['-AppRoot', root] : [])]
-    : [join(code, 'apps/hardware-demo/personal/main.mjs'), '--action', action, ...(who ? ['--client', who] : []), ...(root ? ['--app-root', root] : [])];
-  return new Promise((done, failed) => {
-    const child = spawn(windows ? shell : process.execPath, args, { cwd: code, env: { ...env, ...more }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let said = '';
-    for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (t) => { said += t; });
-    // Ứng dụng vừa mở không được giữ ống ra: agent đọc qua ống sẽ tưởng lệnh cài bị treo.
-    let late;
-    child.on('exit', () => { late = setTimeout(() => failed(new Error(`${action} đã xong mà ống ra còn bị giữ sau 10 giây\n${said}`)), 10000); });
-    child.on('close', (exit) => {
-      clearTimeout(late);
-      const ms = Math.round(performance.now() - began);
-      log(`\n>>> ${action}${root ? ' -AppRoot' : ''} (${who ?? 'không client'}, ${windows ? shell.split('\\').pop() : 'node'}): mã ${exit}, ${ms} ms\n${said.trimEnd().replaceAll('\r', '').replace(/^/gm, '    ')}`);
-      assert.ok(!said.includes(KEY), 'Khóa trong cấu hình client bị in ra');
-      assert.doesNotMatch(said, /OWNER_CONNECTED: PASS/);
-      done({ exit, said, ms });
-    });
-  });
-}
-const expect = async (exit, ...args) => { const r = await personal(...args); assert.equal(r.exit, exit, r.said); return r; };
-
-/** Gọi chính client, như người dùng gõ. */
-function ask(...args) {
-  const at = windows ? [`${client}.exe`, `${client}.cmd`].map((n) => join(bin, n)).find((p) => existsSync(p)) : join(bin, client);
-  const [file, list] = windows ? [process.env.ComSpec, ['/d', '/s', '/c', `"${[at, ...args].map((a) => `"${a}"`).join(' ')}"`]] : [at, args];
-  try { return { code: 0, said: execFileSync(file, list, { cwd: user, env, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: windows, stdio: ['ignore', 'pipe', 'pipe'] }) }; } catch (error) { return { code: error.status, said: `${error.stdout}${error.stderr}` }; }
-}
-const desktop = client === 'desktop';
-const scope = client === 'claude' ? ['--scope', 'user'] : [];
-// Chỗ của bản .msix trên máy mới: xem desktop.mjs.
-const configFile = { claude: join(user, '.claude.json'), codex: join(user, '.codex', 'config.toml'), desktop: windows ? join(local, 'Claude-Data', 'claude_pzs8sxrjxfjjc', 'claude_desktop_config.json') : join(env.APPDATA, 'Claude', 'claude_desktop_config.json') }[client];
-const mcpPart = () => { const text = readFileSync(configFile, 'utf8'); return client === 'codex' ? text : JSON.stringify(JSON.parse(text).mcpServers); };
-const change = (work) => { const all = JSON.parse(readFileSync(configFile, 'utf8')); all.mcpServers ??= {}; work(all.mcpServers); writeFileSync(configFile, JSON.stringify(all)); };
-/** Việc người dùng tự làm với cấu hình, không qua bộ cài. */
-const theirs = desktop ? {
-  add: (name, command, ...args) => change((m) => { m[name] = { command, args, ...(name === 'cua-nguoi-dung' && { env: { KEY } }) }; }),
-  remove: (name) => change((m) => { delete m[name]; }),
-  get: (name) => { const s = JSON.parse(readFileSync(configFile, 'utf8')).mcpServers?.[name]; return s ? { code: 0, said: JSON.stringify(s) } : { code: 1, said: '' }; },
-} : {
-  add: (name, command, ...args) => { const key = name !== 'cua-nguoi-dung' ? [name] : client === 'claude' ? [name, '-e', `KEY=${KEY}`] : ['--env', `KEY=${KEY}`, name]; assert.equal(ask('mcp', 'add', ...scope, ...key, '--', command, ...args).code, 0); },
-  remove: (name) => ask('mcp', 'remove', ...scope, name),
-  get: (name) => ask('mcp', 'get', name),
-};
-const entry = (k) => theirs.get(`hardware-studio-${k}`);
-const state = () => JSON.parse(readFileSync(join(base, 'ca-nhan.json'), 'utf8'));
-const lock = () => JSON.parse(readFileSync(join(base, 'dang-chay.json'), 'utf8'));
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const git = (...args) => execFileSync('git', ['-C', code, ...args], { encoding: 'utf8' }).trim();
-const commit = (file, text, message) => { writeFileSync(join(code, file), text); git('add', file); git('-c', 'user.name=thu', '-c', 'user.email=thu@example.invalid', 'commit', '-qm', message); };
-const kill = (pid) => (windows ? execFileSync('taskkill.exe', ['/F', '/PID', String(pid)]) : process.kill(pid, 'SIGKILL'));
-
-/** Kho thật, qua chính lệnh MCP đã ghi vào client. */
-async function store(work) {
-  const root = state().current.root;
-  const { Session } = await import(pathToFileURL(join(root, 'app/lab/apps/machlab/mcp/integration/session.mjs')));
-  const s = new Session('thu', state().clients[client].cad, { log: join(out, 'mcp-thu.txt'), timeoutMs: 30000, name: 'phep-thu' });
-  await s.open();
-  try { return await work(s); } finally { await s.close(); }
-}
-
-const real = [join(homedir(), '.claude.json'), join(homedir(), '.codex/config.toml'), join(homedir(), 'AppData/Roaming/Claude/claude_desktop_config.json')].map((f) => [f, existsSync(f) && sha256(readFileSync(f))]);
 try {
   execFileSync('git', ['clone', '-q', '-c', 'core.longpaths=true', from, code]);
   git('remote', 'set-url', 'origin', 'https://github.com/vansyson1308/labwired-core.git');
@@ -136,7 +37,7 @@ try {
   const doctor = await expect(0, 'Doctor');
   // Bị khóa thì PowerShell không đổi được bảng mã, nên riêng bản Doctor rút gọn in sai dấu.
   const locked = process.env.KHOA_POWERSHELL === '1';
-  assert.ok(doctor.said.includes(locked ? 'HardwareStudioAI\\tools' : base), 'Đường dẫn có dấu bị in hỏng');
+  assert.ok(doctor.said.includes(locked ? '%LOCALAPPDATA%\\HardwareStudioAI\\tools' : base), 'Đường dẫn có dấu bị in hỏng');
   assert.ok(!existsSync(base), 'Doctor đã ghi vào máy');
   await expect(3, 'Doctor', { who: other });
   if (!desktop) await expect(3, 'Doctor', { who: 'desktop' });
@@ -287,17 +188,7 @@ try {
     await expect(3, 'Connect');
     assert.equal(readFileSync(configFile, 'utf8'), '{ hỏng', 'Cấu hình không đọc được mà bị ghi đè');
   }
-  for (const [file, was] of real) assert.equal(existsSync(file) && sha256(readFileSync(file)), was, `${file} của máy chạy thử đã đổi`);
+  sameMachine();
   step('Gỡ xong dự án còn nguyên; cấu hình thật của máy chạy thử không đổi');
-  report.status = 'passed';
-} catch (error) {
-  report.status = 'failed';
-  log(`HỎNG  ${error.stack}`);
-  process.exitCode = 1;
-} finally {
-  try { const { pid } = lock(); if (alive(pid)) kill(pid); } catch { /* không mở */ }
-  try { const logs = join(base, 'nhat-ky-cai'); mkdirSync(join(out, 'nhat-ky-cai')); for (const f of readdirSync(logs)) copyFileSync(join(logs, f), join(out, 'nhat-ky-cai', f)); } catch { /* chưa có */ }
-  log(JSON.stringify(report, null, 2));
-  writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
-  writeFileSync(join(out, 'log.txt'), `${lines.join('\n')}\n`);
-}
+  finish();
+} catch (error) { finish(error); }

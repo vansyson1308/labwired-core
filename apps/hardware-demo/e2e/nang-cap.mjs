@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: MIT
+// Nâng cấp thật: cài đúng cặp Personal cũ bằng chính bộ cài của nó, làm dữ liệu trong đó, rồi
+// nâng lên commit đang thử, đổi client, đổi phạm vi, quay lại, và đi tới lần nữa. Mọi thứ nằm
+// trong một hồ sơ người dùng tạm; không đụng bản cài, kho hay cấu hình nào của máy đang chạy.
+//
+//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE
+//
+// Client đầu là Claude Desktop, sau đó thêm Claude Code. Không đăng nhập, không gọi AI. Trang
+// duyệt của CAD3D do phép thử bấm thay người. Cần playwright-core, xem harness.mjs.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, relative, resolve } from 'node:path';
+import { profile, sha256, windows } from './profile.mjs';
+
+/** Cặp đã bàn giao ở vòng 7.1, bản đang có trên máy của chủ dự án theo sổ bàn giao. */
+const OLD = { lab: '41f516f940a881a39a83770f684300ede842a3b5', cad: '722e364c94152e11e545f2a4bf0257655f45578c' };
+const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
+
+const [repo, outArg, binArg] = process.argv.slice(2);
+const from = resolve(repo);
+const out = resolve(outArg);
+const { user, code, base, PS7, report, log, step, expect, handsOf, state, lock, alive, git, kill, store, sameMachine, finish } = profile({ out, bin: resolve(binArg), client: 'desktop' });
+const [desktop, claude, codex] = ['desktop', 'claude', 'codex'].map(handsOf);
+const kho = join(base, 'workspaces');
+
+/** Mọi tệp của một kho: đường dẫn trong kho và SHA-256. */
+const filesOf = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const p = join(f.parentPath, f.name); return [relative(dir, p).replaceAll('\\', '/'), sha256(readFileSync(p))]; }).sort());
+/** Sổ của bản mới, nằm cạnh kho CAD chứ không trong nó. */
+const BOOK = /^v1\/(?:chan-doan\.json|kiem-ho-so\.json|trace-goc\/)/;
+const design = (files) => Object.fromEntries(Object.entries(files).filter(([p]) => !BOOK.test(p)));
+const app = async (path = '/api/state', body) => {
+  const at = `http://127.0.0.1:${lock().port}`;
+  const raw = Buffer.isBuffer(body);
+  const answer = await fetch(at + path, body === undefined ? {} : { method: 'POST', headers: { origin: at, ...(raw && { 'x-ten-tep': encodeURIComponent('HS-06 của Ân.png') }) }, body: raw ? body : JSON.stringify(body) });
+  const value = await answer.json();
+  assert.ok(answer.ok, `${path}: ${JSON.stringify(value)}`);
+  return value;
+};
+async function until(what, check) {
+  for (const end = Date.now() + 20000; Date.now() < end; await new Promise((r) => { setTimeout(r, 150); })) { const v = await check(); if (v) return v; }
+  throw new Error(`Hết giờ chờ: ${what}`);
+}
+/** Bảng mốc và hồ sơ của các dự án, đọc qua MCP. */
+const table = (ids) => store(async (s) => {
+  const rows = {};
+  for (const id of ids) { const o = await s.call('cad_open', { project: id }); rows[id] = { version: o.version, contentHash: o.contentHash, revisions: o.revisions.map((r) => [r.id, r.contentHash]), exports: o.exports.map((e) => [e.revision, e.packageSha256]) }; }
+  return rows;
+});
+const timed = async (name, ...args) => { const r = await expect(...args); report.times[name] = r.ms; return r; };
+
+try {
+  execFileSync('git', ['clone', '-q', '-c', 'core.longpaths=true', from, code]);
+  const now = git('rev-parse', 'HEAD');
+  const cadNow = readFileSync(join(code, 'apps/hardware-demo/package/cad-sha.txt'), 'utf8').trim();
+  git('remote', 'set-url', 'origin', 'https://github.com/vansyson1308/labwired-core.git');
+  try { git('cat-file', '-e', `${OLD.lab}^{commit}`); } catch { git('fetch', '-q', '--depth=1', 'origin', OLD.lab); }
+  mkdirSync(dirname(desktop.configFile), { recursive: true });
+  writeFileSync(desktop.configFile, '{"preferences":{"cua":"Ân"}}');
+  for (const c of [desktop, claude]) c.theirs.add('cua-nguoi-dung', 'chuong-trinh-khac');
+  writeFileSync(codex.configFile, '# của người dùng\n[mcp_servers.khac]\ncommand = "chuong-trinh-khac"\n');
+  const codexWas = readFileSync(codex.configFile, 'utf8');
+
+  // 1. Cặp cũ, cài bằng bộ cài của chính nó.
+  git('checkout', '-q', '--detach', OLD.lab);
+  await timed('oldSetup', 0, 'Setup');
+  const a = state().current;
+  assert.deepEqual([a.lab, a.cad], [OLD.lab, OLD.cad]);
+  step('Cài cặp Personal cũ bằng bộ cài của chính nó', `${a.id}, ${report.times.oldSetup} ms`);
+
+  // 2. Dữ liệu làm bằng cặp cũ: ảnh gắn dự án, tấm R1 và R2 đã duyệt, chữ số có trace, vỏ đèn.
+  const png = readFileSync(join(a.root, 'Ban-ve-mau/HS-06.png'));
+  const { drawing } = await app('/api/drawing', png);
+  const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright-core');
+  const browser = await chromium.launch(windows ? { channel: 'msedge' } : { executablePath: '/opt/pw-browsers/chromium' });
+  const approve = async (id) => {
+    const { url } = (await app()).workshop;
+    const page = await browser.newPage();
+    await page.goto(`${url}approve.html#project=${id}`);
+    await page.locator('#state[data-state="pending"], #state[data-state="stale"]').waitFor({ timeout: 20000 });
+    for (const box of await page.locator('input[data-confirm]').all()) await box.check();
+    await page.click('#approve');
+    await page.locator('#state[data-state="approved"]').waitFor({ timeout: 20000 });
+    await page.close();
+  };
+  const signal = await store((s) => s.call('lab_export_segment_trace', { digits: [8, 0, 8, 6, 1, 9] }), 'desktop', 'lab');
+  const made = await store(async (s) => {
+    const save = async (project, name) => { const o = await s.call('cad_open', { project }); return s.call('cad_save_revision', { project, version: o.version, contentHash: o.contentHash, name }); };
+    const pack = async (project, revision, more = {}) => { const o = await s.call('cad_open', { project }); return (await s.call('cad_export_verified', { project, revision, contentHash: o.revisions.find((r) => r.id === revision).contentHash, ...more })).artifact; };
+    const plate = (await s.call('cad_create_plate', { name: `HS-06 ${drawing}`, set: HOLES })).project;
+    await approve(plate);
+    await save(plate, 'Dày 6');
+    await pack(plate, 'R1');
+    const before = await s.call('cad_open', { project: plate });
+    const thick = await s.call('cad_propose', { project: plate, version: before.version, set: { 'plate.thickness': 8 }, unlock: ['thickness'], label: 'Dày 8 mm' });
+    await s.call('cad_apply', { project: plate, proposal: thick.proposal, version: thick.baseVersion });
+    await approve(plate);
+    await save(plate, 'Dày 8');
+    await pack(plate, 'R2');
+    const digit = (await s.call('cad_create_digit', { name: 'Số lật của Ân' })).project;
+    const kept = await s.call('cad_import_segment_trace', { json: signal.text, sha256: signal.sha256 });
+    await save(digit, 'Mốc đầu');
+    const flap = await pack(digit, 'R1', { stand: { trace: kept.trace, sample: 2, turn: 60 } });
+    const light = (await s.call('cad_create_lightdock', { name: 'Đèn của Ân' })).project;
+    await save(light, 'Mốc đầu');
+    const shell = await pack(light, 'R1');
+    return { plate, digit, light, trace: kept.trace, flap: flap.sha256, shell: shell.sha256 };
+  });
+  await browser.close();
+  const ids = [made.plate, made.digit, made.light];
+  await until('ảnh được gắn với dự án', async () => (await app()).workshop.drawings.find((d) => d.id === drawing)?.project === made.plate);
+  const rows = await table(ids);
+  assert.deepEqual(rows[made.plate].revisions.map(([r]) => r), ['R1', 'R2']);
+  const files = filesOf(kho);
+  const original = Object.entries(files).find(([p, sha]) => p.includes('/segment-traces/') && sha === signal.sha256);
+  assert.ok(original, 'Kho cũ không giữ trace đúng từng byte');
+  report.before = { rows, files };
+  step('Kho của cặp cũ có dữ liệu thật: ảnh gắn dự án, HS-06 R1 và R2, chữ số có trace, vỏ đèn, bốn hồ sơ', `${Object.keys(files).length} tệp`);
+
+  // 3. Nâng cấp: chỉ đổi commit rồi chạy Setup.
+  git('checkout', '-q', '--detach', now);
+  const doctor = await timed('doctor', 0, 'Doctor');
+  assert.match(doctor.said, /cặp commit khác; Setup sẽ dựng bản mới và giữ bản cũ/);
+  assert.ok(doctor.said.includes(`labwired-core: ${OLD.lab}`), 'Báo cáo phải nói bản đang cài, không phải commit đang checkout');
+  assert.match(doctor.said, /Đối chiếu trace: plate-studio của bản này KHÔNG đối chiếu được trace/);
+  await timed('upgrade', 0, 'Setup');
+  const b = state().current;
+  assert.deepEqual([b.lab, b.cad, state().previous.id], [now, cadNow, a.id]);
+  const same = async (what) => {
+    const have = filesOf(kho);
+    for (const [p, sha] of Object.entries(files)) if (!BOOK.test(p)) assert.equal(have[p], sha, `${what}: ${p} đã đổi hoặc mất`);
+    assert.deepEqual(await table(ids), rows, what);
+    const shop = (await app()).workshop;
+    assert.equal(shop.drawings.find((d) => d.id === drawing)?.project, made.plate, `${what}: mất liên kết ảnh`);
+    assert.equal(sha256(readFileSync(shop.drawings.find((d) => d.id === drawing).path)), sha256(png));
+  };
+  await same('Sau nâng cấp');
+  assert.deepEqual(Object.keys(design(filesOf(kho))), Object.keys(files), 'Kho có thêm tệp lạ');
+  const pid = lock().pid;
+  await timed('secondSetup', 0, 'Setup', { shell: PS7 });
+  assert.equal(lock().pid, pid, 'Setup lần hai đã mở lại ứng dụng');
+  const verified = await timed('verify', 0, 'Verify');
+  for (const line of [`labwired-core: ${now}`, `cad3d: ${cadNow}`, 'Đối chiếu trace: Làm được']) assert.ok(verified.said.includes(line), line);
+  const sent = verified.said.slice(verified.said.indexOf('Báo cáo để gửi'), verified.said.indexOf('BƯỚC CUỐI'));
+  for (const secret of ['Ân', user, 'HS-06', made.plate, made.digit, 'cua-nguoi-dung']) assert.ok(!sent.includes(secret), `Báo cáo để gửi lộ ${secret}`);
+  await same('Sau Setup lần hai và Verify');
+  report.after = { rows: await table(ids), files: filesOf(kho) };
+  step('Nâng cấp hai lần Setup và Verify: mọi tệp thiết kế cũ còn đúng từng byte, R1 và R2 không đổi, ảnh vẫn gắn dự án', `${report.times.upgrade}, ${report.times.secondSetup}, ${report.times.verify} ms`);
+
+  // 4. Hồ sơ cũ dưới bản mới: chữ số được đối chiếu với đúng trace gốc trong kho cũ.
+  const checks = {};
+  for (const [project, revision, sha] of [[made.plate, 'R1', rows[made.plate].exports.find(([r]) => r === 'R1')[1]], [made.plate, 'R2', rows[made.plate].exports.find(([r]) => r === 'R2')[1]], [made.digit, 'R1', made.flap], [made.light, 'R1', made.shell]]) {
+    await app('/api/check', { project, revision, sha256: sha });
+    const r = await until('kết quả kiểm', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
+    checks[`${r.kind} ${revision}`] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
+  }
+  assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null] });
+  await same('Sau khi kiểm hồ sơ');
+  report.checks = checks;
+  step('Hồ sơ xuất từ bản cũ, kiểm bằng bản mới: tấm và đèn đạt hình học, chữ số khớp trace gốc, đèn ghi chưa hỗ trợ trace');
+
+  // 5. Đổi client: thêm Claude Code, phạm vi hẹp chỉ khi được bảo, ngắt đúng một client.
+  const outsider = (c) => { assert.match(c.theirs.get('cua-nguoi-dung').said, /chuong-trinh-khac/); };
+  const untouched = () => { outsider(desktop); outsider(claude); assert.equal(readFileSync(codex.configFile, 'utf8'), codexWas, 'Cấu hình Codex đã đổi'); };
+  await timed('secondClient', 0, 'Setup', { who: 'claude' });
+  assert.deepEqual([desktop.entry('cad').code, claude.entry('cad').code], [0, 0]);
+  untouched();
+  const folder = join(user, 'Dự án của Ân');
+  mkdirSync(folder);
+  const inFolder = () => JSON.parse(readFileSync(claude.configFile, 'utf8')).projects ?? {};
+  const narrow = () => Object.entries(inFolder()).filter(([, p]) => p.mcpServers?.['hardware-studio-cad']).map(([p]) => p.replaceAll('/', '\\').split('\\').pop());
+  await expect(3, 'Connect', { scope: folder }); // desktop chỉ có một phạm vi
+  await expect(0, 'Connect', { who: 'claude', scope: folder });
+  assert.deepEqual([claude.entry('cad').code, narrow()], [1, ['Dự án của Ân']], 'Phạm vi hẹp mà nơi khác vẫn thấy');
+  await expect(0, 'Connect', { who: 'claude' });
+  assert.deepEqual(narrow(), ['Dự án của Ân'], 'Connect không kèm -Scope đã đổi ngầm phạm vi');
+  await expect(0, 'Verify', { who: 'claude' });
+  await expect(0, 'Connect', { who: 'claude', scope: 'user' });
+  assert.deepEqual([claude.entry('cad').code, narrow()], [0, []]);
+  await expect(0, 'Disconnect');
+  assert.deepEqual([desktop.entry('cad').code, desktop.entry('lab').code, claude.entry('cad').code], [1, 1, 0]);
+  await expect(0, 'Verify', { who: 'claude' });
+  await expect(0, 'Connect');
+  assert.equal(desktop.entry('cad').code, 0);
+  untouched();
+  await same('Sau khi đổi client');
+  step('Thêm client, phạm vi một thư mục, trả về mọi thư mục, ngắt và nối lại: client khác và mục của người dùng không đổi');
+
+  // 6. Mất một tệp của bản mới, kho chỉ đọc, tắt ngang.
+  const victim = join(b.root, 'app/lab/apps/hardware-demo/evidence.mjs');
+  renameSync(victim, `${victim}.mat`);
+  assert.match((await expect(1, 'Verify')).said, /Thiếu: app\/lab\/apps\/hardware-demo\/evidence\.mjs/);
+  renameSync(`${victim}.mat`, victim);
+  kill(lock().pid);
+  await until('ứng dụng tắt', async () => !alive(pid));
+  if (windows) {
+    const all = '*S-1-1-0';
+    execFileSync('icacls.exe', [kho, '/deny', `${all}:(OI)(CI)(WD,AD,WEA,WA,DE,DC)`]);
+    try {
+      for (const action of ['Start', 'Setup', 'Rollback']) assert.match((await expect(3, action, { who: action === 'Setup' ? 'desktop' : null })).said, /Không ghi được vào kho/);
+    } finally { execFileSync('icacls.exe', [kho, '/remove:d', all, '/T', '/C', '/Q']); }
+    assert.equal(state().current.id, b.id);
+  } else log('BỎ QUA  Kho chỉ đọc: phép này đổi quyền bằng icacls, chỉ chạy trên Windows');
+  await timed('reopen', 0, 'Start', { who: null });
+  await same('Sau khi tắt ngang và mở lại');
+  step(`Mất tệp thì Verify nói đúng tên; tắt ngang rồi mở lại dữ liệu còn nguyên${windows ? '; kho chỉ đọc thì mọi lệnh dừng trước khi đổi gì' : ''}`);
+
+  // 7. Việc làm sau nâng cấp, rồi quay lại: bản cũ chỉ mở kho sao lưu, không mở kho mới.
+  const later = await store((s) => s.call('cad_create_plate', { name: 'Tấm làm sau nâng cấp', set: { 'plate.thickness': 5 } }));
+  const newer = design(filesOf(kho));
+  const snapshot = state().previous.store;
+  assert.deepEqual(filesOf(snapshot), files, 'Bản sao lưu lúc nâng cấp không đúng từng byte');
+  const wentBack = await timed('rollback', 0, 'Rollback', { who: null });
+  assert.deepEqual([state().current.id, state().previous.id], [a.id, b.id]);
+  await same('Sau khi quay lại');
+  assert.ok(!existsSync(join(kho, 'v1/cad/projects', `${later.project}.json`)), 'Bản cũ đang mở kho mà bản mới đã ghi');
+  const aside = state().previous.store;
+  assert.ok(wentBack.said.includes(aside));
+  assert.deepEqual(design(filesOf(aside)), newer, 'Kho của bản mới không được giữ nguyên');
+  for (const c of [desktop, claude]) assert.ok(c.mcpPart().includes(a.id) && !c.mcpPart().includes(b.id));
+  step('Rollback: bản cũ mở đúng kho sao lưu từng byte; kho của bản mới được giữ riêng, có cả dự án làm sau', `${report.times.rollback} ms`);
+
+  // 8. Đi tới lần nữa: việc làm sau nâng cấp trở lại.
+  await timed('forward', 0, 'Rollback', { who: null });
+  assert.equal(state().current.id, b.id);
+  await same('Sau khi đi tới lần nữa');
+  const again = await store((s) => s.call('cad_open', { project: later.project }));
+  assert.deepEqual([again.version, again.contentHash], [later.version, later.contentHash]);
+  await expect(0, 'Verify');
+  untouched();
+  sameMachine();
+  step('Rollback lần nữa: về bản mới với đúng kho của nó, dự án làm sau còn nguyên', `${report.times.forward} ms`);
+  cpSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));
+  finish();
+} catch (error) { finish(error); }

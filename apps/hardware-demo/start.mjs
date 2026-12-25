@@ -36,6 +36,7 @@ function show(url) {
 
 /** Lỗi trước khi có trang: nói trong cửa sổ, và bằng một trang tĩnh. */
 function giveUp(error) {
+  if (['EACCES', 'EPERM', 'EROFS'].includes(error.code)) error = new Error(`Không ghi được ${error.path ?? 'vào kho'} (${error.code}): thư mục chỉ đọc hoặc thiếu quyền. Dự án đã lưu không bị đổi.`);
   console.error(`Không mở được Hardware Studio AI: ${error.message}`);
   const page = join(tmpdir(), 'hardware-studio-loi.html');
   const text = String(error.message).replace(/[&<]/g, (c) => ({ '&': '&amp;', '<': '&lt;' })[c]);
