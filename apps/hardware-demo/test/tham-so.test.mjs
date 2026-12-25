@@ -55,7 +55,7 @@ test('lấn vào nhau: giữ mã, chỗ, lý do và cách sửa của CAD3D', ()
   const { evaluation, status } = SAID.interference.answer;
   const m = readModel({ evaluation, status });
   assert.deepEqual([m.status, m.contacts.overlapping, m.problems[0].code, m.problems[0].path], ['interference', 1, 'interference', 'occurrences.pin']);
-  assert.match(m.problems[0].reason, /22\.994983/);
+  assert.match(m.problems[0].reason, /22,994983/);
   assert.ok(m.problems[0].remedy);
 });
 
@@ -63,6 +63,10 @@ test('khác nhau giữa hai mốc: số, chi tiết, số khối', () => {
   const d = SAID.interference.answer.difference;
   const said = readDifference({ from: d.before, to: d.after, changes: { ...d, values: [{ id: 'pitch', before: 180, after: 120, unit: 'deg' }] } });
   assert.deepEqual([said.places, said.solids, said.values[0], said.same], [1, [5, 5], { id: 'pitch', before: 180, after: 120, unit: '°' }, ['base', 'flag', 'pin']]);
+  // Chỉ dời lỗ: mọi số đo như cũ mà hình đã khác, nên vẫn là chi tiết đổi.
+  const base = { quantity: 1, throughHoles: 2, volumeMm3: 13143.36 };
+  const moved = readDifference({ changes: { parts: [{ id: 'base', same: false, sameShape: false, before: base, after: base }], unchangedParts: ['pin'] } });
+  assert.deepEqual([moved.parts.map((p) => p.id), moved.same], [['base'], ['pin']]);
 });
 
 test('câu trả lời của verifier: chỉ nhận khi nói về đúng tệp, đúng mã thoát, đủ trường', () => {

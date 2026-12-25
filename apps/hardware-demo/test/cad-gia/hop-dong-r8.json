@@ -1,5 +1,5 @@
 {
- "TEST_ONLY": "Trích nguyên văn ví dụ trong docs/round8-contract.json của cad3d ở 78b294e61921a9212763732bf1f6a4ad29a79ddb. Dữ liệu thử màn hình, không phải kết quả hình học của Lab.",
+ "TEST_ONLY": "Trích nguyên văn ví dụ trong docs/round8-contract.json của cad3d ở 1ee641896dc4c731adff2a60ca924a8215c6e637. Dữ liệu thử màn hình, không phải kết quả hình học của Lab.",
  "create": {
   "answer": {
    "already": false,
@@ -1148,7 +1148,7 @@
        "kind": "occurrence"
       },
       "path": "occurrences.pin",
-      "reason": "“flag” và “pin.2” chiếm chung 22.994983 mm³.",
+      "reason": "“flag” và “pin.2” chiếm chung 22,994983 mm³.",
       "remedy": "Sửa vị trí hoặc kích thước một trong hai. Tiếp xúc mặt không bị tính là giao thoa.",
       "severity": "error"
      }
@@ -1183,7 +1183,7 @@
   },
   "error": {
    "code": "blocked",
-   "message": "Mô hình còn 1 chỗ chưa đạt nên không lưu mốc hay xuất được. occurrences.pin: “flag” và “pin.2” chiếm chung 22.994983 mm³. Sửa vị trí hoặc kích thước một trong hai. Tiếp xúc mặt không bị tính là giao thoa.",
+   "message": "Mô hình còn 1 chỗ chưa đạt nên không lưu mốc hay xuất được. occurrences.pin: “flag” và “pin.2” chiếm chung 22,994983 mm³. Sửa vị trí hoặc kích thước một trong hai. Tiếp xúc mặt không bị tính là giao thoa.",
    "problems": [
     {
      "code": "interference",
@@ -1209,7 +1209,7 @@
       "kind": "occurrence"
      },
      "path": "occurrences.pin",
-     "reason": "“flag” và “pin.2” chiếm chung 22.994983 mm³.",
+     "reason": "“flag” và “pin.2” chiếm chung 22,994983 mm³.",
      "remedy": "Sửa vị trí hoặc kích thước một trong hai. Tiếp xúc mặt không bị tính là giao thoa.",
      "severity": "error"
     }
