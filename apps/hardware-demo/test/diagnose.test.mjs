@@ -2,11 +2,12 @@
 // Báo cáo "Bản đang chạy": nói đúng nguồn, và không lộ gì của chủ máy.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { Notes, configOf, connected, installed, lastError, reportText, rows, traceCheck } from '../diagnose.mjs';
+import { Notes, configOf, connected, installed, lastError, pack, reportText, rows, traceCheck } from '../diagnose.mjs';
+import { readZip } from '../package/audit-zip.mjs';
 import { workspace } from '../layout.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'chẩn đoán của Ân '));
@@ -80,6 +81,13 @@ test('client đã nối bằng bộ cài: lấy lần gần nhất, không đoá
   assert.equal(of({ clients: { claude: {}, desktop: {} }, chosen: 'desktop' }), 'desktop');
   assert.equal(of({ clients: { claude: {} }, chosen: 'desktop' }), 'claude');
   assert.deepEqual([of({ clients: { claude: {}, desktop: {} } }), of({ clients: {} }), of({ clients: { 'Bí Mật': {} } }), connected(join(dir, 'không có'))], [null, null, null, null]);
+});
+test('tệp rời của hồ sơ mẫu đúng từng byte gói dùng chung với CAD3D, và ghép lại thành ZIP hợp lệ', () => {
+  const [shared, loose] = [join(import.meta.dirname, 'ho-so-mau/goi-R1_mask127-63_60deg.zip'), join(import.meta.dirname, '../ho-so-mau/goi')];
+  const inside = (bytes) => { const { entries, problems } = readZip(bytes); assert.deepEqual(problems, []); return Object.fromEntries(entries.map((e) => [e.name, e.data.toString('latin1')]).sort()); };
+  const files = readdirSync(loose).map((name) => [name, readFileSync(join(loose, name))]);
+  assert.equal(files.length, 6);
+  assert.deepEqual(inside(pack(files)), inside(readFileSync(shared)));
 });
 test('không chạy được verifier thì là chưa thử, không phải làm được', async () => {
   assert.equal(await traceCheck(join(dir, 'không có'), join(dir, 'thử')), 'unknown');

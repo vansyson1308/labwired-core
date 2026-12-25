@@ -13,7 +13,7 @@ import { Problem } from '../problem.mjs';
 import { packageReport } from '../report.mjs';
 
 const FIXTURE = join(import.meta.dirname, '../ho-so-mau');
-const ZIP = readFileSync(join(FIXTURE, 'goi-R1_mask127-63_60deg.zip'));
+const ZIP = readFileSync(join(import.meta.dirname, 'ho-so-mau/goi-R1_mask127-63_60deg.zip'));
 const TRACE = readFileSync(join(FIXTURE, 'segment-tu-nhap.json'));
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const dir = mkdtempSync(join(tmpdir(), 'hồ sơ của Ân '));

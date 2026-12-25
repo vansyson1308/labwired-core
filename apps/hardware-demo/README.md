@@ -33,7 +33,7 @@ Trang **Kiểm hồ sơ** nhận ZIP đã xuất, kể cả ZIP do trang CAD3D t
 | Chạy lại firmware | Mạch Lab chạy lại và so từng mẫu |
 | Cơ cấu thật | Luôn là "chưa kiểm" |
 
-Trace gốc giữ nguyên byte ở `workspaces/v1/trace-goc/<sha256>.json`, kết quả ở `workspaces/v1/kiem-ho-so.json`; không ghi vào kho CAD3D. Trace khác bị từ chối, không gắn được vào hồ sơ cũ. Tấm khoan lỗ không có trace. Vỏ đèn không ghi trace nào trong gói, nên phần tín hiệu của nó là "chưa hỗ trợ". Mã: [`evidence.mjs`](evidence.mjs). Hồ sơ mẫu dùng chung với CAD3D: [`ho-so-mau/`](ho-so-mau).
+Trace gốc giữ nguyên byte ở `workspaces/v1/trace-goc/<sha256>.json`, kết quả ở `workspaces/v1/kiem-ho-so.json`; không ghi vào kho CAD3D. Trace khác bị từ chối, không gắn được vào hồ sơ cũ. Tấm khoan lỗ không có trace. Vỏ đèn không ghi trace nào trong gói, nên phần tín hiệu của nó là "chưa hỗ trợ". Mã: [`evidence.mjs`](evidence.mjs). Hồ sơ mẫu dùng chung với CAD3D: [gói](test/ho-so-mau) và [trace](ho-so-mau/segment-tu-nhap.json); ứng dụng mang nội dung gói đó dưới dạng tệp rời.
 
 Trang **Bản đang chạy** và lệnh Doctor, Verify dùng chung [`diagnose.mjs`](diagnose.mjs).
 

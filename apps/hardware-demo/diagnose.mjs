@@ -8,14 +8,16 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { crc32 } from 'node:zlib';
 import { atWork } from './at-work.mjs';
 import { lastWrites } from './clients.mjs';
 import { installHome, packageRoot } from './layout.mjs';
 
 export const CLIENT = { claude: 'Claude Code', desktop: 'Claude Desktop', codex: 'Codex CLI', tay: 'không dùng AI, tự nhập số' };
 const UNKNOWN = 'chưa xác định';
+/** Hồ sơ mẫu để rời từng tệp: ứng dụng không mang ZIP nào trong mình, ai cũng mở ra đọc được. */
 const SAMPLE = join(import.meta.dirname, 'ho-so-mau');
 const SHA = /^[0-9a-f]{40}$/;
 const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
@@ -41,6 +43,36 @@ export function connected(home = installHome()) {
   return names.includes(state?.chosen) ? state.chosen : names.length === 1 ? names[0] : null;
 }
 
+/** Ghép vài tệp nhỏ, tên ASCII, thành một ZIP không nén, cho plate-studio đọc. */
+export function pack(files) {
+  const heads = [];
+  const parts = [];
+  let at = 0;
+  for (const [name, data] of files) {
+    const common = Buffer.alloc(26); // phần giống nhau của hai bản ghi: từ "version needed" tới "extra length"
+    common.writeUInt16LE(20, 0);
+    common.writeUInt16LE(0x21, 8); // 1980-01-01
+    common.writeUInt32LE(crc32(data), 10);
+    common.writeUInt32LE(data.length, 14);
+    common.writeUInt32LE(data.length, 18);
+    common.writeUInt16LE(name.length, 22);
+    const tail = Buffer.alloc(14);
+    tail.writeUInt32LE(at, 10);
+    heads.push(Buffer.from('504b01021400', 'hex'), common, tail, Buffer.from(name, 'latin1'));
+    const local = [Buffer.from('504b0304', 'hex'), common, Buffer.from(name, 'latin1'), data];
+    parts.push(...local);
+    at += local.reduce((n, b) => n + b.length, 0);
+  }
+  const head = Buffer.concat(heads);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(head.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, head, end]);
+}
+
 /**
  * plate-studio có thật sự đối chiếu được trace không: thử một hồ sơ mẫu với đúng trace, rồi với
  * trace sai một byte. Bản cũ bỏ qua tham số trace nên phép thứ nhất không có câu xác nhận.
@@ -48,10 +80,11 @@ export function connected(home = installHome()) {
  */
 export async function traceCheck(verifier, folder) {
   try {
-    const zip = join(SAMPLE, 'goi-R1_mask127-63_60deg.zip');
     const trace = join(SAMPLE, 'segment-tu-nhap.json');
     const wrong = join(folder, 'trace-sai-mot-byte.json');
     mkdirSync(folder, { recursive: true });
+    const zip = join(folder, 'ho-so-mau.zip');
+    writeFileSync(zip, pack(readdirSync(join(SAMPLE, 'goi')).map((name) => [name, readFileSync(join(SAMPLE, 'goi', name))])));
     writeFileSync(wrong, Buffer.concat([readFileSync(trace), Buffer.from('\n')]));
     const run = (file) => new Promise((done, failed) => {
       execFile(verifier, ['verify', zip, file], { timeout: 60000, windowsHide: true, encoding: 'utf8' }, (error, stdout) => (error && typeof error.code !== 'number' ? failed(error) : done({ code: error?.code ?? 0, stdout })));

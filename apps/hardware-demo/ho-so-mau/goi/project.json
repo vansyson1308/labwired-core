@@ -1,0 +1,27 @@
+{
+  "project": "MORPH ONE",
+  "revision": "R1",
+  "name": "Khe 3,6",
+  "note": "",
+  "createdAt": "2026-12-24T03:48:18Z",
+  "contentHash": "b53590da6e0e038c718ae8187d6ed9ac3736a8bd9ca3786e11b983584af41fa6",
+  "spec": {
+    "bar": {
+      "length": 40.0,
+      "width": 10.0,
+      "thickness": 6.0,
+      "gap": 3.6
+    },
+    "tray": {
+      "side": 1.6,
+      "depth": 7.0,
+      "wall": 2.4,
+      "floor": 2.4
+    },
+    "rules": {
+      "minGap": 0.5,
+      "source": "Ngưỡng minh họa, chưa đo cơ cấu thật nào",
+      "sample": true
+    }
+  }
+}

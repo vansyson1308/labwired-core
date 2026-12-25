@@ -14,7 +14,7 @@ import { readZip } from '../package/audit-zip.mjs';
 import { context, gone, newHome, openBrowser, openPage, out, report, sha256, start, stateOf, step, trial, until, untouched } from './harness.mjs';
 
 const SAMPLE = join(import.meta.dirname, '../ho-so-mau');
-const sample = { zip: join(SAMPLE, 'goi-R1_mask127-63_60deg.zip'), trace: join(SAMPLE, 'segment-tu-nhap.json') };
+const sample = { zip: join(import.meta.dirname, '../test/ho-so-mau/goi-R1_mask127-63_60deg.zip'), trace: join(SAMPLE, 'segment-tu-nhap.json') };
 
 /** Cùng các tệp, đổi vài tệp, ghi lại không nén với CRC đúng: chỉ có nội dung là khác. */
 function rebuilt(zip, change) {
