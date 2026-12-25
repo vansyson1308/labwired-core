@@ -25,14 +25,14 @@ const { user, code, base, PS7, report, log, step, expect, handsOf, state, lock, 
 const [desktop, claude, codex] = ['desktop', 'claude', 'codex'].map(handsOf);
 const kho = join(base, 'workspaces');
 
-/** Mọi tệp của một kho: đường dẫn trong kho và SHA-256. */
-const filesOf = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const p = join(f.parentPath, f.name); return [relative(dir, p).replaceAll('\\', '/'), sha256(readFileSync(p))]; }).sort());
 /**
  * Không phải dữ liệu thiết kế: khóa phiên, cổng, khóa tệp của bàn làm việc (mới mỗi lần mở, theo
- * tài liệu của CAD3D); lệnh MCP của bản đang dùng; và ba thứ bản mới ghi cạnh kho CAD.
+ * tài liệu của CAD3D; Windows không cho đọc app.lock khi nó đang mở); lệnh MCP của bản đang dùng;
+ * và ba thứ bản mới ghi cạnh kho CAD.
  */
 const BOOK = /^v1\/(?:cad\/app\.(?:key|lock|port)|claude-mcp\.json|chan-doan\.json|kiem-ho-so\.json|trace-goc\/.*)$/;
-const design = (files) => Object.fromEntries(Object.entries(files).filter(([p]) => !BOOK.test(p)));
+/** Mọi tệp thiết kế của một kho: đường dẫn trong kho và SHA-256. */
+const design = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)).map((p) => [relative(dir, p).replaceAll('\\', '/'), p]).filter(([name]) => !BOOK.test(name)).map(([name, p]) => [name, sha256(readFileSync(p))]).sort());
 const app = async (path = '/api/state', body) => {
   const at = `http://127.0.0.1:${lock().port}`;
   const raw = Buffer.isBuffer(body);
@@ -119,7 +119,7 @@ try {
   await until('ảnh được gắn với dự án', async () => (await app()).workshop.drawings.find((d) => d.id === drawing)?.project === made.plate);
   const rows = await table(ids);
   assert.deepEqual(rows[made.plate].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
-  const files = design(filesOf(kho));
+  const files = design(kho);
   const original = Object.entries(files).find(([p, sha]) => p.includes('/segment-traces/') && sha === signal.sha256);
   assert.ok(original, 'Kho cũ không giữ trace đúng từng byte');
   report.before = { rows, files };
@@ -131,11 +131,16 @@ try {
   assert.match(doctor.said, /cặp commit khác; Setup sẽ dựng bản mới và giữ bản cũ/);
   assert.ok(doctor.said.includes(`labwired-core: ${OLD.lab}`), 'Báo cáo phải nói bản đang cài, không phải commit đang checkout');
   assert.match(doctor.said, /Đối chiếu trace: plate-studio của bản này KHÔNG đối chiếu được trace/);
-  await timed('upgrade', 0, 'Setup');
+  // Phiên client cũ còn mở MCP của bản cũ trong lúc nâng cấp, và vẫn đọc được kho sau đó.
+  await store(async (s) => {
+    await s.call('cad_open', { project: made.plate });
+    await timed('upgrade', 0, 'Setup');
+    assert.equal((await s.call('cad_open', { project: made.plate })).contentHash, rows[made.plate].contentHash, 'Phiên cũ đọc ra dự án khác');
+  });
   const b = state().current;
   assert.deepEqual([b.lab, b.cad, state().previous.id], [now, cadNow, a.id]);
   const same = async (what) => {
-    const have = filesOf(kho);
+    const have = design(kho);
     for (const [p, sha] of Object.entries(files)) assert.equal(have[p], sha, `${what}: ${p} đã đổi hoặc mất`);
     assert.deepEqual(await table(ids), rows, what);
     const shop = (await app()).workshop;
@@ -143,7 +148,7 @@ try {
     assert.equal(sha256(readFileSync(shop.drawings.find((d) => d.id === drawing).path)), sha256(png));
   };
   await same('Sau nâng cấp');
-  assert.deepEqual(Object.keys(design(filesOf(kho))), Object.keys(files), 'Kho có thêm tệp lạ');
+  assert.deepEqual(Object.keys(design(kho)), Object.keys(files), 'Kho có thêm tệp lạ');
   const pid = lock().pid;
   await timed('secondSetup', 0, 'Setup', { shell: PS7 });
   assert.equal(lock().pid, pid, 'Setup lần hai đã mở lại ứng dụng');
@@ -157,7 +162,7 @@ try {
   for (const line of [`labwired-core: ${now}`, `cad3d: ${cadNow}`, 'Đối chiếu trace: Làm được', 'Client đã chọn: Claude Desktop', '2. Cấu hình client: Đã ghi đúng hai mục']) assert.ok(diagnosis.text.includes(line), `${line}\n${diagnosis.text}`);
   writeFileSync(join(out, 'ban-dang-chay.txt'), diagnosis.text);
   await same('Sau Setup lần hai và Verify');
-  report.after = { rows: await table(ids), files: filesOf(kho) };
+  report.after = { rows: await table(ids), files: design(kho) };
   step('Nâng cấp hai lần Setup và Verify: mọi tệp thiết kế cũ còn đúng từng byte, R1 và R2 không đổi, ảnh vẫn gắn dự án', `${report.times.upgrade}, ${report.times.secondSetup}, ${report.times.verify} ms`);
 
   // 4. Hồ sơ cũ dưới bản mới: chữ số được đối chiếu với đúng trace gốc trong kho cũ.
@@ -222,16 +227,16 @@ try {
   const later = await store((s) => s.call('cad_create_plate', { name: 'Tấm làm sau nâng cấp', set: { 'plate.thickness': 5 } }));
   // Vừa thêm dự án mà không có trang nào mở: Verify không được lấy danh sách cũ của ứng dụng.
   await expect(0, 'Verify');
-  const newer = design(filesOf(kho));
+  const newer = design(kho);
   const snapshot = state().previous.store;
-  assert.deepEqual(design(filesOf(snapshot)), files, 'Bản sao lưu lúc nâng cấp không đúng từng byte');
+  assert.deepEqual(design(snapshot), files, 'Bản sao lưu lúc nâng cấp không đúng từng byte');
   const wentBack = await timed('rollback', 0, 'Rollback', { who: null });
   assert.deepEqual([state().current.id, state().previous.id], [a.id, b.id]);
   await same('Sau khi quay lại');
   assert.ok(!existsSync(join(kho, 'v1/cad/projects', `${later.project}.json`)), 'Bản cũ đang mở kho mà bản mới đã ghi');
   const aside = state().previous.store;
   assert.ok(wentBack.said.includes(aside));
-  assert.deepEqual(design(filesOf(aside)), newer, 'Kho của bản mới không được giữ nguyên');
+  assert.deepEqual(design(aside), newer, 'Kho của bản mới không được giữ nguyên');
   for (const c of [desktop, claude]) assert.ok(c.mcpPart().includes(a.id) && !c.mcpPart().includes(b.id));
   step('Rollback: bản cũ mở đúng kho sao lưu từng byte; kho của bản mới được giữ riêng, có cả dự án làm sau', `${report.times.rollback} ms`);
 

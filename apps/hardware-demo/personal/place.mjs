@@ -37,7 +37,8 @@ export function copyTree(from, to) {
     const [a, b] = [join(from, item.name), join(to, item.name)];
     if (item.isDirectory()) { files += copyTree(a, b); continue; }
     if (!item.isFile()) throw new Stop(`${a} không phải tệp thường, không chép.`, 'FAIL');
-    copyFileSync(a, b);
+    // Khóa của CAD3D luôn rỗng, và Windows không cho đọc nó khi một phiên Claude hay Codex còn mở kho.
+    if (item.name === 'app.lock' && statSync(a).size === 0) writeFileSync(b, ''); else copyFileSync(a, b);
     if (!existsSync(b) || statSync(b).size !== statSync(a).size) throw new Stop(`Chép ${a} không đủ. Đĩa có thể đã đầy.`, 'FAIL');
     files += 1;
   }
