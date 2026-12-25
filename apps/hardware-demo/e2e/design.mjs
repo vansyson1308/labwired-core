@@ -102,6 +102,14 @@ await trial(async () => {
   const folder = join(home, 'workspaces', 'v1', 'cad');
   assert.equal(app.state.workshop.folder, folder);
   let page = await openPage(app.port);
+  // Màn Thiết kế tham số nói đúng điều cad_capabilities khai, và CAD3D cũ vẫn dùng được mọi việc cũ.
+  const { parametric } = app.state.workshop.readAt ? app.state.workshop : (await until('ứng dụng đọc kho', async () => { const { workshop } = await stateOf(app.port); return workshop.readAt && workshop; }));
+  await page.goto(`http://127.0.0.1:${app.port}/#/tham-so`);
+  await page.locator(parametric.there ? '#pm-words' : '#pm-missing').waitFor();
+  assert.equal(await page.locator(parametric.there ? '#pm-missing' : '#pm-words').count(), 0);
+  report.parametric = parametric;
+  step(parametric.there ? `CAD3D của gói khai thiết kế tham số, phiên bản hợp đồng ${parametric.version}` : 'CAD3D của gói chưa có thiết kế tham số: màn đó nói rõ là chưa có');
+  await page.goto(`http://127.0.0.1:${app.port}/#/`);
   // Chưa chọn cách làm thì chưa có gì khác; chọn Claude Code, máy này không có nó.
   assert.ok(await page.locator('#next').isHidden());
   await page.click('[data-way="claude"]');

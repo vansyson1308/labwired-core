@@ -3,6 +3,11 @@
 
     python -I cham.py cum TEP.step --n 5 --x -6 --d 20 [--goc 13] [--ghi KET-QUA.json]
     python -I cham.py cum TEP.step --seed 12345
+    python -I cham.py bien-the --seed 12345 --ghi BIEN-THE.json
+    python -I cham.py bai THU_MUC [--ghi KET-QUA.json]
+
+`bai` chấm cả một thư mục theo `bai.json` trong đó: mỗi việc là một tệp STEP, bộ số đã yêu cầu CAD3D
+dựng, và kết quả phải ra (PASS, hoặc FAIL cho tệp cố ý sửa sai).
 
 Mã thoát: 0 đúng, 1 sai ít nhất một điều, 2 chưa chấm được (thiếu Open CASCADE hay tệp không đọc được).
 Dung sai khai trước, không đổi theo tệp: 1e-6 mm cho độ dài, 1e-9 tương đối cho thể tích.
@@ -162,10 +167,37 @@ def tom_tat(b, tep, mong, **them):
     }
 
 
+def cham_mot(viec, thu_muc):
+    """Một việc của bai.json. Tên tệp chỉ được là tên trong thư mục đó."""
+    import doc_step
+
+    path = thu_muc / viec["tep"]
+    if path.resolve().parent != thu_muc.resolve():
+        raise doc_step.KhongDocDuoc(f"{viec['tep']}: nằm ngoài thư mục chấm")
+    if viec["loai"] == "cum":
+        b, _, tep, mong = cham_cum(path, **viec["so"])
+    else:
+        tep = doc_step.doc(path)
+        mong = [ky_vong.chi_tiet(viec["goc"], **viec["so"])] if viec["loai"] == "chi-tiet" else ky_vong.chu_l([(d["ten"], d["truc"], d["do"], d["dich"]) for d in viec["dat"]])
+        b, _ = cham_khoi(tep["khoi"], mong, {} if len(mong) > 1 else None)
+        if viec["loai"] == "chu-l" and tep["cau_truc"] == "assembly":
+            b.xet("một chi tiết gốc, đặt nhiều lần", tep["dinh_nghia"] == 1, do=tep["dinh_nghia"], mong=1)
+    return tom_tat(b, tep, mong, viec=viec)
+
+
+def cham_bai(thu_muc):
+    """Mọi việc của một thư mục. Đạt chỉ khi có ít nhất một việc, mỗi việc ra đúng kết quả phải ra, và mọi tệp STEP đều được chấm."""
+    bai = json.loads((thu_muc / "bai.json").read_text(encoding="utf-8"))
+    ket = [{**cham_mot(v, thu_muc), "mong_ket_qua": v["mong"]} for v in bai["viec"]]
+    bo_sot = sorted({p.name for p in thu_muc.iterdir() if p.suffix.lower() in (".step", ".stp")} - {v["tep"] for v in bai["viec"]})
+    dung = bool(ket) and not bo_sot and all(k["ket_qua"] == k["mong_ket_qua"] for k in ket)
+    return {"schema": "hardware-studio.cham-bai", "version": 1, "ket_qua": "PASS" if dung else "FAIL", "seed": bai.get("seed"), "cad3d": bai.get("cad3d"), "chua_cham": bo_sot, "viec": ket}
+
+
 def main(argv):
     p = argparse.ArgumentParser()
-    p.add_argument("viec", choices=["cum"])
-    p.add_argument("tep", type=Path)
+    p.add_argument("viec", choices=["cum", "bai", "bien-the"])
+    p.add_argument("tep", type=Path, nargs="?")
     p.add_argument("--n", type=int)
     p.add_argument("--x", type=float)
     p.add_argument("--d", type=float)
@@ -173,11 +205,36 @@ def main(argv):
     p.add_argument("--seed", type=int)
     p.add_argument("--ghi", type=Path)
     a = p.parse_args(argv)
+    ghi = lambda r: a.ghi and a.ghi.write_text(json.dumps(r, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if a.viec == "bien-the":
+        if a.seed is None:
+            p.error("cần --seed")
+        so = ky_vong.bien_the(a.seed)
+        ghi(so)
+        print(json.dumps(so))
+        return 0
+    if a.tep is None:
+        p.error("thiếu tệp hoặc thư mục")
     try:
         import doc_step
     except ImportError as e:
         print(f"CHƯA CHẤM: không có Open CASCADE ({e}). pip install cadquery-ocp==8.0.1.1.0", file=sys.stderr)
         return 2
+    if a.viec == "bai":
+        try:
+            r = cham_bai(a.tep)
+        except (doc_step.KhongDocDuoc, OSError, KeyError, ValueError) as e:
+            print(f"CHƯA CHẤM: {e!r}", file=sys.stderr)
+            return 2
+        ghi(r)
+        for k in r["viec"]:
+            print(f"{'đúng' if k['ket_qua'] == k['mong_ket_qua'] else 'KHÔNG ĐÚNG'}  {k['viec']['ten']}: {k['ket_qua']}, phải là {k['mong_ket_qua']}; {k['so_phep'] - len(k['sai'])}/{k['so_phep']} phép, {k['so_khoi']} khối, STEP {k['cau_truc_step']}, {k['lo_vat_ly']} lỗ vật lý trên {k['mat_tru_brep_cua_lo']} mặt trụ")
+            for d in k["sai"][:6]:
+                print(f"      {d['viec']}")
+        for t in r["chua_cham"]:
+            print(f"KHÔNG ĐÚNG  {t}: có trong thư mục mà không việc nào nhắc tới")
+        print(f"{r['ket_qua']}: {len(r['viec'])} tệp, seed {r['seed']}")
+        return 0 if r["ket_qua"] == "PASS" else 1
     so = {"n": a.n, "x": a.x, "d": a.d, "goc_dau": a.goc} if a.seed is None else {k: v for k, v in ky_vong.bien_the(a.seed).items() if k != "seed"}
     if None in so.values():
         p.error("cần --n, --x và --d, hoặc --seed")
@@ -187,8 +244,7 @@ def main(argv):
         print(f"CHƯA CHẤM: {e}", file=sys.stderr)
         return 2
     r = tom_tat(b, tep, mong, so=so, seed=a.seed)
-    if a.ghi:
-        a.ghi.write_text(json.dumps(r, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    ghi(r)
     for d in b.sai:
         print(f"  SAI  {d['viec']}: " + ", ".join(f"{k}={v}" for k, v in d.items() if k not in ("viec", "dat")))
     print(f"{r['ket_qua']}: {len(b.dong) - len(b.sai)}/{len(b.dong)} phép, {r['so_khoi']} khối, STEP {tep['cau_truc']}, {r['lo_vat_ly']} lỗ vật lý trên {r['mat_tru_brep_cua_lo']} mặt trụ")

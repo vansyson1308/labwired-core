@@ -68,6 +68,17 @@ def gia_do(n, x, d, goc_dau=13.0, sai=None):
     return out
 
 
+def chi_tiet(goc, **so):
+    """Hình cục bộ của một chi tiết gốc."""
+    return next(shape for _, of, shape, _ in gia_do(**so) if of == {"gia": "bracket", "bich": "flange", "ong": "bushing"}[goc])
+
+
+def chu_l(dat):
+    a, b, r = kv.LO_L
+    l = tru_di(lang_tru(kv.CHU_L, kv.DAY_L), tru(a, b, -1, r, kv.DAY_L + 2))
+    return [(ten, "l", l, ma_tran_quay(truc, do, t)) for ten, truc, do, t in dat]
+
+
 def viet_cum(path, phan):
     """STEP có cây lắp ráp: mỗi chi tiết gốc một lần, mỗi lần đặt chỉ tới nó."""
     doc = TDocStd_Document(TCollection_ExtendedString("mau"))

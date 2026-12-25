@@ -4,6 +4,7 @@
     python -I test_cham.py
 """
 
+import json
 import math
 import sys
 import tempfile
@@ -82,6 +83,31 @@ class ThuBoCham(unittest.TestCase):
             mau.viet_cum(self.tep, [("l-1", "l", mau.lang_tru(mau.CHU_L, 5), dat)])
             b, _ = cham.cham_khoi(doc_step.doc(self.tep)["khoi"], mong, None)
             self.assertEqual(b.dat, dung, f"{ten}: {b.sai}")
+
+    def bai(self, viec, **them):
+        (self.tep.parent / "bai.json").write_text(json.dumps({"seed": 1, "viec": viec, **them}), encoding="utf-8")
+        return cham.cham_bai(self.tep.parent)
+
+    def test_ca_thu_muc(self):
+        thu = self.tep.parent
+        so = {**R1, "goc_dau": 13.0}
+        dat = [("a", (0, 0, 1), 0, (0, 0, 0)), ("b", (0, 0, 1), 90, (100, 0, 0)), ("c", (1, 0, 0), 50, (0, 90, 4))]
+        mau.viet_cum(thu / "R1.step", mau.gia_do(**so))
+        mau.viet_cum(thu / "sai.step", mau.gia_do(**so, sai="mot-ong-dich-1mm"))
+        mau.viet_cum(thu / "l.step", mau.chu_l(dat))
+        for g in ("gia", "bich", "ong"):
+            mau.viet_da_khoi(thu / f"{g}.step", [("x", "x", mau.chi_tiet(g, **so), mau.dich(0, 0))])
+        l = {"ten": "chữ L", "tep": "l.step", "loai": "chu-l", "mong": "PASS", "dat": [dict(zip(("ten", "truc", "do", "dich"), d)) for d in dat]}
+        viec = [{"ten": "R1", "tep": "R1.step", "loai": "cum", "so": so, "mong": "PASS"}, {"ten": "dời ống", "tep": "sai.step", "loai": "cum", "so": so, "mong": "FAIL"}, l,
+                *({"ten": g, "tep": f"{g}.step", "loai": "chi-tiet", "goc": g, "so": so, "mong": "PASS"} for g in ("gia", "bich", "ong"))]
+        r = self.bai(viec)
+        self.assertEqual((r["ket_qua"], r["chua_cham"]), ("PASS", []), [(k["viec"]["ten"], k["sai"][:2]) for k in r["viec"] if k["ket_qua"] != k["mong_ket_qua"]])
+        self.assertEqual(self.bai(viec[1:])["chua_cham"], ["R1.step"])  # bỏ sót một tệp là chưa đạt
+        self.assertEqual(self.bai([{**viec[1], "mong": "PASS"}, viec[0], *viec[2:]])["ket_qua"], "FAIL")
+        lech = {**l, "dat": [l["dat"][0], {**l["dat"][1], "do": -90}, l["dat"][2]]}
+        self.assertEqual(self.bai([lech, *viec[:2], *viec[3:]])["ket_qua"], "FAIL")
+        with self.assertRaises(doc_step.KhongDocDuoc):
+            self.bai([{**viec[0], "tep": "../R1.step"}])
 
     def test_tep_khong_doc_duoc_la_chua_cham(self):
         self.tep.write_text("không phải STEP", encoding="utf-8")

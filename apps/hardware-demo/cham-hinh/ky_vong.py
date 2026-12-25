@@ -81,14 +81,23 @@ def cum_gia_do(n, x, d, goc_dau=13.0):
     return out
 
 
+def chi_tiet(goc, n, x, d, goc_dau=13.0):
+    """Một chi tiết gốc trong hệ tọa độ của chính nó: giá như trong cụm, bích và ống có tâm ở gốc, đáy ở z = 0."""
+    m = next(m for m in cum_gia_do(n, x, d, goc_dau) if m.goc == goc)
+    ve = {"gia": (0, 0, 0), "bich": (-x, -TAM_Y, -CAO_GIA), "ong": tuple(-c for c in (*vong_lo(n, x, goc_dau)[0], 0))}[goc]
+    doi = lambda p: tuple(a + b for a, b in zip(p, ve))
+    tru = [Tru(doi((*t.chan[:2], -ve[2])), t.r, t.tu + ve[2], t.den + ve[2], t.lo) for t in m.tru]
+    return Mong(m.ten, goc, m.the_tich, doi(m.hop[:3]) + doi(m.hop[3:]), tru, [doi(p) for p in m.dinh], lambda p: m.trong(tuple(a - b for a, b in zip(p, ve))))
+
+
 def khe_ho(n):
     """Khoảng cách phải có giữa từng cặp chi tiết gốc. Giá và bích chạm mặt là chủ đích."""
     day = 2 * R_VONG * math.sin(math.pi / n) - 2 * R_ONG
     return {("bich", "gia"): 0.0, ("gia", "ong"): R_LO - R_ONG, ("bich", "ong"): R_LO - R_ONG, ("ong", "ong"): day}
 
 
-def dun(da_giac, cao, ten, goc, ma_tran=None):
-    """Một lăng trụ thẳng, đặt bằng [R | T] nhân vectơ cột: p' = R·p + T."""
+def dun(da_giac, cao, ten, goc, ma_tran=None, lo=()):
+    """Một lăng trụ thẳng có các lỗ suốt (x, y, bán kính), đặt bằng [R | T] nhân vectơ cột: p' = R·p + T."""
     m = ma_tran or [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]
     di = lambda p: tuple(sum(m[i][j] * p[j] for j in range(3)) + m[i][3] for i in range(3))
     # Nghịch đảo của một phép quay là chuyển vị của nó.
@@ -98,9 +107,33 @@ def dun(da_giac, cao, ten, goc, ma_tran=None):
 
     def trong(p):
         q = ve(p)
-        return 0 < q[2] < cao and trong_da_giac(da_giac, q[0], q[1])
+        return 0 < q[2] < cao and trong_da_giac(da_giac, q[0], q[1]) and all(math.hypot(q[0] - a, q[1] - b) > r for a, b, r in lo)
 
-    return Mong(ten, goc, dien_tich(da_giac) * cao, hop, [], dinh, trong, m)
+    # Trục lỗ sau khi đặt. Chiều dương chung: thành phần khác 0 cuối cùng của hướng là dương.
+    w = tuple(m[i][2] for i in range(3))
+    dau = math.copysign(1, next(c for c in reversed(w) if abs(c) > 1e-9))
+    w = tuple(c * dau for c in w)
+    tru = []
+    for a, b, r in lo:
+        hai = sorted(sum(c * v for c, v in zip(di((a, b, z)), w)) for z in (0.0, cao))
+        p = di((a, b, 0.0))
+        doc = sum(c * v for c, v in zip(p, w))
+        tru.append(Tru(tuple(c - doc * v for c, v in zip(p, w)), r, *hai, True, w))
+    return Mong(ten, goc, (dien_tich(da_giac) - sum(math.pi * r * r for *_, r in lo)) * cao, hop, tru, dinh, trong, m)
+
+
+# Mô hình thứ hai, khác hẳn cụm giá đỡ: một tấm chữ L có một lỗ lệch, không đối xứng qua phép nào,
+# đặt nhiều lần với góc xoay khác nhau. Không có bích, không có ống, không có vòng lỗ.
+CHU_L, DAY_L, LO_L = [(0, 0), (40, 0), (40, 12), (15, 12), (15, 30), (0, 30)], 7.0, (31.0, 5.0, 2.5)
+
+
+def chu_l(dat):
+    """@param dat [(tên, trục, góc độ, tịnh tiến)], xoay quanh gốc của chi tiết rồi mới dời."""
+    out = []
+    for ten, truc, do, t in dat:
+        r = quay(truc, do)
+        out.append(dun(CHU_L, DAY_L, ten, "l", [[*r[i], t[i]] for i in range(3)], [LO_L]))
+    return out
 
 
 def quay(truc, do):
