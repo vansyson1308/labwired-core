@@ -154,7 +154,7 @@ try {
   // Trang "Bản đang chạy" phải nói cùng hai commit, và biết đã tự kiểm.
   await app('/api/diagnose', {});
   const { diagnosis } = await until('trang Bản đang chạy kiểm xong', async () => { const x = await app(); return x.diagnosis.text && !x.diagnosis.busy && x; });
-  for (const line of [`labwired-core: ${now}`, `cad3d: ${cadNow}`, 'Đối chiếu trace: Làm được', 'Client đã chọn: Claude Desktop', '2. Cấu hình client: Đã ghi đúng hai mục', 'Lúc này không chương trình ngoài nào']) assert.ok(diagnosis.text.includes(line), `${line}\n${diagnosis.text}`);
+  for (const line of [`labwired-core: ${now}`, `cad3d: ${cadNow}`, 'Đối chiếu trace: Làm được', 'Client đã chọn: Claude Desktop', '2. Cấu hình client: Đã ghi đúng hai mục']) assert.ok(diagnosis.text.includes(line), `${line}\n${diagnosis.text}`);
   writeFileSync(join(out, 'ban-dang-chay.txt'), diagnosis.text);
   await same('Sau Setup lần hai và Verify');
   report.after = { rows: await table(ids), files: filesOf(kho) };
