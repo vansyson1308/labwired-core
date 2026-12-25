@@ -154,9 +154,10 @@ jobs:
           $env:HARDWARE_STUDIO_NO_OPEN = '1'
           # Setup chạy bên trong gói: phải dừng trước khi tải gì, và không để lại thư mục.
           "& '$code\apps\hardware-demo\personal.ps1' -Action Setup -Client desktop *> '$env:RUNNER_TEMP\trong-goi.txt'" | Set-Content -Encoding utf8BOM "$env:RUNNER_TEMP\trong-goi.ps1"
-          Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId Claude -Command powershell.exe -Args "-NoProfile -ExecutionPolicy RemoteSigned -File `"$env:RUNNER_TEMP\trong-goi.ps1`"" -PreventBreakaway
-          Start-Sleep 20
-          $said = Get-Content -Raw "$env:RUNNER_TEMP\trong-goi.txt"; $said
+          Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId Claude -Command "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Args "-NoProfile -ExecutionPolicy RemoteSigned -File `"$env:RUNNER_TEMP\trong-goi.ps1`"" -PreventBreakaway
+          $said = ''
+          for ($i = 0; $i -lt 45 -and $said -notmatch 'KET QUA'; $i++) { Start-Sleep 2; $said = [string](Get-Content -Raw "$env:RUNNER_TEMP\trong-goi.txt" -ErrorAction SilentlyContinue) }
+          "sau $(2 * $i) giây:"; $said
           if ($said -notmatch 'ben trong goi' -or $said -match 'Tai Node') { 'Không nhận ra đang ở trong gói'; exit 1 }
           if ((Test-Path "$env:LOCALAPPDATA\HardwareStudioAI") -or (Test-Path "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Local\HardwareStudioAI")) { 'Để sót thư mục'; exit 1 }
           # Chưa mở lần nào thì chưa có tệp cấu hình.
