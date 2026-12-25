@@ -1,8 +1,8 @@
 # Kết quả vòng 8, thiết kế tham số
 
-**CHỜ TÍCH HỢP.** Chưa có cặp SHA nào để bàn giao cho vòng này. CAD3D chưa chốt commit ứng viên, nên phần đối chiếu cuối chưa chạy trên CI. Bản dùng được vẫn là cặp [vòng 7.2](round7.2-results.md): labwired-core `038826f247bd25e55fc877fb0a5c1f9a2433d9e1`, cad3d `bb2e5b8cb6cc6799dff623092983e37ce004f59f`.
+**CHỜ CI.** CAD3D đã chốt commit; chưa bàn giao cặp nào cho vòng này tới khi CI của cặp đạt hết. Bản dùng được vẫn là cặp [vòng 7.2](round7.2-results.md): labwired-core `038826f247bd25e55fc877fb0a5c1f9a2433d9e1`, cad3d `bb2e5b8cb6cc6799dff623092983e37ce004f59f`.
 
-Nhánh `claude/hardware-studio-r8`, không mở PR, không phát hành. Nhánh này đang ghim cad3d `1dd122845b2de3b1b493efca7cc2b3467da16fba`, là bản **chưa có** thiết kế tham số.
+Nhánh `claude/hardware-studio-r8`, không mở PR, không phát hành. Nhánh này đang ghim cad3d `1ee641896dc4c731adff2a60ca924a8215c6e637`; CI của cặp này đang chạy.
 
 | Việc | Trạng thái | Bằng chứng |
 |---|---|---|
