@@ -11,12 +11,13 @@ name: hardware-studio-personal
 
 on:
   push:
-    branches: [claude/hardware-studio-demo]
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8]
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json"
       - "PERSONAL-SETUP.md" # một bước chạy đúng các lệnh in trong đó
       - "docs/round7.2-results.md" # để commit bàn giao cũng có lượt chạy của chính nó
+      - "docs/round8-results.md"
       - "apps/machlab/**"
       - "crates/**"
       - "configs/**"
@@ -201,10 +202,15 @@ jobs:
           retention-days: 14
 
   nang-cap:
-    name: nâng cấp từ cặp Personal cũ có dữ liệu, trên Windows
+    name: nâng cấp từ cặp vòng ${{ matrix.cu }} có dữ liệu, trên Windows
     runs-on: windows-2025
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        cu: ["7.1", "7.2"]
     env:
+      CU: ${{ matrix.cu }}
       KHOA_POWERSHELL: "1"
     defaults:
       run:
@@ -249,7 +255,7 @@ jobs:
           . "$env:RUNNER_TEMP\khoa.ps1"
           try {
             Lock-Shell
-            node lab/apps/hardware-demo/e2e/nang-cap.mjs lab "$env:RUNNER_TEMP\kiem-thu" "$env:RUNNER_TEMP\client"
+            node lab/apps/hardware-demo/e2e/nang-cap.mjs lab "$env:RUNNER_TEMP\kiem-thu" "$env:RUNNER_TEMP\client" $env:CU
             $code = $LASTEXITCODE
           } finally { Unlock-Shell }
           exit $code
@@ -257,7 +263,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nang-cap
+          name: nang-cap-${{ matrix.cu }}
           path: |
             ${{ runner.temp }}/kiem-thu/*.txt
             ${{ runner.temp }}/kiem-thu/*.json

@@ -16,7 +16,7 @@ name: hardware-studio-demo
 
 on:
   push:
-    branches: [claude/hardware-studio-demo]
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8]
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json" # đổi bằng chứng không phải là đổi gói
@@ -261,6 +261,7 @@ jobs:
           - { phep: driver, phong: "Phòng STEM 8" }
           - { phep: design, phong: "Phòng STEM 8" }
           - { phep: ho-so, phong: "Phòng Ân's 8" }
+          - { phep: doi-chu, phong: "Phòng Ân's 8" }
           - { phep: cold, phong: "Phòng STEM 8" }
           - { phep: clients, phong: "Phòng Ân's 8" }
     env:

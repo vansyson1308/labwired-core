@@ -3,7 +3,7 @@
 // nâng lên commit đang thử, đổi client, đổi phạm vi, quay lại, và đi tới lần nữa. Mọi thứ nằm
 // trong một hồ sơ người dùng tạm; không đụng bản cài, kho hay cấu hình nào của máy đang chạy.
 //
-//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE
+//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2]
 //
 // Client đầu là Claude Desktop, sau đó thêm Claude Code. Không đăng nhập, không gọi AI. Trang
 // duyệt của CAD3D do phép thử bấm thay người. Cần playwright-core, xem harness.mjs.
@@ -14,11 +14,15 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { profile, sha256, windows } from './profile.mjs';
 
-/** Cặp đã bàn giao ở vòng 7.1, bản đang có trên máy của chủ dự án theo sổ bàn giao. */
-const OLD = { lab: '41f516f940a881a39a83770f684300ede842a3b5', cad: '722e364c94152e11e545f2a4bf0257655f45578c' };
+/** Các cặp đã bàn giao cho chủ dự án. `trace` là plate-studio của cặp đó có đối chiếu được trace không. */
+const PAIRS = {
+  7.1: { lab: '41f516f940a881a39a83770f684300ede842a3b5', cad: '722e364c94152e11e545f2a4bf0257655f45578c', trace: false },
+  7.2: { lab: '038826f247bd25e55fc877fb0a5c1f9a2433d9e1', cad: 'bb2e5b8cb6cc6799dff623092983e37ce004f59f', trace: true },
+};
 const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
 
-const [repo, outArg, binArg] = process.argv.slice(2);
+const [repo, outArg, binArg, round = '7.2'] = process.argv.slice(2);
+const OLD = PAIRS[round];
 const from = resolve(repo);
 const out = resolve(outArg);
 const { user, code, base, PS7, report, log, step, expect, handsOf, state, lock, alive, git, kill, store, sameMachine, finish } = profile({ out, bin: resolve(binArg), client: 'desktop' });
@@ -130,7 +134,7 @@ try {
   const doctor = await timed('doctor', 0, 'Doctor');
   assert.match(doctor.said, /cặp commit khác; Setup sẽ dựng bản mới và giữ bản cũ/);
   assert.ok(doctor.said.includes(`labwired-core: ${OLD.lab}`), 'Báo cáo phải nói bản đang cài, không phải commit đang checkout');
-  assert.match(doctor.said, /Đối chiếu trace: plate-studio của bản này KHÔNG đối chiếu được trace/);
+  assert.match(doctor.said, OLD.trace ? /Đối chiếu trace: Làm được/ : /Đối chiếu trace: plate-studio của bản này KHÔNG đối chiếu được trace/);
   // Phiên client cũ còn mở MCP của bản cũ trong lúc nâng cấp, và vẫn đọc được kho sau đó.
   await store(async (s) => {
     await s.call('cad_open', { project: made.plate });
