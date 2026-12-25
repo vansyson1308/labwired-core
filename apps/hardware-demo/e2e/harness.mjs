@@ -122,8 +122,10 @@ export async function trial(work) {
     await work();
     report.status = 'passed';
   } catch (error) {
+    // Thiếu điều kiện để chạy thì là "chưa chạy", không phải hỏng và càng không phải đạt.
+    report.status = error.blocked ? 'blocked' : 'failed';
     report.reason = error.stack;
-    log(`HỎNG  ${error.stack}`);
+    log(`${error.blocked ? 'CHƯA CHẠY' : 'HỎNG'}  ${error.stack}`);
     for (const [i, page] of (context?.pages() ?? []).entries()) { log(`     thẻ ${i}: ${page.url()}`); await page.screenshot({ path: join(out, `hong-${i}.png`), fullPage: true }).catch(() => {}); }
     process.exitCode = 1;
   } finally {

@@ -127,12 +127,12 @@ def dun(da_giac, cao, ten, goc, ma_tran=None, lo=()):
 CHU_L, DAY_L, LO_L = [(0, 0), (40, 0), (40, 12), (15, 12), (15, 30), (0, 30)], 7.0, (31.0, 5.0, 2.5)
 
 
-def chu_l(dat):
-    """@param dat [(tên, trục, góc độ, tịnh tiến)], xoay quanh gốc của chi tiết rồi mới dời."""
+def chu_l(dat, day=DAY_L):
+    """@param dat [(tên, trục, góc độ, tịnh tiến)], xoay quanh gốc của chi tiết rồi mới dời.  @param day bề dày, mm"""
     out = []
     for ten, truc, do, t in dat:
         r = quay(truc, do)
-        out.append(dun(CHU_L, DAY_L, ten, "l", [[*r[i], t[i]] for i in range(3)], [LO_L]))
+        out.append(dun(CHU_L, day, ten, "l", [[*r[i], t[i]] for i in range(3)], [LO_L]))
     return out
 
 

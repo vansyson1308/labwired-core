@@ -6,16 +6,21 @@ import { APPROVAL, CLIENTS, cadLink, consent, homeOf, link } from './design.js';
 
 let state;
 const shop = () => state.workshop;
-const ORIGIN = {
-  provided: ['', 'được đưa vào'], edited: ['', 'đã sửa sau khi tạo'], derived: ['', 'tính theo công thức'], defaulted: ['bad', 'CAD3D tự điền, không ai cho số này'], unknown: ['bad', 'chưa rõ nguồn'],
+/** CAD3D không ghi ai cho từng số, nên ở đây chỉ nói số đó viết thẳng hay do công thức. */
+const ORIGIN = { stated: ['', 'số ghi thẳng trong mô hình'], derived: ['', 'tính theo công thức'], unknown: ['bad', 'chưa rõ nguồn'] };
+const STATUS = {
+  ready: ['say', 'CAD3D không thấy lỗi nào chặn duyệt và xuất.'], interference: ['bad', 'Có chi tiết lấn vào nhau. Chưa duyệt, lưu mốc hay xuất được.'],
+  failed: ['bad', 'Có khối không dựng được. Chưa duyệt, lưu mốc hay xuất được.'], invalid: ['bad', 'Mô hình sai. Chưa duyệt, lưu mốc hay xuất được.'],
+  unknown: ['bad', 'CAD3D không cho biết mô hình có đạt không.'],
 };
+let compared = null;
 /** Như của tấm, trừ những câu nói về ảnh gốc: mô hình tham số không cần ảnh. */
 const SIGNED = { ...APPROVAL,
   pending: () => ['notice', 'Chưa duyệt. Xem từng tham số, hình và cảnh báo, rồi duyệt trên trang CAD3D.'],
   stale: () => ['notice', 'Thiết kế đã đổi sau lần duyệt trước. Phải duyệt lại trên trang CAD3D.'] };
 const WORD = { approved: ['good', 'đã duyệt'], pending: ['', 'chưa duyệt'], stale: ['bad', 'phải duyệt lại'], legacy: ['bad', 'không có bằng chứng duyệt'], unknown: ['bad', 'chưa rõ'] };
 const SEVERITY = { error: ['bad', 'Lỗi'], warning: ['bad', 'Cảnh báo'], caution: ['', 'Lưu ý'], unknown: ['', 'Lời báo'] };
-const mm = (v) => number(Object.is(v, -0) ? 0 : v);
+const mm = (v) => { const said = number(v); return said === '-0' ? '0' : said; };
 
 /** Lời nhờ cho AI, chép được. Nó tự tìm công cụ: ứng dụng không chép tên hay tham số công cụ vào đây. */
 const ask = (what) => `Dùng MCP hardware-studio-cad của Hardware Studio AI. Gọi cad_capabilities trước và xem phần mô hình tham số; dataFolder phải là ${shop().folder}, nếu khác thì dừng lại và báo tôi.
@@ -46,7 +51,7 @@ function start() {
         : [h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex CLI' }), ' ở màn Bắt đầu để lấy lời nhờ.')]),
     ];
   });
-  const mine = shop().projects.filter((p) => (p.parametric || (can?.there && p.kind === can.kind)) && !p.sample);
+  const mine = shop().projects.filter((p) => p.kind === 'parametric');
   paint($('parametric-list'), [mine, can?.there], () => (can?.there ? [
     h('div', { className: 'row' }, h('h2', { textContent: 'Mô hình trong kho' }), h('button', { type: 'button', id: 'pm-reload', textContent: 'Đọc lại kho', onclick: () => send('/api/refresh') })),
     mine.length ? grid('pm-list', ['Tên', 'ID', 'Phiên bản', 'Duyệt', 'Mốc mới nhất', 'Mã nội dung', 'Lưu lúc'], mine.map((p) => (p.problem ? h('tr', {}, h('td', { textContent: p.name || p.id }), h('td', { colSpan: 6, className: 'bad', textContent: `Không mở được: ${p.problem}` })) : h('tr', { data: { project: p.id } },
@@ -55,33 +60,51 @@ function start() {
   ] : []));
 }
 
-const grid = (id, heads, rows) => h('div', { className: 'wide' }, h('table', { id }, h('thead', {}, h('tr', {}, ...heads.map((t) => h('th', { textContent: t })))), h('tbody', {}, ...rows)));
+/** Cột toàn số: tiêu đề cũng canh phải như số bên dưới. */
+const NUMBERS = new Set(['Trị', 'Số lượng', 'Lỗ xuyên', 'Thể tích một cái, mm³', 'X', 'Y', 'Z']);
+const grid = (id, heads, rows) => h('div', { className: 'wide' }, h('table', { id }, h('thead', {}, h('tr', {}, ...heads.map((t) => h('th', { className: NUMBERS.has(t) ? 'num' : '', textContent: t })))), h('tbody', {}, ...rows)));
 const unknown = 'CAD3D không cho biết';
 
-function parameters({ parameters: list }) {
-  const doubtful = list.filter((x) => ['defaulted', 'unknown'].includes(x.origin)).length;
+const range = (x) => (x.min === null && x.max === null ? '' : `${x.min === null ? '' : `từ ${number(x.min)}`}${x.max === null ? '' : ` đến ${number(x.max)}`}`.trim());
+const withUnit = (v, unit) => (v === null ? unknown : `${mm(v)}${unit === '°' ? '°' : unit && ` ${unit}`}`);
+
+function parameters({ parameters: list, locks }) {
   return [
     h('h2', { textContent: 'Tham số' }),
-    doubtful > 0 && h('p', { className: 'bad', textContent: `${doubtful} tham số do CAD3D tự điền hoặc chưa rõ nguồn.` }),
-    grid('pm-parameter-list', ['Tham số', 'Trị', 'Công thức', 'Nguồn'], list.map((x) => h('tr', { data: { parameter: x.id, origin: x.origin } },
-      h('td', { textContent: x.name, title: x.id }), h('td', { className: 'num', textContent: x.value === null ? unknown : `${number(x.value)} ${x.unit}`.trim() }),
-      h('td', {}, x.formula ? h('code', { textContent: x.formula }) : ''), h('td', { className: ORIGIN[x.origin][0], textContent: ORIGIN[x.origin][1] })))),
-    h('p', { className: 'hint', textContent: '“Được đưa vào” chỉ nói có người hoặc AI đã gửi số đó, không nói số đó đúng ý bạn. Muốn sửa thì bảo AI, hoặc sửa trên trang CAD3D.' }),
+    list.length ? grid('pm-parameter-list', ['Tham số', 'Trị', 'Công thức', 'Giới hạn', 'Nguồn'], list.map((x) => h('tr', { data: { parameter: x.id, origin: x.origin } },
+      h('td', {}, x.name, x.name !== x.id && h('small', {}, ' ', h('code', { textContent: x.id }))), h('td', { className: 'num', textContent: withUnit(x.value, x.unit) }),
+      h('td', {}, x.formula ? h('code', { textContent: x.formula }) : ''), h('td', { textContent: range(x) }), h('td', { className: ORIGIN[x.origin][0], textContent: ORIGIN[x.origin][1] })))) : h('p', { textContent: 'Mô hình không khai tham số nào.' }),
+    locks.length > 0 && h('p', { id: 'pm-locks', textContent: `Bạn đang khóa: ${locks.join(', ')}. AI không tự đổi được các chỗ này.` }),
+    h('p', { className: 'hint', textContent: 'CAD3D không ghi ai đã cho từng số. Xem mục “Ai đã làm gì” ở cuối trang, và đọc từng số trước khi duyệt. Muốn sửa thì bảo AI, hoặc sửa trên trang CAD3D.' }),
   ];
 }
 
-function partsOf({ definitions, occurrences, bom, notChecked }) {
+function partsOf({ definitions, occurrences, notChecked, contacts }) {
   return [
     h('h2', { textContent: 'Chi tiết và lần đặt' }),
-    h('p', { id: 'pm-count', textContent: `${definitions.length} chi tiết gốc, ${occurrences.length} lần đặt trong cụm.` }),
-    h('div', { className: 'pair' },
-      grid('pm-bom', ['Chi tiết', 'Số lượng'], bom.map((b) => h('tr', { data: { definition: b.definition } }, h('td', { textContent: b.name }), h('td', { className: 'num', textContent: b.count === null ? unknown : String(b.count) })))),
-      h('details', {}, h('summary', { textContent: 'Vị trí từng lần đặt' }),
-        grid('pm-occurrences', ['Lần đặt', 'Chi tiết', 'X', 'Y', 'Z', 'Xoay'], occurrences.map((x) => h('tr', { data: { occurrence: x.id } }, h('td', { textContent: x.name }), h('td', { textContent: x.of ?? unknown }),
-          ...(x.placement ? [...x.placement.at.map((v) => h('td', { className: 'num', textContent: mm(v) })), h('td', { textContent: x.placement.turned ? 'có' : 'không' })] : [h('td', { colSpan: 4, textContent: unknown })])))),
-        h('p', { className: 'hint', textContent: 'Gốc tọa độ của chi tiết trong cụm, mm, Z hướng lên.' }))),
+    h('p', { id: 'pm-count', textContent: `${definitions.length} chi tiết gốc, ${occurrences.length} lần đặt trong cụm.${contacts.touching ? ` ${contacts.touching} cặp chạm mặt nhau.` : ''}${contacts.overlapping ? ` ${contacts.overlapping} cặp LẤN vào nhau.` : ''}` }),
+    grid('pm-bom', ['Chi tiết', 'Số lượng', 'Lỗ xuyên', 'Thể tích một cái, mm³'], definitions.map((d) => h('tr', { data: { definition: d.id } }, h('td', {}, d.name, !d.built && h('b', { className: 'bad', textContent: ' chưa dựng được' })), ...[d.count, d.holes, d.volume].map((v) => h('td', { className: 'num', textContent: v === null ? unknown : number(v) }))))),
+    h('details', {}, h('summary', { textContent: 'Vị trí từng lần đặt' }),
+      grid('pm-occurrences', ['Lần đặt', 'Chi tiết', 'X', 'Y', 'Z', 'Xoay'], occurrences.map((x) => h('tr', { data: { occurrence: x.id } }, h('td', { textContent: x.id }), h('td', { textContent: x.of ?? unknown }),
+        ...(x.placement ? [...x.placement.at.map((v) => h('td', { className: 'num', textContent: mm(v) })), h('td', { textContent: x.placement.turned ? 'có' : 'không' })] : [h('td', { colSpan: 4, textContent: unknown })])))),
+      h('p', { className: 'hint', textContent: 'Gốc tọa độ của chi tiết trong cụm, mm, Z hướng lên.' })),
     notChecked.length > 0 && h('details', {}, h('summary', { textContent: 'CAD3D nói rõ là chưa kiểm' }), h('ul', { id: 'pm-not-checked' }, ...notChecked.map((t) => h('li', { textContent: t })))),
   ];
+}
+
+const same = (a, b) => (a === b ? null : `${a ?? '?'} thành ${b ?? '?'}`);
+function differs({ values, parts, same: kept, places, solids }) {
+  const about = (p) => {
+    if (!p.before) return 'thêm mới';
+    if (!p.after) return 'bỏ đi';
+    return [['số lượng', 'count'], ['lỗ xuyên', 'holes'], ['thể tích', 'volume']].map(([say, k]) => [say, same(p.before[k] === null ? null : number(p.before[k]), p.after[k] === null ? null : number(p.after[k]))]).filter(([, t]) => t).map(([say, t]) => `${say} ${t}`).join(', ') || 'đổi hình, số đo như cũ';
+  };
+  return h('ul', { id: 'pm-compared', className: 'log' },
+    h('li', { textContent: places === null ? 'CAD3D không cho biết đổi bao nhiêu chỗ.' : `${places} chỗ trong mô hình đổi.` }),
+    ...values.map((v) => h('li', { data: { value: v.id } }, h('code', { textContent: v.id }), ` ${withUnit(v.before, v.unit)} thành ${withUnit(v.after, v.unit)}`)),
+    ...parts.map((p) => h('li', { data: { part: p.id } }, 'Chi tiết ', h('code', { textContent: p.id }), `: ${about(p)}`)),
+    kept.length > 0 && h('li', { textContent: `Không đổi: ${kept.join(', ')}.` }),
+    same(...solids) && h('li', { textContent: `Số lần đặt trong cụm ${same(...solids)}.` }));
 }
 
 function revisions(p) {
@@ -103,8 +126,10 @@ function revisions(p) {
           made && h('code', { textContent: `SHA-256 ${short(made.packageSha256)}`, title: made.packageSha256 }),
           made && h('span', { className: made.check?.verdict[0] ?? '', textContent: made.check?.verdict[1] ?? 'chưa kiểm' }))));
     })))),
+    p.revisions.length > 1 && h('div', { className: 'stack' }, h('div', { className: 'row' }, h('button', { type: 'button', id: 'pm-compare', textContent: `So ${p.revisions.at(-2).id} với ${p.revisions.at(-1).id}`, onclick: async () => { const [from, to] = p.revisions.slice(-2).map((r) => r.id); const said = await send('/api/compare', { project: p.id, from, to }); if (said) { compared = { of: p.id, from, to, ...said.model }; one(p.id); } } })),
+      compared?.of === p.id && compared.to === p.revisions.at(-1).id && differs(compared)),
     saved ? h('p', { textContent: `Bản đang mở trùng mốc ${saved.id}.` })
-      : h('div', { className: 'row' }, name, h('button', { type: 'button', id: 'pm-save', className: 'primary', textContent: `Lưu mốc R${p.revisions.length + 1}`, disabled: !approved, onclick: () => send('/api/revision', { project: p.id, contentHash: p.contentHash, name: name.value }) }), !approved && h('span', { className: 'hint', textContent: open ? 'Duyệt trên trang CAD3D trước.' : 'Cần cập nhật CAD3D.' })),
+      : h('div', { className: 'row' }, name, h('button', { type: 'button', id: 'pm-save', className: 'primary', textContent: `Lưu mốc R${p.revisions.length + 1}`, disabled: !approved || p.parametric.status !== 'ready', onclick: () => send('/api/revision', { project: p.id, contentHash: p.contentHash, name: name.value }) }), !approved && h('span', { className: 'hint', textContent: !open ? 'Cần cập nhật CAD3D.' : p.parametric.status === 'ready' ? 'Duyệt trên trang CAD3D trước.' : 'Mô hình còn lỗi.' })),
   ];
 }
 
@@ -113,24 +138,24 @@ function one(id) {
   for (const part of ['pm-model', 'pm-parameters', 'pm-parts', 'pm-revisions', 'pm-changes']) $(part).hidden = !p;
   paint($('pm-head'), p ? [p, shop().folder] : shop().readAt, () => {
     if (!p) return [h('p', {}, shop().readAt ? 'Không có mô hình này trong kho. ' : 'Đang đọc kho. ', h('a', { href: '#/tham-so', textContent: 'Xem danh sách' }), '.')];
-    const [tone, say] = SIGNED[p.approval.status](p.approval);
+    const [tone, say] = p.parametric.status === 'ready' || p.approval.status === 'approved' ? SIGNED[p.approval.status](p.approval) : ['notice', 'Chưa duyệt được: mô hình còn lỗi, xem dưới hình. Sửa xong mới duyệt trên trang CAD3D.'];
     return h('section', { className: 'card' }, h('div', { className: 'row' }, h('h2', { textContent: p.name }), cadLink(p), h('button', { type: 'button', textContent: 'Đọc lại', onclick: () => send('/api/refresh') })),
       h('p', { className: tone, id: 'pm-approval', data: { approval: p.approval.status }, textContent: say }),
-      shop().parametric.ok && p.approval.status !== 'approved' && h('div', { className: 'row' }, link(p.approval.page ?? p.page, 'Mở trang duyệt trong CAD3D', { id: 'pm-review', target: `cad-${p.id}`, rel: 'opener', className: 'button primary' }), h('span', { className: 'hint', textContent: 'Duyệt xong, trang này tự cập nhật.' })),
+      shop().parametric.ok && p.parametric.status === 'ready' && p.approval.status !== 'approved' && h('div', { className: 'row' }, link(p.approval.page ?? p.page, 'Mở trang duyệt trong CAD3D', { id: 'pm-review', target: `cad-${p.id}`, rel: 'opener', className: 'button primary' }), h('span', { className: 'hint', textContent: 'Duyệt xong, trang này tự cập nhật.' })),
       h('dl', { className: 'facts' }, ...[['ID', p.id], ['Phiên bản', String(p.version)], ['Mã nội dung', p.contentHash], ['Kho', shop().folder]].flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { data: { fact: k } }, h('code', { textContent: v }))])));
   });
   if (!p) return;
   const m = p.parametric;
-  paint($('pm-model'), [p.contentHash, m.findings, m.passes, m.volume], () => [
+  paint($('pm-model'), [p.contentHash, m.problems, m.status, m.volume, m.size], () => [
     h('h2', { textContent: 'Mô hình' }),
     h('img', { className: 'sheet', id: 'pm-picture', src: `/hinh/${p.id}/${p.contentHash}`, alt: `Hình ${p.name} do CAD3D dựng` }),
-    m.passes !== null && h('p', { id: 'pm-passes', className: m.passes ? 'say' : 'bad', textContent: m.passes ? 'CAD3D không thấy lỗi nào chặn xuất.' : 'CAD3D thấy lỗi, chưa xuất được. Xem bên dưới.' }),
-    m.volume !== null && h('p', { className: 'hint', textContent: `Thể tích danh nghĩa ${number(m.volume)} mm³.` }),
-    m.findings.length > 0 && h('ul', { id: 'pm-findings', className: 'log' }, ...m.findings.map((f) => h('li', { className: SEVERITY[f.severity][0], data: { severity: f.severity } }, h('b', { textContent: `${SEVERITY[f.severity][1]}: ${f.title}. ` }), f.message))),
+    h('p', { id: 'pm-status', data: { status: m.status }, className: STATUS[m.status][0], textContent: STATUS[m.status][1] }),
+    m.problems.length > 0 && h('ul', { id: 'pm-problems', className: 'log' }, ...m.problems.map((x) => h('li', { className: SEVERITY[x.severity][0], data: { code: x.code, severity: x.severity } }, h('b', { textContent: `${SEVERITY[x.severity][1]}: ` }), x.reason, x.remedy && ` ${x.remedy}`, x.path && h('div', {}, h('code', { textContent: x.path }))))),
+    m.size && h('p', { className: 'hint', id: 'pm-size', textContent: `Hộp bao ${m.size.map(mm).join(' × ')} mm. Thể tích danh nghĩa ${m.volume === null ? unknown : `${number(m.volume)} mm³`}.` }),
   ]);
-  paint($('pm-parameters'), m.parameters, () => parameters(m));
-  paint($('pm-parts'), [m.definitions, m.occurrences, m.bom, m.notChecked], () => partsOf(m));
-  paint($('pm-revisions'), [p, shop().parametric], () => revisions(p));
+  paint($('pm-parameters'), [m.parameters, m.locks], () => parameters(m));
+  paint($('pm-parts'), [m.definitions, m.occurrences, m.contacts, m.notChecked], () => partsOf(m));
+  paint($('pm-revisions'), [p, shop().parametric, compared], () => revisions(p));
   paint($('pm-changes'), p.changes, () => [h('h2', { textContent: 'Ai đã làm gì' }), h('ul', { className: 'log' }, ...p.changes.map((c) => h('li', {}, h('time', { textContent: when(c.at) }), ` ${c.what} `, h('code', { textContent: c.by }))))]);
 }
 

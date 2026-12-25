@@ -12,11 +12,11 @@ import { NEEDED, readApproval, readContract, readOrigins, readSource } from './c
 import { Drawings } from './drawings.mjs';
 import { Evidence, conclude, levels, sampleStores, verdict } from './evidence.mjs';
 import { ask } from './old-data.mjs';
-import { NEEDED as NEEDED_PARAMETRIC, readAbility, readModel } from './parametric.mjs';
+import { KIND as PARAMETRIC, NEEDED as NEEDED_PARAMETRIC, readAbility, readDifference, readModel } from './parametric.mjs';
 import { Problem } from './problem.mjs';
 
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
-const PAGES = { plate: (url, id) => `${url}#${id}`, lightdock: (url, id) => `${url}dock.html#project=${id}`, digit: (url, id) => `${url}digit.html#project=${id}` };
+const PAGES = { plate: (url, id) => `${url}#${id}`, lightdock: (url, id) => `${url}dock.html#project=${id}`, digit: (url, id) => `${url}digit.html#project=${id}`, [PARAMETRIC]: (url, id) => `${url}model.html#project=${id}` };
 /** Mọi số cần để dựng một tấm. Thiếu số nào thì báo tên số đó, không tự điền. */
 export const FIGURES = {
   'plate.width': 'Tấm, dài theo X', 'plate.height': 'Tấm, rộng theo Y', 'plate.thickness': 'Tấm, dày',
@@ -50,7 +50,7 @@ export class Workshop extends EventEmitter {
   }
 
   /** Loại dự án này có đi theo luật duyệt trên trang CAD3D không. */
-  #signs(kind, { contract = this.contract, parametric = this.parametric } = {}) { return kind === 'plate' ? contract?.ok : Boolean(parametric?.ok) && kind === parametric.kind; }
+  #signs(kind, { contract = this.contract, parametric = this.parametric } = {}) { return kind === 'plate' ? contract?.ok : kind === PARAMETRIC && Boolean(parametric?.ok); }
 
   get state() {
     return {
@@ -146,10 +146,10 @@ export class Workshop extends EventEmitter {
     return {
       id: o.project, kind: o.kind, name: o.name, version: o.version, contentHash: o.contentHash, savedAt: o.savedAt, status: o.status ?? null,
       sample: this.#samples.get(o.project) ?? false,
-      revisions: o.revisions.map(({ id, name, contentHash, createdAt, passes }) => ({ id, name, contentHash, createdAt, passes: passes ?? null, approval: approval.revisions[id] })),
+      revisions: o.revisions.map(({ id, name, contentHash, createdAt, passes, status }) => ({ id, name, contentHash, createdAt, passes: passes ?? (o.kind === PARAMETRIC ? status === 'ready' : null), approval: approval.revisions[id] })),
       exports: (o.exports ?? []).map(({ revision, fileName, packageSha256, exportedAt }) => ({ revision, fileName, packageSha256, exportedAt })),
       changes: o.recentChanges.slice(-12).reverse(),
-      ...(parametric?.there && o.kind === parametric.kind && { approval: approval.draft, parametric: readModel(o) }),
+      ...(parametric?.there && o.kind === PARAMETRIC && { approval: approval.draft, parametric: { ...readModel(o, parametric.units), notChecked: parametric.notChecked } }),
       ...(plate && {
         approval: approval.draft, source: readSource(o.source), origins: readOrigins(o, paths),
         spec: o.draft.spec, holes: e.holes, headline: e.headline.lead, volume: e.expectedVolumeMm3,
@@ -224,6 +224,11 @@ export class Workshop extends EventEmitter {
     throw new Problem('approval_required', `Không có dữ liệu cho biết nội dung này đã được duyệt, nên chưa ${what} được.`);
   }
 
+  /** CAD3D bảo mô hình còn chỗ chưa đạt thì dừng ở đây, nói đúng lý do. Tấm có luật riêng của nó. */
+  #sound(status, what) {
+    if (status !== undefined && status !== 'ready') throw new Problem('blocked', `CAD3D chưa cho mô hình này là đạt (${{ interference: 'có chi tiết lấn vào nhau', failed: 'có khối không dựng được', invalid: 'mô hình sai' }[status] ?? 'trạng thái lạ'}), nên chưa ${what} được. Xem các lời báo ở mục Mô hình.`);
+  }
+
   async saveRevision({ project, contentHash, name }) {
     need(typeof name === 'string' && name.trim() && name.trim().length <= 80, 'Đặt tên cho mốc, tối đa 80 ký tự.');
     await this.refresh();
@@ -232,6 +237,7 @@ export class Workshop extends EventEmitter {
     need(card.kind === 'plate' || card.parametric, 'Mốc của loại dự án này lưu ở trang CAD3D.');
     if (card.contentHash !== contentHash) throw new Problem('conflict', 'Số trong dự án vừa đổi. Xem lại rồi lưu mốc.');
     this.#approved(card.approval, 'lưu mốc', card.kind);
+    this.#sound(card.parametric?.status, 'lưu mốc');
     const saved = await this.#call('cad_save_revision', { project, version: card.version, contentHash, name: name.trim() });
     await this.refresh();
     return { revision: saved.revision };
@@ -282,7 +288,7 @@ export class Workshop extends EventEmitter {
   async #allExports(p) {
     if (p.exports.length < 5) return p.exports;
     try {
-      const said = await (await fetch(`${this.url}api/${{ plate: 'projects', lightdock: 'docks', digit: 'digits' }[p.kind]}/${p.id}`, { signal: AbortSignal.timeout(10000) })).json();
+      const said = await (await fetch(`${this.url}api/${{ plate: 'projects', lightdock: 'docks', digit: 'digits', [PARAMETRIC]: 'models' }[p.kind]}/${p.id}`, { signal: AbortSignal.timeout(10000) })).json();
       return said.project?.exports ?? said.digit?.exports ?? said.dock?.exports ?? said.exports ?? p.exports;
     } catch { return p.exports; }
   }
@@ -321,7 +327,9 @@ export class Workshop extends EventEmitter {
   async compare({ project, from, to }) {
     const card = this.#card(project);
     need([from, to].every((r) => card.revisions.some((x) => x.id === r)), 'Không có mốc này.');
-    const { changes } = await this.#call('cad_compare', { project, from, to });
+    const said = await this.#call('cad_compare', { project, from, to });
+    if (card.parametric) return { model: readDifference(said, this.parametric.units) };
+    const { changes } = said;
     return { figures: changes.changedFigures ?? [], moved: (changes.movedHoles ?? []).map((h) => h.id) };
   }
 

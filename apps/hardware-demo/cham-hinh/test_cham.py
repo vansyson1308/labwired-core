@@ -109,6 +109,33 @@ class ThuBoCham(unittest.TestCase):
         with self.assertRaises(doc_step.KhongDocDuoc):
             self.bai([{**viec[0], "tep": "../R1.step"}])
 
+    def test_manifest_va_bom_so_voi_khoi_do_duoc(self):
+        thu, so = self.tep.parent, {**R1, "goc_dau": 13.0}
+        mau.viet_cum(thu / "R1.step", mau.gia_do(**so))
+        khoi = doc_step.doc(thu / "R1.step")["khoi"]
+        goc = lambda k: {0: "gia", 1: "bich"}.get(next(j for j, i in cham.cham_cum(thu / "R1.step", **so)[1].items() if khoi[i] is k or khoi[i].name == k.name), "ong")
+        lan = [{"id": k.name, "part": goc(k), "origin": [h[3] for h in k.transform], "rotation": [h[:3] for h in k.transform]} for k in khoi]
+        dung = {"occurrences": lan, "definitions": [{"id": g, "quantity": n} for g, n in (("gia", 1), ("bich", 1), ("ong", 5))]}
+        ke = lambda g: " ".join(o["id"] for o in lan if o["part"] == g)
+        bom = "item,part,quantity,occurrences\n" + "".join(f"{i},{g},{n},{ke(g)}\n" for i, (g, n) in enumerate((("gia", 1), ("bich", 1), ("ong", 5)), 1))
+        viec = {"ten": "R1", "tep": "R1.step", "loai": "cum", "so": so, "mong": "PASS", "manifest": "m.json", "bom": "b.csv"}
+
+        def sai(sua=lambda m: None, bom=bom):
+            m = json.loads(json.dumps(dung))
+            sua(m)
+            (thu / "m.json").write_text(json.dumps(m), encoding="utf-8")
+            (thu / "b.csv").write_text(bom, encoding="utf-8")
+            return " | ".join(d["viec"] for d in self.bai([viec])["viec"][0]["sai"])
+
+        ong = [i for i, o in enumerate(lan) if o["part"] == "ong"]
+        doi = lambda m: m["occurrences"][ong[0]].update(id=lan[ong[1]]["id"]) or m["occurrences"][ong[1]].update(id=lan[ong[0]]["id"])
+        self.assertEqual(sai(), "")
+        self.assertIn("chỗ đứng manifest ghi", sai(lambda m: m["occurrences"][ong[0]]["origin"].__setitem__(0, 0.5)))
+        self.assertIn("chỗ đứng manifest ghi", sai(doi))
+        self.assertIn("đúng số lần đặt", sai(lambda m: m["occurrences"].pop()))
+        self.assertIn("manifest: số lượng", sai(lambda m: m["definitions"][2].update(quantity=4)))
+        self.assertIn("BOM: số lượng", sai(bom=bom.replace("ong,5", "ong,6")))
+
     def test_tep_khong_doc_duoc_la_chua_cham(self):
         self.tep.write_text("không phải STEP", encoding="utf-8")
         self.assertEqual(cham.main(["cum", str(self.tep), "--n", "5", "--x", "-6", "--d", "20"]), 2)

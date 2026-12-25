@@ -7,13 +7,16 @@
     python -I cham.py bai THU_MUC [--ghi KET-QUA.json]
 
 `bai` chấm cả một thư mục theo `bai.json` trong đó: mỗi việc là một tệp STEP, bộ số đã yêu cầu CAD3D
-dựng, và kết quả phải ra (PASS, hoặc FAIL cho tệp cố ý sửa sai).
+dựng, và kết quả phải ra (PASS, hoặc FAIL cho tệp cố ý sửa sai). Việc có `manifest` và `bom` thì hai
+tệp đó cũng bị so với khối đo được.
 
 Mã thoát: 0 đúng, 1 sai ít nhất một điều, 2 chưa chấm được (thiếu Open CASCADE hay tệp không đọc được).
 Dung sai khai trước, không đổi theo tệp: 1e-6 mm cho độ dài, 1e-9 tương đối cho thể tích.
 """
 
 import argparse
+import csv
+import io
 import json
 import math
 import random
@@ -167,21 +170,57 @@ def tom_tat(b, tep, mong, **them):
     }
 
 
-def cham_mot(viec, thu_muc):
-    """Một việc của bai.json. Tên tệp chỉ được là tên trong thư mục đó."""
+def cham_ho_so(b, tep, mong, ghep, manifest, bom):
+    """Lời của manifest và bom.csv so với khối đo được trong STEP. Không so mã băm: mã khớp không nói được chỗ đứng đúng.
+
+    Tên và ma trận phải đi cùng nhau: hai ống giống hệt nhau đổi tên cho nhau cũng là sai.
+    """
+    noi = {o["id"]: o for o in manifest["occurrences"]}
+    b.xet("manifest: đúng số lần đặt, không trùng tên", len(noi) == len(manifest["occurrences"]) == len(mong), do=len(noi), mong=len(mong))
+    b.xet("manifest: tên từng lần đặt trùng tên trong STEP", sorted(noi) == sorted(k.name for k in tep["khoi"]), manifest=sorted(noi), step=sorted(k.name for k in tep["khoi"]))
+    dem = {}
+    for j, m in enumerate(mong):
+        dem[m.goc] = dem.get(m.goc, 0) + 1
+        k = tep["khoi"][ghep[j]] if j in ghep else None
+        o = noi.get(k.name) if k else None
+        if not b.xet(f"{m.ten}: manifest có nói về khối này, đúng chi tiết gốc", o is not None and o["part"] == m.goc, manifest=o and o["part"], mong=m.goc):
+            continue
+        b.gan(f"{m.ten}: chỗ đứng manifest ghi trùng chỗ đứng trong STEP", [v for i in range(3) for v in (*o["rotation"][i], o["origin"][i])], [v for h in k.transform for v in h])
+    b.xet("manifest: số lượng từng chi tiết", {d["id"]: d["quantity"] for d in manifest["definitions"]} == dem, do={d["id"]: d["quantity"] for d in manifest["definitions"]}, mong=dem)
+    dong = list(csv.DictReader(io.StringIO(bom)))
+    b.xet("BOM: số lượng từng chi tiết", {d["part"]: int(d["quantity"]) for d in dong} == dem and len(dong) == len(dem), do={d["part"]: d["quantity"] for d in dong}, mong=dem)
+    b.xet("BOM: kể đúng tên từng lần đặt", sorted(t for d in dong for t in d["occurrences"].split()) == sorted(noi))
+
+
+def _trong(thu_muc, ten):
+    """Tên tệp chỉ được là tên trong thư mục đó."""
     import doc_step
 
-    path = thu_muc / viec["tep"]
+    path = thu_muc / ten
     if path.resolve().parent != thu_muc.resolve():
-        raise doc_step.KhongDocDuoc(f"{viec['tep']}: nằm ngoài thư mục chấm")
+        raise doc_step.KhongDocDuoc(f"{ten}: nằm ngoài thư mục chấm")
+    return path
+
+
+def cham_mot(viec, thu_muc):
+    """Một việc của bai.json."""
+    import doc_step
+
+    path = _trong(thu_muc, viec["tep"])
     if viec["loai"] == "cum":
-        b, _, tep, mong = cham_cum(path, **viec["so"])
+        b, ghep, tep, mong = cham_cum(path, **viec["so"])
     else:
         tep = doc_step.doc(path)
-        mong = [ky_vong.chi_tiet(viec["goc"], **viec["so"])] if viec["loai"] == "chi-tiet" else ky_vong.chu_l([(d["ten"], d["truc"], d["do"], d["dich"]) for d in viec["dat"]])
-        b, _ = cham_khoi(tep["khoi"], mong, {} if len(mong) > 1 else None)
+        mong = [ky_vong.chi_tiet(viec["goc"], **viec["so"])] if viec["loai"] == "chi-tiet" else ky_vong.chu_l([(d["ten"], d["truc"], d["do"], d["dich"]) for d in viec["dat"]], viec.get("day", ky_vong.DAY_L))
+        b, ghep = cham_khoi(tep["khoi"], mong, {} if len(mong) > 1 else None)
         if viec["loai"] == "chu-l" and tep["cau_truc"] == "assembly":
             b.xet("một chi tiết gốc, đặt nhiều lần", tep["dinh_nghia"] == 1, do=tep["dinh_nghia"], mong=1)
+    if "manifest" in viec:
+        # Tệp STEP một chi tiết không có cụm; manifest chỉ so với STEP của cả cụm, có tên và phép đặt.
+        if tep["cau_truc"] != "assembly":
+            b.xet("STEP có cấu trúc cụm để so với manifest", False, cau_truc=tep["cau_truc"])
+        else:
+            cham_ho_so(b, tep, mong, ghep, json.loads(_trong(thu_muc, viec["manifest"]).read_text(encoding="utf-8")), _trong(thu_muc, viec["bom"]).read_text(encoding="utf-8"))
     return tom_tat(b, tep, mong, viec=viec)
 
 

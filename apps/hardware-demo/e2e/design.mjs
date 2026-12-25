@@ -108,7 +108,7 @@ await trial(async () => {
   await page.locator(parametric.there ? '#pm-words' : '#pm-missing').waitFor();
   assert.equal(await page.locator(parametric.there ? '#pm-missing' : '#pm-words').count(), 0);
   report.parametric = parametric;
-  step(parametric.there ? `CAD3D của gói khai thiết kế tham số, phiên bản hợp đồng ${parametric.version}` : 'CAD3D của gói chưa có thiết kế tham số: màn đó nói rõ là chưa có');
+  step(parametric.there ? `CAD3D của gói khai thiết kế tham số${parametric.ok ? '' : `, nhưng thiếu ${parametric.say.join('; ')}`}` : 'CAD3D của gói chưa có thiết kế tham số: màn đó nói rõ là chưa có');
   await page.goto(`http://127.0.0.1:${app.port}/#/`);
   // Chưa chọn cách làm thì chưa có gì khác; chọn Claude Code, máy này không có nó.
   assert.ok(await page.locator('#next').isHidden());

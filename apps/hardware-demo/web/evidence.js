@@ -2,7 +2,7 @@
 // Kiểm hồ sơ ZIP. Từng mức xác nhận đứng riêng một dòng; câu chữ do ứng dụng gửi, giống báo cáo.
 import { $, h, paint, send, short, when } from './dom.js';
 
-const KINDS = { plate: 'tấm', lightdock: 'vỏ đèn', digit: 'chữ số' };
+const KINDS = { plate: 'tấm', lightdock: 'vỏ đèn', digit: 'chữ số', parametric: 'mô hình tham số' };
 const report = (r) => h('a', { className: 'button', href: `/kiem-ho-so/${r.packageSha256}.html`, target: '_blank', rel: 'noopener', textContent: 'Mở báo cáo' });
 
 function card(r) {
@@ -18,7 +18,7 @@ function card(r) {
     r.traceStatus === 'missing' && (r.held
       ? h('div', { className: 'stack' }, h('p', { textContent: `Có tệp trace gốc thì chọn ở đây. Chỉ nhận đúng tệp có SHA-256 ${r.trace.sha256}.` }), pick)
       : h('p', { className: 'hint', textContent: 'Muốn đối chiếu thì chọn lại ZIP ở trên, rồi đưa tệp trace gốc.' })),
-    h('div', { className: 'row' }, r.project && h('a', { className: 'button', href: `#/du-an/${r.project}`, textContent: 'Mở dự án' }), report(r),
+    h('div', { className: 'row' }, r.project && h('a', { className: 'button', href: `#/${r.kind === 'parametric' ? 'tham-so' : 'du-an'}/${r.project}`, textContent: 'Mở dự án' }), report(r),
       h('span', { className: 'hint' }, `Kiểm lúc ${when(r.at)}. SHA-256 của ZIP `, h('code', { textContent: short(r.packageSha256), title: r.packageSha256 }))));
 }
 

@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
+import { angle } from './mo-hinh.mjs';
 import { profile, sha256, windows } from './profile.mjs';
 
 /** Các cặp đã bàn giao cho chủ dự án. `trace` là plate-studio của cặp đó có đối chiếu được trace không. */
@@ -229,6 +230,10 @@ try {
 
   // 7. Việc làm sau nâng cấp, rồi quay lại: bản cũ chỉ mở kho sao lưu, không mở kho mới.
   const later = await store((s) => s.call('cad_create_plate', { name: 'Tấm làm sau nâng cấp', set: { 'plate.thickness': 5 } }));
+  // Loại dự án mà cặp cũ không có. CAD3D đang ghim chưa khai thì bỏ qua, và nói rõ là bỏ qua.
+  const model = await store(async (s) => (s.tools.includes('cad_create_model') ? s.call('cad_create_model', { name: 'Chữ L làm sau nâng cấp', model: angle([{ ten: 'l', truc: [0, 0, 1], do: 0, dich: [0, 0, 0] }]) }) : null));
+  report.parametric = model ? { project: model.project, contentHash: model.contentHash } : 'bỏ qua: CAD3D đang ghim chưa có thiết kế tham số';
+  if (!model) log('BỎ QUA  Mô hình tham số qua Rollback: CAD3D đang ghim chưa có');
   // Vừa thêm dự án mà không có trang nào mở: Verify không được lấy danh sách cũ của ứng dụng.
   await expect(0, 'Verify');
   const newer = design(kho);
@@ -238,6 +243,8 @@ try {
   assert.deepEqual([state().current.id, state().previous.id], [a.id, b.id]);
   await same('Sau khi quay lại');
   assert.ok(!existsSync(join(kho, 'v1/cad/projects', `${later.project}.json`)), 'Bản cũ đang mở kho mà bản mới đã ghi');
+  const listed = await store((s) => s.call('cad_list_projects'));
+  for (const gone of [later, model]) assert.ok(!gone || !listed.projects.some((p) => p.project === gone.project), 'Bản cũ thấy dự án của bản mới');
   const aside = state().previous.store;
   assert.ok(wentBack.said.includes(aside));
   assert.deepEqual(design(aside), newer, 'Kho của bản mới không được giữ nguyên');
@@ -250,10 +257,14 @@ try {
   await same('Sau khi đi tới lần nữa');
   const again = await store((s) => s.call('cad_open', { project: later.project }));
   assert.deepEqual([again.version, again.contentHash], [later.version, later.contentHash]);
+  if (model) {
+    const back = await store((s) => s.call('cad_open', { project: model.project }));
+    assert.deepEqual([back.version, back.contentHash, back.status], [model.version, model.contentHash, 'ready']);
+  }
   await expect(0, 'Verify');
   untouched();
   sameMachine();
-  step('Rollback lần nữa: về bản mới với đúng kho của nó, dự án làm sau còn nguyên', `${report.times.forward} ms`);
+  step(`Rollback lần nữa: về bản mới với đúng kho của nó, dự án làm sau còn nguyên${model ? ', kể cả mô hình tham số' : ''}`, `${report.times.forward} ms`);
   cpSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));
   finish();
 } catch (error) { finish(error); }

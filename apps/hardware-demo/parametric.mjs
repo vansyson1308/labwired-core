@@ -4,47 +4,90 @@
 // thành thứ trang hiện được. Không tính hình học, không điền số thiếu: thiếu thì là null.
 
 export const SCHEMA = 'hsa.parametric-model/v1';
-export const VERSION = 1;
-/** Các khả năng phải có thì màn mới mới lưu và xuất được. */
+export const KIND = 'parametric';
+/** Phải có đủ thì màn mới mới lưu và xuất được. */
 export const NEEDED = {
-  staticAssembly: 'cụm tĩnh nhiều chi tiết',
-  parameterOrigins: 'nguồn của từng tham số',
-  approvalInWorkbench: 'duyệt trên trang CAD3D',
-  exportsApprovedOnly: 'chỉ lưu và xuất mốc đã duyệt',
+  schema: `mô hình theo ${SCHEMA}`,
+  create: 'công cụ tạo mô hình',
+  page: 'trang mô hình để xem và duyệt',
 };
-const ORIGINS = ['provided', 'defaulted', 'edited', 'derived'];
+/** Trạng thái của CAD3D. Chỉ "ready" là không có gì chặn; lạ thì là "unknown", không phải đạt. */
+export const STATUSES = ['ready', 'interference', 'failed', 'invalid'];
+const CONTACT = ['apart', 'touching', 'overlapping'];
 
 const text = (v, most = 200) => (typeof v === 'string' && v ? v.slice(0, most) : null);
 const num = (v) => (Number.isFinite(v) ? v : null);
+const whole = (v) => (Number.isInteger(v) ? v : null);
 const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+const point = (v) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v : null);
+const words = (v) => (Array.isArray(v) ? v.filter((s) => typeof s === 'string').slice(0, 20).map((s) => s.slice(0, 200)) : []);
+/** Ký hiệu của CAD3D thành chữ người đọc; số thuần không có đơn vị. */
+const unitOf = (v) => ({ 1: '', deg: '°' })[v] ?? text(v, 12) ?? '';
 
-/** @returns {{ok: boolean, there: boolean, kind: string|null, version: number|null, missing: string[]}} `there` là có khối này. */
+/** @returns {{ok: boolean, there: boolean, missing: string[], units: Record<string, string>, notChecked: string[]}} `there` là CAD3D có loại dự án này. */
 export function readAbility(can) {
-  const c = can?.parametric?.schema === SCHEMA ? can.parametric : null;
-  const version = Number.isInteger(c?.version) ? c.version : null;
-  const missing = c ? Object.keys(NEEDED).filter((k) => c[k] !== true) : [];
-  return { there: c !== null, ok: version >= VERSION && !missing.length, kind: text(c?.kind, 40), version, missing };
+  const k = list(can?.projectKinds).find((x) => x.kind === KIND);
+  const at = can?.workbench;
+  const has = { schema: k?.schema === SCHEMA, create: list(can?.tools).some((t) => t.name === 'cad_create_model'), page: typeof at?.modelUrl === 'string' && Boolean(at.url) && at.modelUrl.startsWith(at.url) };
+  const missing = k ? Object.keys(NEEDED).filter((x) => !has[x]) : [];
+  return { there: Boolean(k), ok: Boolean(k) && !missing.length, missing, units: Object.fromEntries(list(k?.parameterKinds).map((x) => [x.kind, unitOf(x.unit)])), notChecked: words(k?.notChecked) };
 }
 
-/** Ma trận 4×4 theo hàng, điểm là cột: hàng cuối 0 0 0 1. Sai dạng thì là null, không đoán. */
-export function readPlacement(t) {
-  const m = t?.matrix;
-  if (!Array.isArray(m) || m.length !== 4 || !m.every((r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)) || m[3].join() !== '0,0,0,1') return null;
-  return { at: [m[0][3], m[1][3], m[2][3]], turned: !(m[0][0] === 1 && m[1][1] === 1 && m[2][2] === 1) };
+const INFIX = { add: ' + ', sub: ' − ', mul: ' × ', div: ' / ' };
+/** Cây công thức viết lại cho người đọc. Không tính gì; chỗ lạ thì để nguyên JSON. */
+export function formula(e, inner = false) {
+  if (typeof e === 'number') return String(e);
+  const [op, ...more] = e && typeof e === 'object' && !Array.isArray(e) ? Object.keys(e) : [];
+  if (!op || more.length) return JSON.stringify(e) ?? '?';
+  const v = e[op];
+  if (op === 'param' && typeof v === 'string') return v;
+  if (typeof v === 'number' && op === 'mm') return `${v} mm`;
+  if (typeof v === 'number' && op === 'deg') return `${v}°`;
+  const args = Array.isArray(v) ? v : [v];
+  if (op === 'neg' && args.length === 1) return `−${formula(args[0], true)}`;
+  if (INFIX[op] && args.length > 1) { const s = args.map((x) => formula(x, true)).join(INFIX[op]); return inner ? `(${s})` : s; }
+  return `${op}(${args.map((x) => formula(x)).join('; ')})`;
 }
+/** Số viết thẳng, có hay không có đơn vị, thì không phải công thức. */
+const plain = (e) => typeof e === 'number' || (e && typeof e === 'object' && ['mm', 'deg'].some((u) => typeof e[u] === 'number'));
+
+/** `origin` và ba hàng `rotation` của CAD3D; không có `rotation` là không xoay. Sai dạng thì là null, không đoán. */
+export function readPlacement(o) {
+  const at = point(o?.origin);
+  const turned = o?.rotation !== undefined;
+  if (!at || (turned && !(Array.isArray(o.rotation) && o.rotation.length === 3 && o.rotation.every(point)))) return null;
+  return { at, turned };
+}
+
+export const readProblems = (all) => list(all).map((p) => ({ code: text(p.code, 60) ?? 'unknown', severity: ['error', 'warning', 'caution'].includes(p.severity) ? p.severity : 'unknown', path: text(p.path, 300), reason: text(p.reason, 600) ?? '', remedy: text(p.remedy, 600) }));
 
 /** Phần riêng của một mô hình tham số trong câu trả lời của cad_open. */
-export function readModel(o) {
-  const definitions = list(o.definitions).map((d) => ({ id: text(d.id, 80), name: text(d.name) ?? text(d.id, 80), volume: num(d.volumeMm3) }));
+export function readModel(o, units = {}) {
+  const e = o.evaluation ?? {};
+  const definitions = list(e.parts).map((d) => ({ id: text(d.id, 80), name: text(d.title) ?? text(d.id, 80), count: whole(d.quantity), built: d.status === 'built', volume: num(d.measures?.volumeMm3), holes: whole(d.measures?.throughHoles) }));
   const names = new Map(definitions.map((d) => [d.id, d.name]));
+  const pairs = list(e.pairs?.near);
+  const said = o.draft?.model?.parameters;
   return {
-    parameters: list(o.parameters).map((p) => ({ id: text(p.id, 80), name: text(p.name) ?? text(p.id, 80), value: num(p.value), unit: text(p.unit, 12) ?? '', formula: text(p.expression, 400), origin: ORIGINS.includes(p.origin) ? p.origin : 'unknown' })),
+    status: STATUSES.includes(o.status) ? o.status : 'unknown',
+    parameters: Object.entries(said && typeof said === 'object' ? said : {}).map(([id, p]) => ({ id, name: text(p?.title) ?? id, value: num(o.figures?.[id]), unit: units[p?.kind] ?? '', min: num(p?.min), max: num(p?.max), origin: p?.value === undefined ? 'unknown' : plain(p.value) ? 'stated' : 'derived', formula: p?.value === undefined || plain(p.value) ? null : formula(p.value).slice(0, 400) })),
     definitions,
-    occurrences: list(o.occurrences).map((x) => ({ id: text(x.id, 80), name: text(x.name) ?? text(x.id, 80), definition: text(x.definition, 80), of: names.get(x.definition) ?? null, placement: readPlacement(x.transform) })),
-    bom: list(o.bom).map((b) => ({ definition: text(b.definition, 80), name: names.get(b.definition) ?? text(b.name) ?? text(b.definition, 80), count: Number.isInteger(b.count) ? b.count : null })),
-    findings: list(o.evaluation?.findings).map((f) => ({ severity: ['error', 'warning', 'caution'].includes(f.severity) ? f.severity : 'unknown', title: text(f.title) ?? '', message: text(f.message, 600) ?? '' })),
-    passes: typeof o.evaluation?.passes === 'boolean' ? o.evaluation.passes : null,
-    volume: num(o.evaluation?.volumeMm3),
-    notChecked: Array.isArray(o.notChecked) ? o.notChecked.filter((s) => typeof s === 'string').slice(0, 20).map((s) => s.slice(0, 200)) : [],
+    occurrences: list(e.occurrences).map((x) => ({ id: text(x.id, 80), of: names.get(x.part) ?? null, placement: readPlacement(x) })),
+    problems: readProblems(e.problems),
+    size: point(e.assembly?.size), solids: whole(e.assembly?.solids), volume: num(e.assembly?.volumeMm3),
+    contacts: Object.fromEntries(CONTACT.map((c) => [c, pairs.filter((p) => p.contact === c).length])),
+    locks: words(o.draft?.locks),
+  };
+}
+
+/** Khác nhau giữa hai mốc theo cad_compare: số đã tính ra, chi tiết đổi, và số chỗ đổi trong mô hình. */
+export function readDifference(c, units = {}) {
+  const d = c?.changes ?? {};
+  const one = (x) => (x ? { count: whole(x.quantity), holes: whole(x.throughHoles), volume: num(x.volumeMm3) } : null);
+  return {
+    values: list(d.values).map((v) => ({ id: text(v.id, 80), before: num(v.before), after: num(v.after), unit: unitOf(v.unit) })),
+    parts: list(d.parts).map((p) => ({ id: text(p.id, 80), before: one(p.before), after: one(p.after) })),
+    same: words(d.unchangedParts), places: whole(d.changesInAll),
+    solids: [whole(c?.from?.occurrences), whole(c?.to?.occurrences)],
   };
 }

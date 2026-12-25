@@ -54,6 +54,8 @@ jobs:
     timeout-minutes: 45
     outputs:
       cad_sha: ${{ steps.cad.outputs.sha }}
+      tham_so: ${{ steps.cad.outputs.tham_so }}
+      phep: ${{ steps.cad.outputs.phep }}
     defaults:
       run:
         shell: bash
@@ -75,7 +77,17 @@ jobs:
           branches="$(git -C "$RUNNER_TEMP/cad3d.git" branch --contains "$sha" --format='%(refname:short)')" || { echo "::error::cad3d không có commit $sha"; exit 1; }
           [ -n "$branches" ] || { echo "::error::$sha không thuộc nhánh nào của cad3d"; exit 1; }
           echo "cad3d $sha, thuộc nhánh:"; echo "$branches"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Commit chưa có hợp đồng thiết kế tham số thì hai job của phần đó không có mặt trong lượt
+          # chạy, và job trạng thái ghi là chưa thử. Không có gì để báo đạt.
+          tham_so=false
+          git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round8-contract.json" 2>/dev/null && tham_so=true
+          phep="$(jq -cn --argjson co "$tham_so" '
+            [{phep: "driver", phong: "Phòng STEM 8"}, {phep: "design", phong: "Phòng STEM 8"},
+             {phep: "ho-so", phong: "Phòng Ân'"'"'s 8"}, {phep: "doi-chu", phong: "Phòng Ân'"'"'s 8"},
+             {phep: "cold", phong: "Phòng STEM 8"}, {phep: "clients", phong: "Phòng Ân'"'"'s 8"}]
+            + if $co then [{phep: "tham-so", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
+          echo "Thiết kế tham số trong commit này: $tham_so"
+          { echo "sha=$sha"; echo "tham_so=$tham_so"; echo "phep=$phep"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -271,22 +283,17 @@ jobs:
 
   verify:
     name: thử gói trên máy khác, ${{ matrix.phep }} (Windows)
-    needs: audit # chỉ chạy gói sau khi đối chiếu và quét đạt
+    needs: [engine, audit] # chỉ chạy gói sau khi đối chiếu và quét đạt
     runs-on: windows-2025
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { phep: driver, phong: "Phòng STEM 8" }
-          - { phep: design, phong: "Phòng STEM 8" }
-          - { phep: ho-so, phong: "Phòng Ân's 8" }
-          - { phep: doi-chu, phong: "Phòng Ân's 8" }
-          - { phep: cold, phong: "Phòng STEM 8" }
-          - { phep: clients, phong: "Phòng Ân's 8" }
+        include: ${{ fromJSON(needs.engine.outputs.phep) }}
     env:
       PHONG: ${{ matrix.phong }}
       PHEP: ${{ matrix.phep }}
+      SEED: ${{ github.run_id }}-${{ github.run_attempt }} # biến thể của tham-so: không ai biết trước, ghi trong nhật ký
     defaults:
       run:
         shell: pwsh
@@ -365,7 +372,7 @@ jobs:
       - name: Chạy phép thử
         if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; cổng giao vẫn cần mọi bước đạt
         run: |
-          $more = @{ clients = "$env:RUNNER_TEMP\cli"; cold = '30' }[$env:PHEP]
+          $more = @{ clients = "$env:RUNNER_TEMP\cli"; cold = '30'; 'tham-so' = $env:SEED }[$env:PHEP]
           node "$env:RUNNER_TEMP\driver\apps\hardware-demo\e2e\$env:PHEP.mjs" $env:HS "$env:RUNNER_TEMP\kiem-thu" $more
       - name: Ứng dụng không hề thử gọi ra ngoài
         if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; cổng giao vẫn cần mọi bước đạt
@@ -388,9 +395,55 @@ jobs:
           overwrite: true
           retention-days: 7
 
+      - name: STEP, BOM và manifest của cụm tham số, tách khỏi bộ cài
+        if: ${{ !cancelled() && matrix.phep == 'tham-so' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hinh-hoc-cum-tham-so
+          path: ${{ runner.temp }}/kiem-thu/hinh-hoc
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  cham-hinh:
+    name: chấm STEP của cụm tham số (Open CASCADE)
+    needs: [engine, verify]
+    if: ${{ !cancelled() && needs.engine.outputs.tham_so == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/hardware-demo/cham-hinh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Open CASCADE đúng bản, đúng mã băm"
+        run: |
+          python="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 | sort -V | tail -1)"
+          "$python" -m venv "$RUNNER_TEMP/occ"
+          "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r requirements.txt
+      - name: Tải hình học do máy Windows xuất ra
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -R ${{ github.repository }} -n hinh-hoc-cum-tham-so -D "$RUNNER_TEMP/hinh"
+      - name: Từng tệp STEP, manifest và BOM so với công thức của Mạch Lab
+        run: |
+          mkdir -p "$RUNNER_TEMP/kq"
+          "$RUNNER_TEMP/occ/bin/python" -I cham.py bai "$RUNNER_TEMP/hinh" --ghi "$RUNNER_TEMP/kq/cham-hinh.json" | tee "$RUNNER_TEMP/kq/cham-hinh.txt"
+      - name: Kết quả chấm, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cham-hinh-cum-tham-so
+          path: ${{ runner.temp }}/kq
+          overwrite: true
+          retention-days: 30
+
   trang-thai:
     name: trạng thái phân phối, không giao gì
-    needs: verify
+    needs: [engine, verify, cham-hinh]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -406,10 +459,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERIFY: ${{ needs.verify.result }}
+          THAM_SO: ${{ needs.engine.outputs.tham_so }}
+          CHAM: ${{ needs.cham-hinh.result }}
         run: |
           gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bao-cao-doi-chieu -D bao-cao || echo "Không có báo cáo đối chiếu"
           {
             echo "Lượt ${{ github.run_id }}, phép thử trên Windows Server: $VERIFY"
+            [ "$THAM_SO" = true ] && echo "Thiết kế tham số, STEP chấm bằng Open CASCADE: $CHAM" || echo "Thiết kế tham số: CHƯA THỬ, cad3d đang ghim chưa có"
             grep '\.zip$' bao-cao/SHA256SUMS || true
             jq -r '"labwired-core \(.labwired.sha)\ncad3d \(.cad3d.sha)\nCAD3D đủ khả năng vòng 7: \(.designContract.ok) \(.designContract.missing)"' bao-cao/release-manifest.json || true
             jq -r '"Đối chiếu tĩnh: \(.status)"' bao-cao/doi-chieu-tinh.json || true
