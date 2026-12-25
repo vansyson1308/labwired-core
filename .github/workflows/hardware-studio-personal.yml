@@ -145,7 +145,8 @@ jobs:
           "$($p.PackageFullName)"
           function Open-Desktop { Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Claude"; Start-Sleep 25 }
           function Close-Desktop { Get-Process claude -ErrorAction SilentlyContinue | Where-Object Path -like '*WindowsApps\Claude_*' | Stop-Process -Force; Start-Sleep 3 }
-          $code = Join-Path (Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Directory | Where-Object Name -like 'Nh*').FullName 'mã nguồn\labwired-core'
+          $code = "$env:RUNNER_TEMP\kiem-thu\Nhà của Ân 8\mã nguồn\labwired-core"
+          if (-not (Test-Path "$code\apps\hardware-demo\personal.ps1")) { "Không thấy $code"; exit 1 }
           $home2 = (Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Recurse -Filter ca-nhan.json | Select-Object -First 1).Directory.FullName
           function Personal($action) {
             & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$code\apps\hardware-demo\personal.ps1" -Action $action -Client desktop | Out-Host
