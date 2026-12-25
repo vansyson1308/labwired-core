@@ -49,7 +49,7 @@ Dưới đây dùng `codex`. Nếu bạn là Claude Code thì thay bằng `claud
 .\apps\hardware-demo\personal.ps1 -Action Doctor -Client codex
 ```
 
-Setup tải công cụ, dựng, thử, cài, mở và nối. Lần đầu mất nhiều phút (xem [số đo](docs/round7.1-results.md)), nên chạy nền hoặc đặt hạn giờ dài. Bị ngắt giữa chừng thì chạy lại đúng lệnh này; phần đã xong không làm lại.
+Setup tải công cụ, dựng, thử, cài, mở và nối. Lần đầu mất khoảng 6 đến 9 phút trên máy thử ([số đo](docs/round7.1-results.md)), máy ở nhà có thể lâu hơn, nên chạy nền hoặc đặt hạn giờ dài. Bị ngắt giữa chừng thì chạy lại đúng lệnh này; phần đã xong không làm lại.
 
 ```powershell
 .\apps\hardware-demo\personal.ps1 -Action Setup -Client codex

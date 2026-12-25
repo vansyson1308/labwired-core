@@ -1,17 +1,21 @@
 # Kết quả vòng 7.1, bản cá nhân
 
-Nhánh `claude/hardware-studio-demo`, không mở PR. Hướng dẫn cài: [PERSONAL-SETUP.md](../PERSONAL-SETUP.md).
+Nhánh `claude/hardware-studio-demo`, không mở PR. Cặp đã thử: labwired-core `2d51c4c2f21708ffeae76be0484551d4006eed92` và cad3d `722e364c94152e11e545f2a4bf0257655f45578c`; commit sau đó chỉ đổi tài liệu. Hướng dẫn cài: [PERSONAL-SETUP.md](../PERSONAL-SETUP.md).
 
 **Chưa ai cài trên máy của chủ dự án.** Mọi kết quả Windows dưới đây là trên máy Windows Server 2025 của GitHub Actions, trong hồ sơ người dùng tạm, không đăng nhập client nào.
 
 | Tầng | Trạng thái | Bằng chứng |
 |---|---|---|
-| Dựng từ mã nguồn, máy chỉ có Git và một client | **Chưa có kết quả** | [Lượt 51682736219](https://github.com/vansyson1308/labwired-core/actions/runs/51682736219) |
-| MCP: bốn công cụ chỉ đọc, cùng kho với giao diện | **Chưa có kết quả** | Cùng lượt, bước Setup và Verify |
-| Bài thử trong kho tạm: 808619, nhập sang CAD3D, lỗi một bit, chặn mốc chưa duyệt, mở lại | **Chưa có kết quả** | Cùng lượt, "Thử trong kho tạm" |
-| Client đọc đúng cấu hình | **Chưa có kết quả** | Cùng lượt, `claude mcp get` và `codex mcp get` |
-| Đổi phiên bản, quay lại, sửa bản hỏng, ngắt, gỡ | **Chưa có kết quả** | Cùng lượt |
-| Engine dựng sẵn khớp nguồn | **Chưa có kết quả** | [Lượt 51682736184](https://github.com/vansyson1308/labwired-core/actions/runs/51682736184), bước so từng byte |
+| Dựng từ mã nguồn, máy chỉ có Git và một client | PASS | [Lượt 51692328061](https://github.com/vansyson1308/labwired-core/actions/runs/51692328061) |
+| MCP: bốn công cụ chỉ đọc, cùng kho với giao diện | PASS | Cùng lượt, bước Setup và Verify |
+| Bài thử trong kho tạm: 808619, nhập sang CAD3D, lỗi một bit, chặn mốc chưa duyệt, mở lại | PASS | Cùng lượt, "Thử trong kho tạm" |
+| Client đọc đúng cấu hình | PASS | Cùng lượt, `claude mcp get` và `codex mcp get` |
+| Đổi phiên bản, quay lại, sửa bản hỏng, ngắt, gỡ | PASS | Cùng lượt |
+| Cả bộ test của cad3d trên Windows, bằng đúng bộ Rust và cờ của bộ cài | PASS, 285 đạt, 0 trượt | Cùng lượt, job Codex |
+| PowerShell chặn script | PASS: dừng, không tải gì | Cùng lượt, chính sách `Restricted` chỉ cho tiến trình con |
+| Các lệnh trong PERSONAL-SETUP.md tới Doctor, từ thư mục trống, PowerShell 5.1 | PASS | Cùng lượt |
+| Máy có Defender nhưng dịch vụ không trả lời | Gặp thật ở [lượt 51689082453](https://github.com/vansyson1308/labwired-core/actions/runs/51689082453), khi đó bộ cài báo nhầm là có phát hiện. Đã sửa, có phép thử đơn vị; **chưa gặp lại trên Windows** | `personal/scan.mjs` |
+| Engine dựng sẵn khớp nguồn | PASS | [Lượt 51692327913](https://github.com/vansyson1308/labwired-core/actions/runs/51692327913), bước so từng byte |
 | `OWNER_CONNECTED` | **Chưa thử** | Chỉ có khi phiên Claude Code hoặc Codex của chủ máy gọi được công cụ |
 | Windows 10, 11 thật; Smart App Control bật | **Chưa thử** | Không có máy |
 | Ký số | Bộ khung có, chưa ký lần nào | `package/sign.mjs`, `test/audit.test.mjs` |
@@ -19,11 +23,24 @@ Nhánh `claude/hardware-studio-demo`, không mở PR. Hướng dẫn cài: [PERS
 
 ## Thời gian đo được
 
-Chưa có số đo trên Windows.
+Lượt [51692328061](https://github.com/vansyson1308/labwired-core/actions/runs/51692328061), commit Lab `2d51c4c2`, cad3d `722e364c`. Máy GitHub Actions 4 luồng, Windows Server 2025, mạng của trung tâm dữ liệu. Máy ở nhà sẽ khác. Mỗi số là một lần đo.
+
+| Việc | Chỉ có Codex (AMD EPYC 9V45) | Chỉ có Claude Code (Xeon 6973P-C) |
+|---|---|---|
+| Setup lần đầu, từ máy chưa có gì | 6 phút 10 giây | 5 phút 45 giây |
+| Setup lần hai, không có gì phải làm | 3,1 giây | 3,1 giây |
+| Verify | 2,5 giây | 2,8 giây |
+| Mở lại sau khi ứng dụng bị tắt ngang | 3,8 giây | 3,8 giây |
+| Đổi sang commit khác | 1 phút 47 giây | 1 phút 49 giây |
+| Rollback | 9,6 giây | 10,4 giây |
+
+Setup lần đầu ở các lượt trước, trên máy khác cùng loại, có lần mất 9 phút 6 giây.
+
+Chỗ trên đĩa sau khi cài: mỗi phiên bản 178 MB, Node 129 MB, nơi dựng (Rust, mã nguồn, tệp dịch dở) 2,6 GB sau vài lần dựng.
 
 ## Dựng Windows không cần Visual Studio
 
-Rust host `x86_64-pc-windows-gnu` tự mang trình liên kết nhưng thiếu `dlltool` dùng được, nên `llvm-ar` của thành phần `llvm-tools` làm việc đó. Ba lần thử, cùng mã nguồn cad3d `d00a74f0`:
+Rust host `x86_64-pc-windows-gnu` tự mang trình liên kết nhưng thiếu `dlltool` dùng được, nên `llvm-ar` của thành phần `llvm-tools` làm việc đó. Ba lần thử, cùng mã nguồn cad3d `d00a74f0` (bản trước bản đang ghim):
 
 | Trình liên kết | Dịch | `cad3d-mcp` chạy | Lượt |
 |---|---|---|---|
@@ -31,7 +48,9 @@ Rust host `x86_64-pc-windows-gnu` tự mang trình liên kết nhưng thiếu `d
 | `-fuse-ld=lld` | được | vẫn sập: `gcc` kèm theo Rust bỏ qua cờ này | [51677293077](https://github.com/vansyson1308/labwired-core/actions/runs/51677293077) |
 | `linker=rust-lld` | được | chạy | [51679398343](https://github.com/vansyson1308/labwired-core/actions/runs/51679398343) |
 
-Dịch xong không có nghĩa là chạy được. Vì vậy Setup chỉ chuyển sang bản mới sau khi nó qua bài thử trong kho tạm, và CI chạy cả bộ test của cad3d bằng đúng bộ Rust và cờ của bộ cài: chưa có kết quả.
+Dịch xong không có nghĩa là chạy được. Vì vậy Setup chỉ chuyển sang bản mới sau khi nó qua bài thử trong kho tạm, và CI chạy cả bộ test của cad3d bằng đúng bộ Rust và cờ của bộ cài: 285 đạt, 0 trượt.
+
+Hai chỗ Windows không đọc được đường dẫn có dấu mà cũng khó thấy: `tar.exe` của hệ thống khi nhận đường dẫn tuyệt đối, và `fs.cpSync` của Node 22.24.0, chép thiếu mà không báo lỗi. Bộ cài tránh cả hai và soát lại số tệp, cỡ tệp sau khi chép.
 
 ## Sửa cổng giao
 
