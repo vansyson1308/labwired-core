@@ -11,7 +11,7 @@ import { COUNTING, bruteForce, changed, dynamic, move, reversed, ride, score } f
 
 const here = join(import.meta.dirname, '..');
 const made = compute();
-const fixture = () => JSON.parse(readFileSync(join(here, 'ket-qua/morph-cycle-lab-v1.json'), 'utf8'));
+const fixture = () => JSON.parse(readFileSync(join(here, 'ket-qua/morph-ring-lab-v1.json'), 'utf8'));
 
 test('mặt nạ lấy từ trace firmware, đúng mã băm đã ghi', () => {
   assert.equal(made.sha256, 'c04a79779781132bc896707431c065c65053b41ed21d2936918913f10d4fe6d3');
@@ -70,9 +70,12 @@ test('fixture đọc lại được; số bước sai, thiếu trạng thái hay
   refuse((s) => { s.commands.find((c) => c.simulated.passed.length).simulated.passed.pop(); }, /trạng thái trung gian/);
   refuse((s) => { s.commands[0].simulated.stop.mask ^= 1; }, /vị trí dừng sai/);
   refuse((s) => { s.commands[0].observed = { digit: 0 }; }, /không nêu nguồn đo độc lập/);
-  refuse((s) => { s.observation = { source: 'phép tính này', independent: false }; s.commands[0].observed = { digit: 0 }; }, /không nêu nguồn đo độc lập/);
+  refuse((s) => { s.commands[0].observed = { digit: 0, source: { kind: 'stepCounter', with: 'bộ đếm bước', part: 'vòng', at: '2026-12-25' } }; }, /không nêu nguồn đo độc lập/);
+  const seen = fixture();
+  seen.sessions[0].commands[0].observed = { digit: 3, source: { kind: 'camera', with: 'điện thoại', part: 'vòng', at: '2026-12-25' } };
+  assert.equal(check(seen).observed, true); // khác chữ số được yêu cầu vẫn là một quan sát hợp lệ
   refuse((s, f) => { f.trace.sha256 = ''; }, /trace gốc/);
-  refuse((s, f) => { delete f.experimental; }, /experimental/);
+  refuse((s, f) => { f.production = true; }, /production/);
 });
 
 test('ket-qua/ đúng là kết quả chạy lại', () => {

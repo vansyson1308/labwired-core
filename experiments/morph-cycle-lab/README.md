@@ -37,20 +37,22 @@ Trục đi chiều ngắn hơn; hai chiều bằng nhau (5 bước) thì cả ha
 | `vong.csv` | Hai vòng và vòng đi ngược, bit đổi từng cạnh |
 | `tai.csv` | Bảng trên |
 | `lenh.csv` | Từng lệnh: vị trí đi, vị trí dừng, chiều, số bước, các số đi qua |
-| `morph-cycle-lab-v1.json` | Fixture chung, bốn phiên |
+| `morph-ring-lab-v1.json` | Fixture, bốn phiên |
 | `tom-tat.json` | Kết quả hai cách tìm và chênh lệch theo tải |
 
-## Định dạng đề xuất `morph-cycle-lab/v1`
+## Định dạng `morph-ring-lab/v1`
 
-Luôn có `experimental: true`. Không thay cho `hsa.segment-trace`, không nhập vào kho thiết kế. `masks` xếp theo chữ số 0 tới 9; mỗi phiên có `digits`, `order` (chữ số ở từng vị trí) và `commands`. Mỗi lệnh tách ba thứ:
+Luôn có `production: false`. Không thay cho `hsa.segment-trace`, không nhập vào kho thiết kế. `masks` xếp theo chữ số 0 tới 9; mỗi phiên có `digits`, `order` (chữ số ở từng vị trí) và `commands`. Mỗi lệnh tách ba thứ:
 
 | Trường | Nghĩa |
 |---|---|
 | `requested` | Chữ số được yêu cầu và mặt nạ của nó |
 | `simulated` | Chiều, số bước, các trạng thái đi qua, vị trí dừng do phép tính này suy ra |
-| `observed` | Mặt đọc được trên cơ cấu thật. Ở đây luôn là `null` |
+| `observed` | Chữ số đọc được trên cơ cấu thật, kèm `source`. Ở đây luôn là `null` |
 
-`observed` chỉ được có giá trị khi phiên nêu `observation` với `source` và `independent: true`, tức một nguồn đo không lấy từ lệnh hay từ phép tính. [`dinh-dang.mjs`](dinh-dang.mjs) tính lại từng bước và từ chối fixture sai.
+`source.kind` chỉ nhận `angleSensor`, `camera`, `measuredByHand`, kèm dụng cụ (`with`), chi tiết được đo (`part`) và thời điểm (`at`). Lệnh, bộ đếm bước, mặt nạ và mô phỏng không phải nguồn quan sát. [`dinh-dang.mjs`](dinh-dang.mjs) tính lại từng bước và từ chối fixture sai.
+
+**Với `morph-cycle-lab/v1`:** repo cad3d đã đề xuất tên đó cho góc của từng thanh qua các bước lật, ở commit `a762215952949a86d0f4396aba321a44f9916b84`, thư mục `experiments/one-bar/fixtures/morph-cycle-lab`. Đó là định dạng chung cho cơ cấu lật. Tệp ở đây ghi chuyện khác, thứ tự chữ số trên một vòng, nên mang tên khác; cách khai nguồn quan sát thì giống nhau.
 
 ## Chạy lại
 

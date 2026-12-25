@@ -1,6 +1,6 @@
 {
-  "schema": "morph-cycle-lab/v1",
-  "experimental": true,
+  "schema": "morph-ring-lab/v1",
+  "production": false,
   "note": "Dữ liệu thử, ngoài production. Chỉ là phép tính trên mặt nạ; chưa có quan sát nào trên cơ cấu thật.",
   "trace": {
     "schema": "hsa.segment-trace",
@@ -190,8 +190,7 @@
           },
           "observed": null
         }
-      ],
-      "observation": null
+      ]
     },
     {
       "id": "808619 | ít bit đổi",
@@ -339,8 +338,7 @@
           },
           "observed": null
         }
-      ],
-      "observation": null
+      ]
     },
     {
       "id": "0…9 rồi về 0 | đếm 0…9",
@@ -555,8 +553,7 @@
           },
           "observed": null
         }
-      ],
-      "observation": null
+      ]
     },
     {
       "id": "0…9 rồi về 0 | ít bit đổi",
@@ -879,8 +876,7 @@
           },
           "observed": null
         }
-      ],
-      "observation": null
+      ]
     }
   ]
 }

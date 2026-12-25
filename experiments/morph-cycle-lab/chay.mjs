@@ -46,13 +46,13 @@ if (process.argv[1] && import.meta.filename === resolve(process.argv[1])) {
   csv('tai.csv', ['tai', 'vong', 'so_lenh', 'buoc_truc', 'doi_chieu', 'trang_thai_di_qua', 'tong_bit_doi', 'vi_tri_dung'], loads.map((l) => [l.load, l.cycle, l.commands, l.steps, l.turns, l.passed, l.bits, l.stop ?? '']));
   csv('lenh.csv', ['tai', 'vong', 'tu_so', 'toi_so', 'tu_vi_tri', 'vi_tri_dung', 'chieu', 'buoc', 'hai_chieu_bang_nhau', 'so_di_qua', 'bit_doi', 'doi_chieu'], loads.flatMap((l) => l.rides.flatMap((r) => r.moves.map((m, i) => [l.load, l.cycle, r.digits[i], m.digit, m.from, m.to, m.direction, m.steps, Number(m.tie), m.passed.map((p) => l.order[p]).join(' '), m.bits, Number(m.turned)]))));
   const fixture = {
-    schema: SCHEMA, experimental: true, note: 'Dữ liệu thử, ngoài production. Chỉ là phép tính trên mặt nạ; chưa có quan sát nào trên cơ cấu thật.',
+    schema: SCHEMA, production: false, note: 'Dữ liệu thử, ngoài production. Chỉ là phép tính trên mặt nạ; chưa có quan sát nào trên cơ cấu thật.',
     trace: { schema: trace.schema, version: trace.version, sha256, source: trace.source }, masks,
     tieRule: 'Hai chiều bằng nhau thì đi chiều tăng vị trí', directions: { 1: 'tăng vị trí', '-1': 'giảm vị trí', 0: 'đứng yên' },
     sessions: loads.filter((l) => l.rides.length === 1).map((l) => session({ id: `${l.load} | ${l.cycle}`, order: l.order, masks, ride: l.rides[0] })),
   };
   check(fixture);
-  writeFileSync(join(out, 'morph-cycle-lab-v1.json'), `${JSON.stringify(fixture, null, 2)}\n`);
+  writeFileSync(join(out, 'morph-ring-lab-v1.json'), `${JSON.stringify(fixture, null, 2)}\n`);
   writeFileSync(join(out, 'tom-tat.json'), `${JSON.stringify({ trace: sha256, masks, search: { bruteForce: { orders: all.seen, peak: all.peak, total: all.total, optimal: all.orders }, dynamic: again }, cycles: scored, tradeoffs: tradeoffs(loads) }, null, 2)}\n`);
   for (const s of scored) console.log(`${s.name}: ${s.order.join(' ')}  đỉnh ${s.peak}, tổng ${s.total}`);
   for (const l of loads) console.log(`${l.load} | ${l.cycle}: ${l.steps} bước, ${l.turns} đổi chiều, ${l.passed} trạng thái đi qua, ${l.bits} bit đổi, dừng ở vị trí ${l.stop ?? '-'}`);
