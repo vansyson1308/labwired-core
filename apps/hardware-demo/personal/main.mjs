@@ -14,6 +14,7 @@ import { NAMES } from '../clients.mjs';
 import { check, inspect, LAUNCHER, open, runsFrom, running, quit, smoke } from './app.mjs';
 import { Client, conflicts } from './client.mjs';
 import { Place, Stop, copyTree, windows } from './place.mjs';
+import { defender } from './scan.mjs';
 import { REPO, build, hasGit, pair, programs } from './source.mjs';
 
 const ACTIONS = ['Doctor', 'Setup', 'Verify', 'Start', 'Connect', 'Disconnect', 'Rollback'];
@@ -172,19 +173,6 @@ async function current(asked) {
 
 // ------------------------------------------------------------------ dựng từ mã nguồn
 
-function defender(root) {
-  if (!windows) return null;
-  const program = join(process.env.ProgramFiles, 'Windows Defender/MpCmdRun.exe');
-  if (!existsSync(program)) return 'không có MpCmdRun trên máy này, chưa quét';
-  try {
-    execFileSync(program, ['-Scan', '-ScanType', '3', '-File', root, '-DisableRemediation'], { stdio: 'pipe', windowsHide: true, timeout: 600000 });
-    return 'không thấy gì với chữ ký nhận diện hiện có trên máy; đây không phải lời bảo đảm an toàn';
-  } catch (error) {
-    if (error.status === 2) throw new Stop(`Microsoft Defender báo có vấn đề trong ${root}. Dừng ở đây, không chạy bản này:\n${String(error.stdout).slice(-1500)}`);
-    return `không quét được (mã ${error.status ?? error.code})`;
-  }
-}
-
 /** Bản của đúng cặp commit: đã có và còn nguyên thì dùng lại, không thì dựng. */
 async function fromSource() {
   if (!hasGit()) throw new Stop('Thiếu Git. Cài Git for Windows từ git-scm.com cho riêng tài khoản này, rồi chạy lại.');
@@ -205,7 +193,7 @@ async function fromSource() {
   const made = await build({ home, lab, cad, stage, log });
   say(`  Tự dựng trên máy này: cad3d-mcp, plate-studio. Tái sử dụng: engine Mạch Lab (dịch từ ${made.engine.commit}, đã so mã băm), firmware ELF trong repo, Node chính thức, gói npm theo lockfile.`);
   const scan = await stage('Quét bằng Microsoft Defender', () => defender(made.root));
-  if (scan) say(`  ${scan}`);
+  if (scan) say(`  ${scan.say}`);
   const root = await stage('Đặt vào thư mục phiên bản', async () => {
     place.folder('versions');
     const to = join(place.versions, id);
@@ -219,7 +207,7 @@ async function fromSource() {
   place.save({ receipts: { ...place.state.receipts, [sums]: { id, lab, cad, at: new Date().toISOString() } } });
   const v = await inspect(root, place.state.receipts);
   made.clean();
-  return v;
+  return { ...v, unscanned: scan?.scanned === false };
 }
 
 // ------------------------------------------------------------------ các lệnh
@@ -232,9 +220,10 @@ async function setup(name, asked) {
     at = 'PERSONAL_BUILD';
     const v = asked ? await stage('Kiểm thư mục ứng dụng được đưa', () => inspect(resolve(asked), place.state.receipts)) : await fromSource();
     v.at = new Date().toISOString();
-    layers.PERSONAL_BUILD = `PASS. ${v.id}, ${v.reused || asked ? 'dùng lại bản đã dựng trên máy này' : 'vừa dựng trên máy này'}, UNSIGNED`;
+    layers.PERSONAL_BUILD = `PASS. ${v.id}, ${v.reused || asked ? 'dùng lại bản đã dựng trên máy này' : 'vừa dựng trên máy này'}, UNSIGNED${v.unscanned ? ', CHƯA QUÉT bằng Defender' : ''}`;
     at = null;
     delete v.reused;
+    delete v.unscanned;
     const back = await switchTo(v, data);
     try {
       const wrote = await connect(name, v.root, data, client);

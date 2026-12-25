@@ -10,6 +10,7 @@ import { NAMES } from '../clients.mjs';
 import { inspect } from '../personal/app.mjs';
 import { conflicts, lineOf } from '../personal/client.mjs';
 import { Place, copyTree, installHome } from '../personal/place.mjs';
+import { verdict } from '../personal/scan.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'cài của Ân '));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -87,4 +88,13 @@ test('chép kho: đủ mọi tệp trong đường dẫn có dấu, và không a
   assert.deepEqual(readdirSync(to, { recursive: true }).sort(), readdirSync(from, { recursive: true }).sort());
   assert.equal(readFileSync(join(to, 'dự án', 'tấm.json'), 'utf8'), '{"tên":"Tấm"}');
   for (const f of readdirSync(new URL('../personal/', import.meta.url))) assert.doesNotMatch(text(`../personal/${f}`).replace(/\/\*\*[\s\S]*?\*\//g, ''), /cpSync/);
+});
+
+test('Defender: mã 2 vì dịch vụ không chạy khác với mã 2 vì có phát hiện; mơ hồ thì coi là có phát hiện', () => {
+  assert.equal(verdict(0, 'Scan finished.\nScanning C:\\x found no threats.'), 'clean');
+  assert.equal(verdict(2, 'Scan starting...\nCmdTool: Failed with hr = 0x800106ba. Check C:\\MpCmdRun.log for more information'), 'idle');
+  assert.equal(verdict(2, 'Scanning C:\\x found 1 threats.\nThreat : Virus:DOS/EICAR_Test_File'), 'found');
+  assert.equal(verdict(2, 'found 1 threats.\nCmdTool: Failed with hr = 0x80508023.'), 'found');
+  assert.equal(verdict(2, ''), 'found');
+  assert.equal(verdict(null, ''), 'idle');
 });

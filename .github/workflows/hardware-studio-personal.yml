@@ -73,15 +73,6 @@ jobs:
             Copy-Item "$cli\*" "$env:RUNNER_TEMP\client" -Recurse
           }
           Get-ChildItem "$env:RUNNER_TEMP\client" | Select-Object Name
-      - name: Chạy bộ cài từ đầu tới cuối
-        run: node lab/apps/hardware-demo/e2e/personal.mjs lab "$env:RUNNER_TEMP\kiem-thu" $env:CLIENT "$env:RUNNER_TEMP\client"
-      - name: "Bộ test của cad3d, bằng đúng bộ Rust và cờ của bộ cài"
-        if: matrix.client == 'codex'
-        run: |
-          $state = Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Recurse -Filter ca-nhan.json | Select-Object -First 1
-          $home2 = (Get-Content -Raw -Encoding UTF8 $state.FullName | ConvertFrom-Json).buildHome
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$(Split-Path (Get-Command git).Source);$(Split-Path (Get-Command node).Source)"
-          node lab/apps/hardware-demo/e2e/cad-tests.mjs $home2
       - name: PowerShell chặn script thì bộ cài dừng, không đổi gì
         run: |
           # Chỉ cho tiến trình con này. Restricted là mặc định của Windows PowerShell trên Windows 10 và 11.
@@ -89,7 +80,7 @@ jobs:
           $code = $LASTEXITCODE
           $said
           "mã $code"
-          if ($code -eq 0 -or $said -notmatch 'running scripts is disabled' -or $said -match 'Tai Node') { exit 1 }
+          if ($code -eq 0 -or $said -notmatch 'running\s+scripts\s+is\s+disabled' -or $said -match 'Tai Node') { exit 1 }
           exit 0
       - name: Đúng các lệnh in trong PERSONAL-SETUP.md, từ thư mục trống
         shell: powershell -NoProfile -ExecutionPolicy RemoteSigned -Command ". '{0}'"
@@ -107,6 +98,15 @@ jobs:
             Invoke-Command ([scriptblock]::Create($line)) -NoNewScope
             if ($LASTEXITCODE) { exit 1 }
           }
+      - name: Chạy bộ cài từ đầu tới cuối
+        run: node lab/apps/hardware-demo/e2e/personal.mjs lab "$env:RUNNER_TEMP\kiem-thu" $env:CLIENT "$env:RUNNER_TEMP\client"
+      - name: "Bộ test của cad3d, bằng đúng bộ Rust và cờ của bộ cài"
+        if: matrix.client == 'codex'
+        run: |
+          $state = Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Recurse -Filter ca-nhan.json | Select-Object -First 1
+          $home2 = (Get-Content -Raw -Encoding UTF8 $state.FullName | ConvertFrom-Json).buildHome
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$(Split-Path (Get-Command git).Source);$(Split-Path (Get-Command node).Source)"
+          node lab/apps/hardware-demo/e2e/cad-tests.mjs $home2
       - name: Máy thử và chỗ trên đĩa
         run: |
           $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1

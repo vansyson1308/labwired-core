@@ -114,7 +114,7 @@ Client chỉ nạp MCP khi mở phiên. Sau Setup hoặc Connect, đưa người
 | Node | ZIP chính thức từ nodejs.org, khóa SHA-256 |
 | MCP SDK và phụ thuộc | `npm ci` theo lockfile, không chạy script cài đặt |
 
-Bản này **UNSIGNED**: không có chữ ký số. Dựng xong không có nghĩa là đã được chứng nhận an toàn. Setup quét thư mục vừa dựng bằng Microsoft Defender nếu máy có, và dừng nếu Defender báo.
+Bản này **UNSIGNED**: không có chữ ký số. Dựng xong không có nghĩa là đã được chứng nhận an toàn. Setup quét thư mục vừa dựng bằng Microsoft Defender và dừng nếu Defender báo. Defender không làm việc trên máy (thường vì có phần mềm diệt virus khác) thì Setup ghi `CHƯA QUÉT` và đi tiếp; hãy nói lại điều đó cho người dùng.
 
 ## Nằm ở đâu
 
