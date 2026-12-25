@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Kho thiết kế: danh sách dự án, bản vẽ gốc, duyệt số, lưu mốc, xuất hồ sơ. Mọi thao tác đi
 // qua cad3d-mcp trên cùng một kho với Claude Code và Codex; ở đây không đọc hay sửa tệp dự
-// án. Thứ duy nhất ghi thêm là ảnh bản vẽ và liên kết của nó. Nguồn của từng số và việc
-// duyệt do CAD3D giữ; ứng dụng đọc lại mỗi lần, không có bản sao nào để quyết định theo.
-import { execFile } from 'node:child_process';
+// án. Thứ ghi thêm là ảnh bản vẽ, liên kết của nó, kết quả kiểm hồ sơ và trace gốc của hồ sơ.
+// Nguồn của từng số và việc duyệt do CAD3D giữ; ứng dụng đọc lại mỗi lần, không có bản sao nào
+// để quyết định theo.
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
-import { promisify } from 'node:util';
+import { basename, dirname, join } from 'node:path';
 import { NEEDED, readApproval, readContract, readOrigins, readSource } from './contract.mjs';
 import { Drawings } from './drawings.mjs';
+import { Evidence, levels, sampleStores, verdict } from './evidence.mjs';
 import { ask } from './old-data.mjs';
 import { Problem } from './problem.mjs';
 
-const run = promisify(execFile);
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
 const PAGES = { plate: (url, id) => `${url}#${id}`, lightdock: (url, id) => `${url}dock.html#project=${id}`, digit: (url, id) => `${url}digit.html#project=${id}` };
 /** Mọi số cần để dựng một tấm. Thiếu số nào thì báo tên số đó, không tự điền. */
@@ -29,15 +28,15 @@ export class Workshop extends EventEmitter {
   #reading = null;
   #cards = new Map();
   #samples = new Map();
-  #checks = new Map(); // kết quả plate-studio verify theo mã SHA-256 của gói
   #pictures = new Map();
   #refused = new Map(); // lần gửi ảnh gốc bị CAD3D từ chối, để không gửi lại mãi
 
   /** @param {{studio: import('./studio.mjs').Studio, place: ReturnType<typeof import('./layout.mjs').workspace>, verifier: string}} options */
   constructor({ studio, place, verifier }) {
     super();
-    Object.assign(this, { studio, place, verifier });
+    Object.assign(this, { studio, place });
     this.drawings = new Drawings(place);
+    this.evidence = new Evidence({ place, verifier, home: studio.home ?? place.root, sessions: () => sampleStores(dirname(dirname(place.root))) });
     this.projects = [];
     this.url = null;
     this.exports = null;
@@ -49,10 +48,14 @@ export class Workshop extends EventEmitter {
   get state() {
     return {
       folder: this.place.cad, exportsFolder: this.exports, url: this.url, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
-      projects: this.projects.map((p) => ({ ...p, exports: p.exports?.map((e) => ({ ...e, check: this.#checks.get(e.packageSha256) ?? null })) })),
+      projects: this.projects.map((p) => ({ ...p, exports: p.exports?.map((e) => ({ ...e, check: this.#shownCheck(this.evidence.get(e.packageSha256)) })) })),
+      evidence: { note: this.evidence.note, list: this.evidence.list.slice(0, 30).map((r) => this.#shownCheck(r)) },
       drawings: this.drawings.list.map((d) => ({ ...d, path: this.drawings.pathOf(d), folder: join(this.drawings.folder, d.id) })),
     };
   }
+
+  /** Kết quả kiểm như trang và báo cáo hiện ra. */
+  #shownCheck(r) { return r && { ...r, rows: levels(r), verdict: verdict(r), held: this.evidence.held(r.packageSha256) }; }
 
   #call(tool, args) { return this.studio.call('store', tool, args); }
 
@@ -220,26 +223,54 @@ export class Workshop extends EventEmitter {
     need(r, 'Không có mốc này.');
     this.#approved(r.approval, 'xuất hồ sơ');
     const packed = await this.#call('cad_export_verified', { project, revision, contentHash: r.contentHash });
-    await this.verify(packed.artifact.file, packed.artifact.sha256);
     await this.refresh();
+    await this.examine(readFileSync(packed.artifact.file));
     return { sha256: packed.artifact.sha256, file: packed.artifact.file };
   }
 
-  async verify(file, sha256) {
-    let check;
-    try {
-      const { stdout } = await run(this.verifier, ['verify', file], { timeout: 60000, windowsHide: true, encoding: 'utf8' });
-      check = { ok: true, say: stdout.trim() };
-    } catch (error) { check = { ok: false, say: String(error.stderr || error.message).split('\n\n')[0].slice(0, 600) }; }
-    this.#checks.set(sha256, { ...check, at: new Date().toISOString() });
+  /**
+   * Kiểm một hồ sơ ZIP từ bất kỳ đâu: trang CAD3D tải về, client ngoài xuất, hay kho khác.
+   * Hồ sơ chữ số được kiểm cùng đúng tệp trace gốc mà nó ghi; `given` là tệp trace người dùng đưa.
+   */
+  async examine(zip, given) {
+    const r = await this.evidence.check(zip, { given, find: (said, sha) => this.#find(said, sha), replay: (trace) => this.#replay(trace) });
     this.#set({});
-    return check;
+    return r;
+  }
+
+  /** Người dùng đưa tệp trace cho ZIP đã chọn trước đó. */
+  addTrace(sha, bytes) { return this.examine(this.evidence.zipOf(sha), bytes); }
+
+  /** Gói thuộc mốc nào của kho đang mở. Tên trùng không đủ: phải trùng mã gói, hoặc mã nội dung. */
+  async #find({ kind, revision, contentHash }, sha) {
+    await this.refresh();
+    if (this.trouble) return { cad: 'unknown', project: null };
+    const same = [];
+    for (const p of this.projects.filter((x) => x.kind === kind && !x.problem)) {
+      if (!p.revisions.some((r) => r.id === revision && r.contentHash === contentHash)) continue;
+      if ((await this.#allExports(p)).some((e) => e.packageSha256 === sha && e.revision === revision)) return { cad: 'recorded', project: p.id };
+      same.push(p.id);
+    }
+    return same.length === 1 ? { cad: 'same-content', project: same[0] } : { cad: 'none', project: null };
+  }
+
+  /** cad_open chỉ kể năm lần xuất gần nhất; trang của CAD3D biết hết. */
+  async #allExports(p) {
+    if (p.exports.length < 5) return p.exports;
+    try {
+      const said = await (await fetch(`${this.url}api/${{ plate: 'projects', lightdock: 'docks', digit: 'digits' }[p.kind]}/${p.id}`, { signal: AbortSignal.timeout(10000) })).json();
+      return said.project?.exports ?? said.digit?.exports ?? said.dock?.exports ?? said.exports ?? p.exports;
+    } catch { return p.exports; }
+  }
+
+  /** Firmware chạy lại theo trace. Mạch Lab chưa sẵn sàng thì nói chưa chạy, không nói sai. */
+  async #replay(trace) {
+    try { return await this.studio.call('lab', 'lab_verify_segment_trace', { trace }); } catch { return null; }
   }
 
   /** Kiểm lại gói đã xuất, kể cả gói cũ chưa duyệt. "Còn nguyên" không có nghĩa là đã duyệt. */
-  async check({ project, revision }) {
-    const { file, sha256 } = this.#exported(project, revision);
-    await this.verify(file, sha256);
+  async check({ project, revision, sha256 }) {
+    await this.examine(this.#exported(project, revision, sha256).bytes);
     return {};
   }
 
@@ -252,11 +283,11 @@ export class Workshop extends EventEmitter {
     return { name, bytes };
   }
 
-  #exported(project, revision) {
-    const made = this.#card(project).exports?.findLast((e) => e.revision === revision);
+  #exported(project, revision, sha256) {
+    const made = this.#card(project).exports?.findLast((e) => e.revision === revision && (sha256 === undefined || e.packageSha256 === sha256));
     need(made && this.exports && basename(made.fileName) === made.fileName, 'Mốc này chưa có hồ sơ xuất.');
     const file = join(this.exports, made.fileName);
-    if (!existsSync(file)) throw new Problem('gone', `Không thấy ${file}. Nếu hồ sơ được xuất ở trang CAD3D thì nó nằm trong thư mục tải về của trình duyệt.`);
+    if (!existsSync(file)) throw new Problem('gone', `Không thấy ${file}. Nếu hồ sơ được xuất ở trang CAD3D thì nó nằm trong thư mục tải về của trình duyệt: chọn tệp đó ở màn Kiểm hồ sơ.`);
     const bytes = readFileSync(file);
     if (createHash('sha256').update(bytes).digest('hex') !== made.packageSha256) throw new Problem('altered', `${made.fileName} trên đĩa đã khác gói mà dự án ghi. Xuất lại.`);
     return { name: made.fileName, bytes, file, sha256: made.packageSha256 };

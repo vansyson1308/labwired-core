@@ -18,7 +18,9 @@
   <a href="#/">Bắt đầu</a>
   <a href="#/ban-ve">Từ bản vẽ</a>
   <a href="#/du-an">Dự án</a>
+  <a href="#/kiem-ho-so">Kiểm hồ sơ</a>
   <a href="#/ket-noi">Kết nối AI</a>
+  <a href="#/ban-dang-chay">Bản đang chạy</a>
   <a href="#/chu-so">Chữ số lật</a>
   <a href="#/den">Đèn thông minh</a>
 </nav>
@@ -74,8 +76,19 @@
   </div>
   <section class="card" id="numbers"></section>
   <section class="card" id="revisions"></section>
+  <section class="card" id="packages"></section>
   <section class="card" id="handover"></section>
   <section class="card" id="changes"></section>
+</main>
+
+<main id="examine" class="page" hidden>
+  <section class="card">
+    <h2>Kiểm một hồ sơ ZIP</h2>
+    <p>Chọn tệp ZIP mà trang CAD3D đã tải về, hoặc ZIP người khác gửi. Ứng dụng mở nó bằng plate-studio verify, so với kho, và nếu là chữ số lấy từ trace thì đối chiếu với đúng tệp trace gốc. ZIP không bị sửa, dự án không đổi.</p>
+    <input id="package" type="file" accept=".zip,application/zip" aria-label="Hồ sơ, tệp ZIP">
+    <p id="examining" class="say" role="status" hidden>Đang kiểm</p>
+  </section>
+  <section id="examined"></section>
 </main>
 
 <main id="connect" class="page" hidden>
@@ -86,6 +99,11 @@
   <section class="card" id="codex"></section>
   <button type="button" id="other-client" hidden></button>
   <section class="card" id="folders"></section>
+</main>
+
+<main id="running" class="page" hidden>
+  <section class="card" id="diagnosis"></section>
+  <section class="card" id="owner-check"></section>
 </main>
 
 <main id="demo" hidden>

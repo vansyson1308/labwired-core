@@ -106,6 +106,9 @@ jobs:
           driver="$RUNNER_TEMP/driver"
           mkdir -p "$driver/apps/hardware-demo" "$driver/apps/machlab/mcp/integration" "$driver/node_modules"
           cp -r ../hardware-demo/e2e "$driver/apps/hardware-demo/e2e"
+          mkdir -p "$driver/apps/hardware-demo/package"
+          cp ../hardware-demo/package/audit-zip.mjs "$driver/apps/hardware-demo/package/"
+          cp -r ../hardware-demo/ho-so-mau "$driver/apps/hardware-demo/ho-so-mau"
           cp mcp/integration/{png,session}.mjs "$driver/apps/machlab/mcp/integration/"
           cp mcp/package.json "$driver/apps/machlab/mcp/"
           cp -r mcp/node_modules "$driver/apps/machlab/mcp/node_modules"
@@ -255,6 +258,7 @@ jobs:
         include:
           - { phep: driver, phong: "Phòng STEM 8" }
           - { phep: design, phong: "Phòng STEM 8" }
+          - { phep: ho-so, phong: "Phòng Ân's 8" }
           - { phep: cold, phong: "Phòng STEM 8" }
           - { phep: clients, phong: "Phòng Ân's 8" }
     env:

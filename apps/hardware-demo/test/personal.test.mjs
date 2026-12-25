@@ -9,7 +9,8 @@ import { after, test } from 'node:test';
 import { NAMES } from '../clients.mjs';
 import { inspect } from '../personal/app.mjs';
 import { clientOf, conflicts, lineOf } from '../personal/client.mjs';
-import { Place, copyTree, installHome } from '../personal/place.mjs';
+import { installHome } from '../layout.mjs';
+import { Place, copyTree } from '../personal/place.mjs';
 import { verdict } from '../personal/scan.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'cài của Ân '));

@@ -12,8 +12,8 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { dataHome } from '../layout.mjs';
+import { join } from 'node:path';
+import { dataHome, installHome } from '../layout.mjs';
 
 export const windows = process.platform === 'win32';
 export const EXE = windows ? '.exe' : '';
@@ -24,8 +24,6 @@ export class Stop extends Error {
   constructor(message, level = 'BLOCKED') { super(message); this.level = level; }
 }
 
-/** Gốc cài đặt. HARDWARE_STUDIO_DATA chỉ dời dữ liệu, không dời chỗ cài. */
-export const installHome = (env = process.env) => (env.HARDWARE_STUDIO_HOME ? resolve(env.HARDWARE_STUDIO_HOME) : dataHome({ ...env, HARDWARE_STUDIO_DATA: '' }));
 const system = (name) => join(process.env.SystemRoot, 'System32', name);
 
 /**

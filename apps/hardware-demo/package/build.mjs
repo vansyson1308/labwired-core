@@ -96,7 +96,7 @@ const FILES = [
   'apps/machlab/firmware/prebuilt', 'apps/machlab/firmware/bo_dieu_khien_nguong.c',
   'apps/machlab/morph-one/digit-bench.js', 'apps/machlab/morph-one/segment-trace.js', 'apps/machlab/morph-one/worker.mjs', 'apps/machlab/morph-one/files.mjs', 'apps/machlab/morph-one/firmware/prebuilt', 'apps/machlab/morph-one/firmware/chu_so_bay_doan.c',
   'apps/machlab/mcp/server.mjs', 'apps/machlab/mcp/pool.mjs', 'apps/machlab/mcp/package.json', 'apps/machlab/mcp/integration/session.mjs',
-  'apps/hardware-demo/package.json', 'apps/hardware-demo/web',
+  'apps/hardware-demo/package.json', 'apps/hardware-demo/web', 'apps/hardware-demo/ho-so-mau',
 ];
 const tracked = (...paths) => run('git', ['-C', REPO, 'ls-files', '-z', '--', ...paths]).split('\0').filter(Boolean);
 const files = tracked(...FILES);

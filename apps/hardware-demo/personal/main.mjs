@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Bộ cài cá nhân. personal.ps1 tìm hoặc tải Node đã khóa mã băm rồi gọi tệp này:
 //
-//   node main.mjs --action Doctor|Setup|Verify|Start|Connect|Disconnect|Rollback --client codex|claude|desktop [--app-root THƯ_MỤC]
+//   node main.mjs --action Doctor|Setup|Verify|Start|Connect|Disconnect|Rollback --client codex|claude|desktop [--app-root THƯ_MỤC] [--scope user|THƯ_MỤC]
 //
 // Mã thoát: 0 đạt, 1 hỏng, 3 thiếu điều kiện (BLOCKED). Hướng dẫn: PERSONAL-SETUP.md.
 import { createHash } from 'node:crypto';
@@ -10,7 +10,10 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { NAMES } from '../clients.mjs';
+import { atWork } from '../at-work.mjs';
+import { NAMES, ownerPrompt } from '../clients.mjs';
+import { Notes, configOf, installed, lastError, reportText, traceCheck } from '../diagnose.mjs';
+import { workspace } from '../layout.mjs';
 import { check, inspect, LAUNCHER, open, runsFrom, running, quit, smoke } from './app.mjs';
 import { clientOf as makeClient, conflicts } from './client.mjs';
 import { Place, Stop, copyTree, windows } from './place.mjs';
@@ -45,10 +48,25 @@ const showSteps = (steps) => { for (const s of steps) say(`  ${s.ok ? 'PASS' : '
 
 const place = new Place();
 const outside = () => (existsSync(place.home) ? place.home : tmpdir()); // ngoài mọi dự án
-const clientOf = (name) => makeClient({ name, cwd: outside() });
+/** Client ở đúng phạm vi chủ máy đã chọn. Không chọn gì thì là mọi thư mục của tài khoản này. */
+const clientOf = (name, folder = place.state.scopes?.[name] ?? null) => {
+  if (folder && !existsSync(folder)) throw new Stop(`${LABEL[name]} đang được đặt chỉ cho thư mục ${folder}, nhưng thư mục đó không còn. Chọn lại bằng Connect -Scope user, hoặc -Scope kèm một thư mục khác.`);
+  return makeClient({ name, cwd: outside(), folder });
+};
+const notesOf = (data) => new Notes(workspace({ HARDWARE_STUDIO_DATA: data }));
 /** Những gì đã biết là của ứng dụng: thư mục versions, các bản đã ghi nhận, và mục bộ cài đã thêm. */
 const owned = (state, name) => ({ roots: [place.versions, ...[state.current, state.previous].filter(Boolean).map((v) => v.root)], entries: state.clients[name] });
 const serversOf = async (root, data) => (await check(root, ['lenh'], data)).servers;
+
+/** Đổi phạm vi khi, và chỉ khi, chủ máy ghi -Scope. Thêm ở phạm vi mới xong mới gỡ ở phạm vi cũ. */
+function scopeOf(name, asked) {
+  if (asked === undefined) return place.state.scopes?.[name] ?? null;
+  if (name !== 'claude') throw new Stop(`${LABEL[name]} chỉ có một phạm vi: mọi nơi của tài khoản này. -Scope chỉ dùng được với claude.`);
+  if (asked.toLowerCase() === 'user') return null;
+  const folder = resolve(asked);
+  if (!existsSync(folder)) throw new Stop(`Không có thư mục ${folder}. -Scope nhận chữ user hoặc một thư mục có sẵn.`);
+  return folder;
+}
 
 function describe(v, title = 'Bản đang dùng') {
   say(`${title}: ${v.id}`);
@@ -60,8 +78,8 @@ function describe(v, title = 'Bản đang dùng') {
 
 // ------------------------------------------------------------------ cấu hình client
 
-async function needClient(name) {
-  const client = clientOf(name);
+async function needClient(name, folder) {
+  const client = clientOf(name, folder);
   if (name === 'desktop') {
     if (!client.program) throw new Stop(client.missing);
     for (const f of client.files) say(`${LABEL[name]}, cấu hình: ${f}`);
@@ -70,6 +88,7 @@ async function needClient(name) {
   const version = await client.version();
   if (!version) throw new Stop(client.program ? `${client.program} có đó nhưng không trả phiên bản.` : `Không thấy lệnh ${name} trong PATH. Cần chính ${LABEL[name]} dạng dòng lệnh; các client khác không cần.`);
   say(`${LABEL[name]} ${version}${version === client.tried ? '' : `, bộ cài đã thử với ${client.tried}`}: ${client.program}`);
+  if (client.folder) say(`  Phạm vi chủ máy đã chọn: chỉ khi mở ${LABEL[name]} trong ${client.folder}`);
   return client;
 }
 
@@ -103,7 +122,14 @@ async function connect(name, root, data, client) {
     if (Object.values(now).some((s) => s.status !== 'same')) throw new Stop(`${LABEL[name]} đọc lại cấu hình khác với điều vừa ghi.${kept ? ` Bản cũ ở ${kept}.` : ''}`, 'FAIL');
     if (before && await client.others() !== before) throw new Stop(`Các mục MCP khác của ${LABEL[name]} đã đổi trong lúc ghi.${kept ? ` So với bản cũ ở ${kept}.` : ''}`, 'FAIL');
   }
-  place.save({ clients: { ...place.state.clients, [name]: servers } });
+  const old = place.state.scopes?.[name] ?? null;
+  if (name === 'claude' && old !== client.folder && (!old || existsSync(old))) {
+    const wide = clientOf(name, old);
+    const there = await wide.look(servers, owned(state, name));
+    for (const k of ['cad', 'lab']) if (['same', 'ours'].includes(there[k].status)) await wide.remove(k);
+    say(`  Đã gỡ hai mục khỏi phạm vi cũ: ${old ?? 'mọi thư mục'}`);
+  }
+  place.save({ clients: { ...place.state.clients, [name]: servers }, scopes: { ...place.state.scopes, [name]: client.folder ?? undefined } });
   layers.CLIENT_CONFIG = `PASS. ${rightConfig(name)}${todo.length ? '' : ', không cần ghi lại'}`;
   at = null;
   return todo.length > 0;
@@ -115,17 +141,40 @@ function next(name, data) {
   if (name === 'desktop') {
     say('  Thoát hẳn Claude Desktop: bấm chuột phải vào biểu tượng của nó cạnh đồng hồ, chọn Quit. Đóng cửa sổ thì nó vẫn chạy ngầm và không nạp cấu hình mới.');
     say('  Mở lại, tạo cuộc trò chuyện mới. Nếu không thấy hai máy chủ, chạy Verify: nó nói mục còn hay đã mất.');
-  } else say(`  Mở lại ${LABEL[name]} tại: ${REPO}`);
-  say(`  Rồi dán: Chỉ đọc, không tạo gì: gọi cad_capabilities và cad_list_projects của ${NAMES.cad}, lab_capabilities và lab_list_presets của ${NAMES.lab}; xác nhận dataFolder là ${join(data, 'workspaces', 'v1', 'cad')} rồi báo OWNER_CONNECTED.`);
+  } else say(`  Mở lại ${LABEL[name]} tại: ${place.state.scopes?.[name] ?? REPO}`);
+  say(`  Rồi dán: ${ownerPrompt(join(data, 'workspaces', 'v1', 'cad'))}`);
 }
 
 // ------------------------------------------------------------------ đổi bản đang dùng
 
-/** Thử trong kho tạm, rồi mới chuyển. Hỏng sau khi chuyển thì trả mọi thứ về bản trước. */
-async function switchTo(v, data) {
+/**
+ * Đổi chỗ kho đang dùng lấy một bản sao. Kho đang dùng chỉ đổi tên, không xóa, không chép đè.
+ * @returns nơi kho đang dùng vừa được dời tới
+ */
+function swapStore(data, from) {
+  const live = join(data, 'workspaces');
+  const half = `${live}.dang-chep`;
+  rmSync(half, { recursive: true, force: true, maxRetries: 5 });
+  copyTree(from, half);
+  const aside = `${live}-${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`;
+  try { renameSync(live, aside); } catch (error) {
+    rmSync(half, { recursive: true, force: true, maxRetries: 5 });
+    throw new Stop(`Còn chương trình đang mở kho (${error.code}), nên chưa đổi gì. Đóng hẳn Claude, Codex và trang CAD3D rồi chạy lại.`);
+  }
+  renameSync(half, live);
+  return aside;
+}
+
+/**
+ * Thử trong kho tạm, rồi mới chuyển. Hỏng sau khi chuyển thì trả mọi thứ về bản trước.
+ * `snapshot` là kho đã sao lưu lúc rời bản `v`. Quay lại bản cũ thì dùng đúng kho đó: phần mềm
+ * cũ không bao giờ mở kho mà bản mới đã ghi vào.
+ */
+async function switchTo(v, data, snapshot) {
   const before = place.state;
   const was = before.current;
-  if (was && v.contract < was.contract) throw new Stop(`Bản ${v.id} hiểu hợp đồng dữ liệu ${v.contract}, kho đang ở ${was.contract}. Không mở kho mới bằng bản cũ.`);
+  if (!snapshot && was && v.contract < was.contract) throw new Stop(`Bản ${v.id} hiểu hợp đồng dữ liệu ${v.contract}, kho đang ở ${was.contract}. Không mở kho mới bằng bản cũ.`);
+  let left = null;
   if (was?.root !== v.root) {
     at = 'MCP_SMOKE';
     const tried = await stage('Thử trong kho tạm', () => smoke(v.root));
@@ -137,16 +186,23 @@ async function switchTo(v, data) {
     if (now && !runsFrom(now, v.root)) await stage('Tắt bản cũ đang mở', () => quit(now, data));
     if (existsSync(join(data, 'workspaces'))) {
       const to = join(place.backup(), 'workspaces');
-      const files = await stage('Sao lưu kho thiết kế', () => copyTree(join(data, 'workspaces'), to));
-      say(`  ${files} tệp ở ${to}`);
+      if (snapshot) {
+        left = await stage(`Đưa kho sao lưu của ${v.id} vào dùng`, () => swapStore(data, snapshot));
+        say(`  Kho của bản vừa rời được giữ nguyên ở ${left}. Việc làm sau lần nâng cấp nằm ở đó; chạy Rollback lần nữa là quay về nó.`);
+      } else {
+        const files = await stage('Sao lưu kho thiết kế', () => copyTree(join(data, 'workspaces'), to));
+        say(`  ${files} tệp ở ${to}`);
+        left = to;
+      }
     }
-    place.save({ current: v, previous: was ?? before.previous, data });
+    place.save({ current: v, previous: was ? { ...was, store: left } : before.previous, data });
   }
   return async () => {
     if (!was || was.root === v.root) return;
     say(`Trả về bản trước: ${was.id}`);
     const now = await running(data);
     if (now) await quit(now, data);
+    if (snapshot && left) { const failed = swapStore(data, left); say(`  Kho đã trả về như trước. Bản vừa thử được giữ ở ${failed}`); }
     place.save({ current: was, previous: before.previous });
     for (const name of Object.keys(before.clients)) await connect(name, was.root, data);
     await open(was.root, data);
@@ -162,9 +218,12 @@ async function openApp(v, data) {
 }
 
 async function verify(v, data, app) {
+  const notes = notesOf(data);
   const dir = mkdtempSync(join(tmpdir(), 'hardware-studio-kiem-'));
   const said = await stage('So kho thật với giao diện, chỉ đọc', () => check(v.root, ['kho', String(app.port), dir], data));
   showSteps(said.steps);
+  notes.put({ test: { ok: said.ok, at: new Date().toISOString(), build: v.sums } });
+  if (!said.ok) lastError(notes, 'setup', 'test');
   layers.MCP_SMOKE = said.ok ? 'PASS. SDK gọi được bốn công cụ, cùng kho với giao diện, kho không đổi' : 'FAIL';
   if (!said.ok) throw new Stop(`Phép kiểm không đạt. Nhật ký: ${dir}`, 'FAIL');
   rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -223,11 +282,11 @@ async function fromSource() {
 
 // ------------------------------------------------------------------ các lệnh
 
-async function setup(name, asked) {
+async function setup(name, asked, scope) {
   const free = place.lock();
   try {
     const data = place.data();
-    const client = await needClient(name);
+    const client = await needClient(name, scopeOf(name, scope));
     at = 'PERSONAL_BUILD';
     const v = asked ? await stage('Kiểm thư mục ứng dụng được đưa', () => inspect(resolve(asked), place.state.receipts)) : await fromSource();
     v.at = new Date().toISOString();
@@ -256,10 +315,13 @@ async function rollback() {
     if (!state.previous) throw new Stop('Không có bản trước để quay lại.');
     const data = place.data();
     at = 'PERSONAL_BUILD';
+    const { store } = state.previous;
+    if (!store || !existsSync(store)) throw new Stop(`Không có bản sao kho lúc rời ${state.previous.id}. Quay lại lúc này là để phần mềm cũ mở kho mà bản mới đã ghi, nên dừng. Kho và bản đang dùng còn nguyên.`);
+    if (await atWork({ own: [], ports: [] }) && !(await running(data))) throw new Stop('Còn một chương trình đang mở kho qua cad3d-mcp. Đóng hẳn Claude, Codex rồi chạy lại. Chưa đổi gì.');
     const v = { ...(await inspect(state.previous.root, state.receipts)), at: state.previous.at };
     layers.PERSONAL_BUILD = `PASS. ${v.id}, UNSIGNED`;
     at = null;
-    const back = await switchTo(v, data);
+    const back = await switchTo(v, data, store);
     try {
       for (const name of Object.keys(place.state.clients)) await connect(name, v.root, data);
       await verify(v, data, await openApp(v, data));
@@ -349,7 +411,32 @@ async function doctor(name, asked) {
       if (will) row('OK', `${NAMES[k]}: ${will}`); else for (const c of conflicts(name, { [k]: s })) row('THIẾU', `${c}. Sẽ không ghi đè`);
     }
   }
+  await report(name, data, { root, v, app });
   return level;
+}
+
+/** Cùng báo cáo với màn "Bản đang chạy". Chỉ đọc: đọc biên nhận, sổ cạnh kho và ứng dụng đang mở. */
+async function report(name, data, { root, v, app = null }) {
+  const notes = notesOf(data);
+  const kept = notes.all;
+  const install = installed(root ?? null, place.home);
+  const live = app && root && runsFrom(app, root);
+  const who = await atWork({ own: [], ports: [] });
+  const dir = v ? mkdtempSync(join(tmpdir(), 'hardware-studio-trace-')) : null;
+  const trace = v ? await traceCheck(programs(v.root).studio, dir) : 'unknown';
+  if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  const write = app?.state.connect.writes ? Object.entries(app.state.connect.writes).map(([client, w]) => ({ client, at: w.at })).sort((a, b) => (a.at < b.at ? 1 : -1))[0] : null;
+  let config = null;
+  try {
+    const client = clientOf(name);
+    const there = v ? await client.look(await serversOf(v.root, data), owned(place.state, name)) : null;
+    if (there) config = configOf({ installed: Boolean(client.program), at: new Date().toISOString(), servers: there });
+  } catch { /* đã nói ở trên */ }
+  say('\nBáo cáo để gửi, không có đường dẫn, tên người dùng hay tên dự án:\n');
+  say(reportText({
+    ...install, at: new Date().toISOString(), way: name, app: !app ? 'closed' : live ? 'open' : 'other', parts: app ? { lab: app.state.parts.lab.status, store: app.state.parts.store.status } : null,
+    intact: root ? (v ? 'yes' : 'no') : null, config, test: kept.test, write, loaded: app ? undefined : who === null ? 'no' : who.startsWith('không kiểm được') ? undefined : 'yes', trace, store: kept.store, error: kept.error,
+  }).trimEnd().replace(/^/gm, '  '));
 }
 
 /** Dọn nhật ký cũ, giữ 20 tệp gần nhất. Chỉ đụng tệp do chính nó đặt tên. */
@@ -359,27 +446,29 @@ function keepLogs(folder) {
 
 async function main() {
   const text = { type: 'string' };
-  const { values } = parseArgs({ options: { action: text, client: text, 'app-root': text } });
+  const { values } = parseArgs({ options: { action: text, client: text, 'app-root': text, scope: text } });
   const action = pick(ACTIONS, values.action);
   const client = values.client === undefined ? undefined : pick(CLIENTS, values.client);
   if (!action) throw new Stop(`-Action phải là một trong ${ACTIONS.join(', ')}.`);
   if (values.client !== undefined && !client) throw new Stop('-Client phải là codex, claude hoặc desktop.');
   if (!client && !['Start', 'Rollback'].includes(action)) throw new Stop('Cần -Client claude, desktop hoặc codex: đúng client đang dùng.');
   const asked = values['app-root'];
+  const { scope } = values;
+  if (scope !== undefined && !['Setup', 'Connect'].includes(action)) throw new Stop('-Scope chỉ dùng với Setup hoặc Connect.');
   if (action === 'Doctor') return doctor(client, asked);
   const folder = place.folder('nhat-ky-cai');
   keepLogs(folder);
   log = join(folder, `${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}-${action}.txt`);
   say(`${action}${client ? `, ${LABEL[client]}` : ''}. Nhật ký: ${log}`);
   const from = performance.now();
-  if (action === 'Setup') await setup(client, asked);
+  if (action === 'Setup') await setup(client, asked, scope);
   else if (action === 'Rollback') await rollback();
   else if (action === 'Disconnect') await disconnect(client);
   else {
     const v = await stage('Kiểm bản đang dùng', () => current(asked));
     const data = place.data();
     if (action === 'Start') { await openApp(v, data); describe(v); }
-    if (action === 'Connect') { if (await connect(client, v.root, data)) next(client, data); }
+    if (action === 'Connect') { if (await connect(client, v.root, data, await needClient(client, scopeOf(client, scope)))) next(client, data); }
     if (action === 'Verify') {
       const app = await openApp(v, data);
       await verify(v, data, app);
@@ -388,6 +477,7 @@ async function main() {
       if (Object.values(seen).some((s) => s.status !== 'same')) { layers.CLIENT_CONFIG = 'FAIL'; throw new Stop(`${LABEL[client]} chưa có đủ hai mục đúng (${Object.entries(seen).map(([k, s]) => `${NAMES[k]}: ${s.status}`).join(', ')}). Chạy Connect.`, 'FAIL'); }
       layers.CLIENT_CONFIG = `PASS. ${rightConfig(client)}`;
       describe(v);
+      await report(client, data, { root: v.root, v, app });
       next(client, data);
     }
   }

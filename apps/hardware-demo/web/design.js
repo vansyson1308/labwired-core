@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Bản vẽ, dự án, duyệt số, mốc và hồ sơ. Mọi số ở đây đọc từ kho; hình là ảnh kernel dựng.
 import { $, copyable, h, number, paint, send, short, when } from './dom.js';
+import { packages } from './evidence.js';
 
 const KINDS = { plate: 'Tấm', lightdock: 'Vỏ đèn', digit: 'Chữ số' };
 const link = (href, text, extra = {}) => h('a', { href, className: 'button', textContent: text, ...extra });
@@ -213,7 +214,7 @@ function revisions(p, d) {
           made && h('button', { type: 'button', textContent: 'Kiểm lại gói', data: { recheck: r.id }, onclick: () => send('/api/check', { project: p.id, revision: r.id }) }),
           made && signed && link(`/ho-so/${p.id}/${r.id}`, `Tải ${made.fileName}`),
           made && h('code', { textContent: `SHA-256 ${short(made.packageSha256)}`, title: made.packageSha256 }),
-          made?.check && h('span', { className: made.check.ok ? 'good' : 'bad', data: { check: String(made.check.ok) }, title: made.check.say, textContent: made.check.ok ? 'plate-studio verify: đạt' : 'plate-studio verify: HỎNG' }))));
+          made?.check && h('span', { className: made.check.geometryVerified ? 'good' : 'bad', data: { check: String(made.check.geometryVerified) }, title: made.check.say, textContent: made.check.geometryVerified ? 'plate-studio verify: đạt' : 'plate-studio verify: HỎNG' }))));
     })))),
     both.length === 2 && h('div', {}, h('button', { type: 'button', id: 'compare', textContent: `So ${both[0].id} với ${both[1].id}`, onclick: async () => { compared = { of: p.id, version: p.version, from: both[0].id, to: both[1].id, ...await send('/api/compare', { project: p.id, from: both[0].id, to: both[1].id }) }; project(p.id); } }),
       compared?.of === p.id && compared.version === p.version && compared.figures && h('p', { id: 'compared', textContent: `${compared.from} sang ${compared.to}: ${compared.figures.length ? compared.figures.map((f) => `${f.label} ${f.from} thành ${f.to}`).join('; ') : 'không số nào đổi'}. ${compared.moved.length ? `Lỗ dịch chỗ: ${compared.moved.join(', ')}.` : 'Không lỗ nào dịch chỗ.'}` })),
@@ -228,6 +229,7 @@ function project(id) {
   const d = p && shop().drawings.find((x) => x.project === id);
   const plate = p?.kind === 'plate' && !p.problem;
   for (const part of ['origin', 'model', 'numbers', 'revisions']) $(part).hidden = !plate;
+  $('packages').hidden = !p || plate || Boolean(p.problem);
   for (const part of ['handover', 'changes']) $(part).hidden = !p || Boolean(p.problem);
   paint($('project-head'), p ?? shop().readAt, () => {
     if (!p) return [h('p', {}, shop().readAt ? 'Không có dự án này trong kho. ' : 'Đang đọc kho. ', h('a', { href: '#/du-an', textContent: 'Xem danh sách' }), '.')];
@@ -247,6 +249,7 @@ function project(id) {
     paint($('numbers'), [p.contentHash, p.spec, p.approval, p.origins, shop().contract, d ?? null], () => numbers(p, d));
     paint($('revisions'), [p, d ?? null, compared, shop().contract, shop().exportsFolder], () => revisions(p, d));
   }
+  if (!plate) paint($('packages'), [p.id, p.exports, p.revisions, p.page], () => packages(p));
   const { way } = state.connect;
   const [name] = CLIENTS[way] ?? [];
   paint($('handover'), [p.id, p.revisions.length, d?.folder, way], () => [h('details', {}, h('summary', { textContent: name ? `Làm tiếp bằng ${name}` : 'Làm tiếp bằng AI' }),

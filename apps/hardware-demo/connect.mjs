@@ -3,9 +3,10 @@
 // "đã cấu hình" là câu trả lời của chính client; "đã có cuộc gọi" là dấu client để lại
 // trong kho. Chưa hỏi thì nói chưa hỏi.
 import { EventEmitter } from 'node:events';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TRIED, checkClient, commands, lastWrites, mcpConfig } from './clients.mjs';
+import { TRIED, checkClient, commands, lastWrites, mcpConfig, ownerPrompt } from './clients.mjs';
+import { installHome } from './layout.mjs';
 import { importCopy, oldStores, openStore } from './old-data.mjs';
 import { Problem } from './problem.mjs';
 import { selfTest } from './self-test.mjs';
@@ -33,7 +34,7 @@ export class Connect extends EventEmitter {
   get state() {
     const { imports } = this.workshop.drawings;
     return {
-      way: this.way, windows: process.platform === 'win32', tried: TRIED, commands: commands(this.servers, { mcpFile: this.mcpFile }), mcpFile: this.mcpFile, servers: this.servers,
+      way: this.way, windows: process.platform === 'win32', tried: TRIED, commands: commands(this.servers, { mcpFile: this.mcpFile }), mcpFile: this.mcpFile, servers: this.servers, prompt: ownerPrompt(this.workshop.place.cad),
       test: this.test, clients: this.clients, writes: lastWrites(this.workshop.projects), busy: [...this.#busy],
       old: this.old?.map(({ items, ...s }) => ({ ...s, items: items.map((p) => ({ ...p, imported: imports.find((i) => i.from === s.folder && i.project === p.id)?.as ?? null })) })) ?? null,
     };
@@ -81,9 +82,15 @@ export class Connect extends EventEmitter {
   check({ client }) {
     if (!Object.hasOwn(TRIED, client)) throw new Problem('input', 'Không biết client này.');
     return this.#once(client, async () => {
-      this.clients[client] = { ...await checkClient(client, this.servers, this.home), at: new Date().toISOString() };
+      const folder = this.#scope(client);
+      this.clients[client] = { ...await checkClient(client, this.servers, folder ?? this.home), folder, at: new Date().toISOString() };
       return {};
     });
+  }
+
+  /** Thư mục mà chủ máy đã chọn bằng personal.ps1 -Scope, nếu có. Client chỉ thấy hai mục ở trong đó. */
+  #scope(client) {
+    try { const folder = JSON.parse(readFileSync(join(installHome(), 'ca-nhan.json'), 'utf8')).scopes?.[client]; return folder && existsSync(folder) ? folder : null; } catch { return null; }
   }
 
   findOld() { this.old = oldStores(this.home); this.emit('change'); return {}; }

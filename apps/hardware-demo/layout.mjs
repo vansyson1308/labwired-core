@@ -26,6 +26,9 @@ export function dataHome(env = process.env) {
   return join(env.XDG_DATA_HOME ?? join(homedir(), '.local/share'), 'hardware-studio-ai');
 }
 
+/** Gốc của bộ cài cá nhân, nơi có biên nhận ca-nhan.json. HARDWARE_STUDIO_DATA chỉ dời dữ liệu, không dời chỗ cài. */
+export const installHome = (env = process.env) => (env.HARDWARE_STUDIO_HOME ? resolve(env.HARDWARE_STUDIO_HOME) : dataHome({ ...env, HARDWARE_STUDIO_DATA: '' }));
+
 /**
  * Kho thiết kế bền vững của người dùng. Ứng dụng, lệnh cấu hình cho Claude Code, Claude Desktop và Codex,
  * và phép tự kiểm đều hỏi ở đây, nên không thể nói về hai kho khác nhau.
@@ -33,7 +36,7 @@ export function dataHome(env = process.env) {
  */
 export function workspace(env = process.env) {
   const root = join(dataHome(env), 'workspaces', 'v1');
-  return { root, cad: join(root, 'cad'), drawings: join(root, 'ban-ve'), links: join(root, 'lien-ket.json') };
+  return { root, cad: join(root, 'cad'), drawings: join(root, 'ban-ve'), links: join(root, 'lien-ket.json'), evidence: join(root, 'kiem-ho-so.json'), traces: join(root, 'trace-goc') };
 }
 
 /** Đúng hai lệnh mà ứng dụng tự chạy và cũng là hai lệnh đưa cho client ngoài. */

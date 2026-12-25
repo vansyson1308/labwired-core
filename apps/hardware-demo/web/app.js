@@ -4,6 +4,8 @@ import { $, h, send } from './dom.js';
 import * as demo from './demo.js';
 import * as design from './design.js';
 import * as connect from './connect.js';
+import * as evidence from './evidence.js';
+import * as diagnose from './diagnose.js';
 
 const PARTS = { files: 'Tệp của gói', lab: 'Mạch Lab', cad: 'CAD3D của bài mẫu', store: 'Kho thiết kế' };
 const WORDS = { waiting: 'đang chờ', starting: 'đang khởi động', ready: 'sẵn sàng', source: 'chạy từ mã nguồn', missing: 'thiếu', lost: 'mất tiến trình', error: 'lỗi', blocked: 'chưa mở' };
@@ -15,7 +17,7 @@ let online = false;
 /** Địa chỉ màn: #/du-an/p-… . Tải lại trang hay mở lại ứng dụng vẫn về đúng dự án. */
 function place() {
   const [, view = '', id = ''] = location.hash.split('/');
-  return { '': ['home'], 'ban-ve': [id ? 'drawing' : 'design', id], 'du-an': [id ? 'project' : 'projects', id], 'ket-noi': ['connect'], 'chu-so': ['demo', 'digit'], den: ['demo', 'light'] }[view] ?? ['home'];
+  return { '': ['home'], 'ban-ve': [id ? 'drawing' : 'design', id], 'du-an': [id ? 'project' : 'projects', id], 'ket-noi': ['connect'], 'kiem-ho-so': ['examine', id], 'ban-dang-chay': ['running'], 'chu-so': ['demo', 'digit'], den: ['demo', 'light'] }[view] ?? ['home'];
 }
 
 function parts() {
@@ -46,6 +48,8 @@ function draw() {
   demo.show(state, online);
   design.show(state, view, id);
   connect.show(state, view);
+  evidence.show(state, view, id);
+  diagnose.show(state, view);
 }
 
 addEventListener('hashchange', () => { $('wrong').hidden = true; scrollTo(0, 0); draw(); });

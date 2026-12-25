@@ -13,7 +13,9 @@
 param(
   [Parameter(Mandatory = $true)][ValidateSet('Doctor', 'Setup', 'Verify', 'Start', 'Connect', 'Disconnect', 'Rollback')][string]$Action,
   [ValidateSet('codex', 'claude', 'desktop')][string]$Client,
-  [string]$AppRoot
+  [string]$AppRoot,
+  # Chi cho Claude Code: 'user' la moi thu muc, hoac mot thu muc thi chi thu muc do dung duoc. Khong ghi thi giu nguyen lua chon cu.
+  [string]$Scope
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -28,6 +30,16 @@ $full = $mode -eq 'FullLanguage'
 # chi co chu co dau do chinh tep nay in ra la sai. Phan Node in ra van dung.
 $encoding = $null
 if ($full) { try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { $encoding = $null } }
+# Khong doi duoc bang ma thi duong dan co dau in ra se sai. Khi do viet phan dau bang ten bien, vi du
+# %LOCALAPPDATA%\HardwareStudioAI: doc dung, chep vao Explorer dung duoc, va khong lo ten tai khoan.
+function Show-Path([string]$Path) {
+  if ($encoding) { return $Path }
+  foreach ($name in 'LOCALAPPDATA', 'APPDATA', 'USERPROFILE') {
+    $value = (Get-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue).Value
+    if ($value) { $Path = $Path.Replace($value, "%$name%") }
+  }
+  $Path
+}
 function Exit-With([int]$Code) {
   if ($encoding) { try { [Console]::OutputEncoding = $encoding } catch { $null = $_ } }
   exit $Code
@@ -106,14 +118,14 @@ if (-not $node -and $Action -eq 'Doctor') {
     $desktop = $Client -eq 'desktop'
     foreach ($name in @('git') + $(if (-not $desktop) { $Client })) {
       $cmd = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-      if ($cmd) { Write-Output "  OK      $name`: $($cmd.Source)" } else { Write-Output "  THIEU   $name"; $missing += $name }
+      if ($cmd) { Write-Output "  OK      $name`: $(Show-Path $cmd.Source)" } else { Write-Output "  THIEU   $name"; $missing += $name }
     }
     if ($desktop) {
       # Ba noi Claude Desktop de cau hinh, nhu trong desktop.mjs. Khong in noi dung tep.
       $places = "$env:APPDATA\Claude", "$env:LOCALAPPDATA\Claude-Data\claude_*", "$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Roaming\Claude"
       $configs = @($places | ForEach-Object { Get-Item -Path "$_\claude_desktop_config.json" -Force -ErrorAction SilentlyContinue } | ForEach-Object { $_.FullName })
       foreach ($file in $configs) {
-        Write-Output "  OK      Claude Desktop, cau hinh: $file"
+        Write-Output "  OK      Claude Desktop, cau hinh: $(Show-Path $file)"
         foreach ($name in 'hardware-studio-cad', 'hardware-studio-lab') {
           if (Select-String -LiteralPath $file -SimpleMatch "`"$name`"" -Quiet) { Write-Output "  CHU Y   da co muc $name; Setup se kiem no co phai cua ung dung khong truoc khi ghi" } else { Write-Output "  OK      chua co muc $name" }
         }
@@ -136,8 +148,8 @@ if (-not $node -and $Action -eq 'Doctor') {
         if ($has) { Write-Output "  CHU Y   $Client da co muc $name; Setup se kiem no co phai cua ung dung khong truoc khi ghi" } else { Write-Output "  OK      $Client chua co muc $name" }
       }
     }
-    Write-Output "  $(if (Test-Path -LiteralPath (Join-Path $base 'workspaces')) { 'OK      Da co kho thiet ke, se duoc giu' } else { 'OK      Chua co kho thiet ke' }): $base"
-    Write-Output "  Setup se tai Node chinh thuc 22.24.0 vao $tools, so ma SHA-256, roi kiem ky hon truoc khi lam."
+    Write-Output "  $(if (Test-Path -LiteralPath (Join-Path $base 'workspaces')) { 'OK      Da co kho thiet ke, se duoc giu' } else { 'OK      Chua co kho thiet ke' }): $(Show-Path $base)"
+    Write-Output "  Setup se tai Node chinh thuc 22.24.0 vao $(Show-Path $tools), so ma SHA-256, roi kiem ky hon truoc khi lam."
     if ($missing) { Write-Output 'KET QUA: BLOCKED'; Exit-With 3 }
     Write-Output 'KET QUA: PASS'
     Exit-With 0
@@ -186,6 +198,7 @@ if (-not $node) {
 $list = @($main, '--action', $Action)
 if ($Client) { $list += '--client', $Client }
 if ($AppRoot) { $list += '--app-root', $AppRoot }
+if ($Scope) { $list += '--scope', $Scope.TrimEnd('\', '/') }
 $ErrorActionPreference = 'Continue'
 # Windows khong cho node.exe chay thi phai bao, khong duoc lay ma thoat cua lenh truoc do.
 try { & $node $list } catch { Stop-Blocked "Windows khong cho chay ${node}: $($_.Exception.Message)" }

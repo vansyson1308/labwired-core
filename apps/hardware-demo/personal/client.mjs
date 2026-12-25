@@ -50,9 +50,14 @@ function compare(k, seen, servers, owned) {
 const digest = (rest) => createHash('sha256').update(JSON.stringify(rest)).digest('hex');
 
 export class Client {
-  /** @param {{name: 'claude'|'codex', cwd: string, env?: object}} options `cwd` phải nằm ngoài mọi dự án, để chỉ thấy cấu hình của người dùng */
-  constructor({ name, cwd, env = process.env }) {
-    Object.assign(this, { name, cwd, env, program: findClient(name, env) });
+  /**
+   * @param {{name: 'claude'|'codex', cwd: string, folder?: string, env?: object}} options
+   * `cwd` phải nằm ngoài mọi dự án, để chỉ thấy cấu hình của người dùng. `folder` là phạm vi hẹp
+   * của Claude Code (`--scope local`): hai mục chỉ có khi mở client trong thư mục đó.
+   */
+  constructor({ name, cwd, folder = null, env = process.env }) {
+    Object.assign(this, { name, cwd: folder ?? cwd, folder, env, program: findClient(name, env) });
+    this.scope = name === 'claude' ? ['--scope', folder ? 'local' : 'user'] : [];
   }
 
   #run(...args) { return run(this.program, args, this.cwd); }
@@ -81,6 +86,8 @@ export class Client {
       const { code, stdout, stderr } = await this.#run('mcp', 'get', NAMES[k], ...(this.name === 'codex' ? ['--json'] : []));
       if (code !== 0) { out[k] = /no mcp server/i.test(stdout + stderr) ? { status: 'none' } : { status: 'unknown', say: `${this.name} mcp get trả mã ${code}` }; continue; }
       let seen;
+      // Trong thư mục đã chọn, client cũng kể mục dùng chung cho mọi thư mục. Đó không phải mục của phạm vi hẹp.
+      if (this.folder && !/^\s*Scope: Local\b/im.test(stdout)) { out[k] = { status: 'none' }; continue; }
       try { seen = readGet(this.name, stdout); } catch { out[k] = { status: 'unknown', say: 'không đọc được câu trả lời' }; continue; }
       out[k] = compare(k, seen, servers, owned);
     }
@@ -97,8 +104,9 @@ export class Client {
       rest = JSON.parse(stdout.slice(stdout.indexOf('['))).filter((s) => !mine.includes(s.name)).sort((a, b) => (a.name < b.name ? -1 : 1));
     } else {
       if (!existsSync(this.file)) return null;
-      const all = JSON.parse(readFileSync(this.file, 'utf8')).mcpServers ?? {};
-      rest = Object.entries(all).filter(([name]) => !mine.includes(name)).sort(([a], [b]) => (a < b ? -1 : 1));
+      const { mcpServers = {}, projects = {} } = JSON.parse(readFileSync(this.file, 'utf8'));
+      const others = (all) => Object.entries(all ?? {}).filter(([name]) => !mine.includes(name)).sort(([a], [b]) => (a < b ? -1 : 1));
+      rest = [others(mcpServers), ...Object.entries(projects).map(([at, p]) => [at, others(p.mcpServers)]).filter(([, list]) => list.length)];
     }
     return digest(rest);
   }
@@ -112,12 +120,12 @@ export class Client {
   }
 
   async add(k, { command, args }) {
-    const { code } = await this.#run('mcp', 'add', ...(this.name === 'claude' ? ['--scope', 'user'] : []), NAMES[k], '--', command, ...args);
+    const { code } = await this.#run('mcp', 'add', ...this.scope, NAMES[k], '--', command, ...args);
     if (code !== 0) throw new Stop(`${this.name} không thêm được ${NAMES[k]} (mã ${code}).`, 'FAIL');
   }
 
   async remove(k) {
-    const { code } = await this.#run('mcp', 'remove', ...(this.name === 'claude' ? ['--scope', 'user'] : []), NAMES[k]);
+    const { code } = await this.#run('mcp', 'remove', ...this.scope, NAMES[k]);
     if (code !== 0) throw new Stop(`${this.name} không gỡ được ${NAMES[k]} (mã ${code}).`, 'FAIL');
   }
 }

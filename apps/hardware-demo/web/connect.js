@@ -14,7 +14,7 @@ function configured(seen) {
   const all = Object.entries(seen.servers).map(([k, v]) => `${PART[k]}: ${words[v.status]}`).join('; ');
   const good = Object.values(seen.servers).every((v) => v.status === 'same');
   const none = Object.values(seen.servers).every((v) => v.status === 'none');
-  return [good ? 'good' : none ? '' : 'bad', `${seen.version ? `Bản ${seen.version}${seen.version === seen.tried ? '' : ` (đã thử với ${seen.tried})`}, hỏi` : 'Đọc tệp cấu hình'} lúc ${when(seen.at)}. ${all}.`];
+  return [good ? 'good' : none ? '' : 'bad', `${seen.version ? `Bản ${seen.version}${seen.version === seen.tried ? '' : ` (đã thử với ${seen.tried})`}, hỏi` : 'Đọc tệp cấu hình'} lúc ${when(seen.at)}. ${all}.${seen.folder ? ` Chỉ dùng được khi mở client trong ${seen.folder}.` : ''}`];
 }
 
 function client(name, { commands, clients, writes, busy }) {
@@ -32,12 +32,15 @@ function client(name, { commands, clients, writes, busy }) {
     ...other.map((s) => h('div', { className: 'notice' }, 'Cấu hình cùng tên đang trỏ tới ', h('code', { textContent: `${s.command} ${s.args}` }), s.enabled ? '' : ' và đang tắt', '. Thường là do đã chuyển thư mục cài. Gỡ rồi thêm lại bằng hai khối dưới.')),
     ...(name === 'desktop' ? desktop(c) : [
     h('p', { className: 'hint', textContent: `Ứng dụng không tự sửa cấu hình của ${CLIENTS[name]}. Đọc lệnh dưới, đồng ý thì tự chép và chạy. Nó chỉ thêm hoặc gỡ hai tên hardware-studio-cad và hardware-studio-lab.` }),
-    copyable('Thêm, dùng cho mọi thư mục', c.add),
+    copyable('Thêm hoặc khôi phục, dùng cho mọi thư mục', c.add),
     name === 'codex' && h('p', { className: 'hint', textContent: 'Codex ghi đè không hỏi nếu đã có cấu hình cùng tên. Hai tên này là của riêng ứng dụng, nên cấu hình khác của bạn không bị chạm.' }),
     name === 'claude' && h('p', { className: 'hint', textContent: 'Nếu báo “already exists”, chạy khối Gỡ trước.' }),
     copyable('Kiểm trong client', c.check),
-    h('details', {}, h('summary', { textContent: 'Gỡ, dùng thử một phiên, hoặc tự sửa tệp cấu hình' }),
-      copyable('Gỡ', c.remove),
+    h('details', {}, h('summary', { textContent: 'Ngắt, thu hẹp phạm vi, dùng thử một phiên, hoặc tự sửa tệp cấu hình' }),
+      copyable('Ngắt: gỡ đúng hai mục, ứng dụng và dự án còn nguyên', c.remove),
+      c.addHere && h('p', { textContent: 'Muốn chỉ một thư mục dùng được hai MCP này: chạy khối Ngắt, rồi mở dòng lệnh tại thư mục đó và chạy khối dưới. Bản cài cá nhân thì dùng personal.ps1 -Action Connect -Client claude -Scope THƯ_MỤC, để lần nâng cấp sau vẫn giữ đúng phạm vi đó.' }),
+      c.addHere && copyable('Thêm chỉ cho thư mục đang đứng', c.addHere),
+      c.removeHere && copyable('Gỡ khỏi thư mục đang đứng', c.removeHere),
       c.once && copyable('Dùng thử một phiên, không đổi cấu hình', c.once),
       c.toml && copyable('Khối cho %USERPROFILE%\\.codex\\config.toml', c.toml)),
     ]),

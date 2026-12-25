@@ -29,6 +29,9 @@ export function commands(servers, { windows = process.platform === 'win32', mcpF
       add: both((k) => `claude mcp add --scope user ${NAMES[k]} '--' ${line(servers[k])}`),
       check: both((k) => `claude mcp get ${NAMES[k]}`),
       remove: both((k) => `claude mcp remove --scope user ${NAMES[k]}`),
+      // Phạm vi hẹp: chỉ thư mục đang đứng khi chạy lệnh. Người dùng tự chọn; mặc định vẫn là mọi thư mục.
+      addHere: both((k) => `claude mcp add --scope local ${NAMES[k]} '--' ${line(servers[k])}`),
+      removeHere: both((k) => `claude mcp remove --scope local ${NAMES[k]}`),
       once: mcpFile && `claude --mcp-config ${q(mcpFile)}`,
     },
     // Claude Desktop không có lệnh; đây là khối cho tệp cấu hình của nó.
@@ -41,6 +44,9 @@ export function commands(servers, { windows = process.platform === 'win32', mcpF
     },
   };
 }
+
+/** Câu để client thật tự chứng minh nó đã nạp hai MCP: bốn công cụ chỉ đọc. */
+export const ownerPrompt = (folder) => `Chỉ đọc, không tạo gì: gọi cad_capabilities và cad_list_projects của ${NAMES.cad}, lab_capabilities và lab_list_presets của ${NAMES.lab}; xác nhận dataFolder là ${folder} rồi báo OWNER_CONNECTED. Công cụ nào không gọi được thì nói đúng tên nó và không báo OWNER_CONNECTED.`;
 
 /** Nội dung tệp cho `claude --mcp-config`, dùng một phiên mà không đổi cấu hình. */
 export const mcpConfig = (servers, typed = true) => `${JSON.stringify({ mcpServers: Object.fromEntries(['cad', 'lab'].map((k) => [NAMES[k], { ...(typed && { type: 'stdio' }), ...servers[k] }])) }, null, 2)}\n`;

@@ -80,7 +80,8 @@ let browser;
 export let context;
 export async function openBrowser() {
   const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright-core');
-  browser = await chromium.launch(windows ? { channel: 'msedge' } : { executablePath: '/opt/pw-browsers/chromium' });
+  // Không có locale thì Chromium trên Linux không mở được tệp có dấu trong đường dẫn.
+  browser = await chromium.launch(windows ? { channel: 'msedge' } : { executablePath: '/opt/pw-browsers/chromium', env: { ...process.env, LC_ALL: 'C.UTF-8' } });
   report.browser = `${windows ? 'Edge' : 'Chromium'} ${browser.version()}`;
   context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true, reducedMotion: 'reduce' });
   // Trang nội bộ của trình duyệt (edge://…) không phải mạng: ghi riêng, không trộn với http.
