@@ -5,7 +5,7 @@
 // của ứng dụng thì để yên và dừng. Không in nội dung cấu hình: trong đó có thể có khóa.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { NAMES, TRIED, readGet, sameServer } from '../clients.mjs';
@@ -176,9 +176,14 @@ export class Desktop {
       const all = this.#read(file);
       change(all);
       const half = `${file}.hardware-studio`;
-      writeFileSync(half, `${JSON.stringify(all, null, 2)}\n`);
-      chmodSync(half, statSync(file).mode);
-      renameSync(half, file);
+      try {
+        writeFileSync(half, `${JSON.stringify(all, null, 2)}\n`);
+        chmodSync(half, statSync(file).mode);
+        renameSync(half, file);
+      } catch (error) {
+        try { rmSync(half, { force: true }); } catch { /* không phải tệp của mình */ }
+        throw new Stop(`Không ghi được ${file} (${error.code}). Tệp đó còn nguyên. Thoát hẳn Claude Desktop rồi chạy lại.`);
+      }
     }
   }
 

@@ -58,6 +58,12 @@ test('Claude Desktop: chỉ đụng hai mục của ứng dụng, giữ mọi th
   assert.deepEqual([await status(), await c.others()], [['same', 'same'], before]);
   const now = JSON.parse(readFileSync(fresh, 'utf8'));
   assert.deepEqual([now.preferences, now.mcpServers.khac, now.mcpServers[NAMES.cad]], [theirs.preferences, theirs.mcpServers.khac, s.cad]);
+  // Không ghi được tệp cạnh nó thì tệp cũ còn nguyên và lỗi là lời của bộ cài.
+  const was = readFileSync(fresh, 'utf8');
+  mkdirSync(`${fresh}.hardware-studio`);
+  await assert.rejects(c.remove('cad'), (e) => e.level === 'BLOCKED' && /còn nguyên/.test(e.message));
+  rmSync(`${fresh}.hardware-studio`, { recursive: true });
+  assert.equal(readFileSync(fresh, 'utf8'), was);
   // Claude Desktop ghi lại một tệp và làm mất một mục: phải thấy là chưa đúng.
   writeFileSync(old, '{"mcpServers":{}}');
   assert.deepEqual(await status(), ['ours', 'ours']);
