@@ -27,8 +27,11 @@ const kho = join(base, 'workspaces');
 
 /** Mọi tệp của một kho: đường dẫn trong kho và SHA-256. */
 const filesOf = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const p = join(f.parentPath, f.name); return [relative(dir, p).replaceAll('\\', '/'), sha256(readFileSync(p))]; }).sort());
-/** Sổ của bản mới, nằm cạnh kho CAD chứ không trong nó. */
-const BOOK = /^v1\/(?:chan-doan\.json|kiem-ho-so\.json|trace-goc\/)/;
+/**
+ * Không phải dữ liệu thiết kế: khóa phiên, cổng, khóa tệp của bàn làm việc (mới mỗi lần mở, theo
+ * tài liệu của CAD3D); lệnh MCP của bản đang dùng; và ba thứ bản mới ghi cạnh kho CAD.
+ */
+const BOOK = /^v1\/(?:cad\/app\.(?:key|lock|port)|claude-mcp\.json|chan-doan\.json|kiem-ho-so\.json|trace-goc\/.*)$/;
 const design = (files) => Object.fromEntries(Object.entries(files).filter(([p]) => !BOOK.test(p)));
 const app = async (path = '/api/state', body) => {
   const at = `http://127.0.0.1:${lock().port}`;
@@ -45,7 +48,7 @@ async function until(what, check) {
 /** Bảng mốc và hồ sơ của các dự án, đọc qua MCP. */
 const table = (ids) => store(async (s) => {
   const rows = {};
-  for (const id of ids) { const o = await s.call('cad_open', { project: id }); rows[id] = { version: o.version, contentHash: o.contentHash, revisions: o.revisions.map((r) => [r.id, r.contentHash]), exports: o.exports.map((e) => [e.revision, e.packageSha256]) }; }
+  for (const id of ids) { const o = await s.call('cad_open', { project: id }); rows[id] = { version: o.version, contentHash: o.contentHash, approval: o.approval?.state, revisions: o.revisions.map((r) => [r.id, r.contentHash, r.approval?.state]), exports: o.exports.map((e) => [e.revision, e.packageSha256]) }; }
   return rows;
 });
 const timed = async (name, ...args) => { const r = await expect(...args); report.times[name] = r.ms; return r; };
@@ -115,8 +118,8 @@ try {
   const ids = [made.plate, made.digit, made.light];
   await until('ảnh được gắn với dự án', async () => (await app()).workshop.drawings.find((d) => d.id === drawing)?.project === made.plate);
   const rows = await table(ids);
-  assert.deepEqual(rows[made.plate].revisions.map(([r]) => r), ['R1', 'R2']);
-  const files = filesOf(kho);
+  assert.deepEqual(rows[made.plate].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
+  const files = design(filesOf(kho));
   const original = Object.entries(files).find(([p, sha]) => p.includes('/segment-traces/') && sha === signal.sha256);
   assert.ok(original, 'Kho cũ không giữ trace đúng từng byte');
   report.before = { rows, files };
@@ -133,7 +136,7 @@ try {
   assert.deepEqual([b.lab, b.cad, state().previous.id], [now, cadNow, a.id]);
   const same = async (what) => {
     const have = filesOf(kho);
-    for (const [p, sha] of Object.entries(files)) if (!BOOK.test(p)) assert.equal(have[p], sha, `${what}: ${p} đã đổi hoặc mất`);
+    for (const [p, sha] of Object.entries(files)) assert.equal(have[p], sha, `${what}: ${p} đã đổi hoặc mất`);
     assert.deepEqual(await table(ids), rows, what);
     const shop = (await app()).workshop;
     assert.equal(shop.drawings.find((d) => d.id === drawing)?.project, made.plate, `${what}: mất liên kết ảnh`);
@@ -216,7 +219,7 @@ try {
   await expect(0, 'Verify');
   const newer = design(filesOf(kho));
   const snapshot = state().previous.store;
-  assert.deepEqual(filesOf(snapshot), files, 'Bản sao lưu lúc nâng cấp không đúng từng byte');
+  assert.deepEqual(design(filesOf(snapshot)), files, 'Bản sao lưu lúc nâng cấp không đúng từng byte');
   const wentBack = await timed('rollback', 0, 'Rollback', { who: null });
   assert.deepEqual([state().current.id, state().previous.id], [a.id, b.id]);
   await same('Sau khi quay lại');
