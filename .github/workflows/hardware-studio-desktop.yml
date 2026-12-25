@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kieu: [msix, exe]
+        kieu: [msix]
     defaults:
       run:
         shell: pwsh
@@ -50,46 +50,33 @@ jobs:
           function Xem($t) { "=== $t"; foreach ($f in Tim) { "--- $f"; Get-Content $f -Raw } }
           '@ | Set-Content C:\do\ham.ps1
           exit 0
-      - name: Lần đầu mở trên máy mới tinh
-        run: |
-          . C:\do\ham.ps1; Xem 'trước khi mở'; "APPDATA\Claude: $(Test-Path $env:APPDATA\Claude)"; Mo; Xem 'đang mở'
-          foreach ($d in "$env:APPDATA\Claude", "$env:LOCALAPPDATA\Claude", "$env:LOCALAPPDATA\Claude-Data") { "[$d] $(Test-Path $d)"; Get-ChildItem $d -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object FullName }
-          Get-ChildItem "$env:LOCALAPPDATA\Packages\Claude*\LocalCache\*\*" -ErrorAction SilentlyContinue | ForEach-Object FullName
-          exit 0
-      - name: Thêm một mục trong lúc app đang mở, rồi tắt, rồi mở lại
-        run: |
-          . C:\do\ham.ps1
-          @'
-          const fs = require('fs'); const f = process.argv[2]; const j = JSON.parse(fs.readFileSync(f, 'utf8'));
-          j.mcpServers = { ...j.mcpServers, thu: { command: 'C:\\khong-co.exe', args: ['a b'], env: { K: 'v' } } }; j.rieng = 1;
-          fs.writeFileSync(f + '.moi', JSON.stringify(j, null, 2)); fs.renameSync(f + '.moi', f);
-          '@ | Set-Content C:\do\them.js
-          $f = @(Tim)
-          if (-not $f) { New-Item -ItemType Directory -Force "$env:APPDATA\Claude" | Out-Null; '{}' | Set-Content "$env:APPDATA\Claude\claude_desktop_config.json"; $f = @(Tim) }
-          foreach ($x in $f) { node C:\do\them.js $x }
-          Start-Sleep 15; Xem 'sau 15 giây, app vẫn mở'; Tat; Xem 'đã tắt'; Mo; Xem 'mở lại'
-          Get-ChildItem "$env:LOCALAPPDATA\Claude\logs", "$env:APPDATA\Claude\logs" -Filter *.log -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "### $($_.FullName)"; Get-Content $_.FullName | Select-String -Pattern 'mcp|config' | Select-Object -Last 15 | ForEach-Object { "$_".Substring(0, [Math]::Min(260, "$_".Length)) } }
-          exit 0
-      - name: Tiến trình con trong gói, thư mục có sẵn và thư mục mới
-        if: matrix.kieu == 'msix'
+      - name: Thư mục rỗng còn sót trong gói thì tệp đi đâu
         run: |
           $p = Get-AppxPackage *Claude* | Select-Object -First 1
-          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\hs-co-san\con" | Out-Null; 'cu' | Set-Content "$env:LOCALAPPDATA\hs-co-san\con\cu.txt"
-          @'
-          const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'); const out = [];
-          const t = (n, f) => { try { out.push(n + ': ' + f()); } catch (e) { out.push(n + ': LOI ' + e.message); } };
-          const put = (d, f) => { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, f), 'x'); return fs.realpathSync.native(path.join(d, f)); };
-          const L = process.env.LOCALAPPDATA;
-          t('moi trong co san', () => put(path.join(L, 'hs-co-san/con'), 'moi.txt'));
-          t('thu muc moi trong co san', () => put(path.join(L, 'hs-co-san/con2'), 'moi.txt'));
-          t('sua tep cu', () => { fs.writeFileSync(path.join(L, 'hs-co-san/con/cu.txt'), 'sua'); return 'xong'; });
-          t('goc moi', () => put(path.join(L, 'hs-goc-moi'), 'moi.txt'));
-          t('goc moi Roaming', () => put(path.join(process.env.APPDATA, 'hs-goc-moi'), 'moi.txt'));
-          t('chau', () => execFileSync(process.execPath, ['-e', "const p=process.env.LOCALAPPDATA+'/hs-chau';require('fs').mkdirSync(p);require('fs').writeFileSync(p+'/a','a');console.log('ok')"], { encoding: 'utf8' }).trim());
-          fs.writeFileSync('C:/do/trong-goi.txt', out.join('\n'));
-          '@ | Set-Content C:\do\ghi.js
           Copy-Item (Get-Command node.exe).Source C:\do\node.exe
-          Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId Claude -Command C:\do\node.exe -Args 'C:\do\ghi.js' -PreventBreakaway
-          Start-Sleep 12; Get-Content C:\do\trong-goi.txt
-          '--- nhìn từ ngoài'; Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\hs-' } | ForEach-Object { "$($_.FullName) = $(Get-Content $_.FullName)" }
+          @'
+          const fs = require('fs'), path = require('path'); const [, , what, name] = process.argv; const out = [];
+          const t = (n, f) => { try { out.push(n + ': ' + f()); } catch (e) { out.push(n + ': LOI ' + e.message); } };
+          const root = path.join(process.env.LOCALAPPDATA, name); const real = (f) => fs.realpathSync.native(f);
+          if (what === 'tao') { fs.mkdirSync(path.join(root, 'tools'), { recursive: true }); t('goc', () => real(root)); t('tools', () => real(path.join(root, 'tools'))); }
+          else {
+            const cad = path.join(root, 'workspaces/cad');
+            t('goc', () => real(root)); t('doc', () => fs.readFileSync(path.join(cad, 'p.json'), 'utf8').trim());
+            t('sua', () => { fs.writeFileSync(path.join(cad, 'p.json.moi'), 'trong-goi'); fs.renameSync(path.join(cad, 'p.json.moi'), path.join(cad, 'p.json')); return real(path.join(cad, 'p.json')); });
+            t('moi', () => { fs.writeFileSync(path.join(cad, 'q.json'), 'q'); return real(path.join(cad, 'q.json')); });
+            t('trong tools', () => { fs.mkdirSync(path.join(root, 'tools'), { recursive: true }); fs.writeFileSync(path.join(root, 'tools/z'), 'z'); return real(path.join(root, 'tools/z')); });
+            t('thu muc moi canh do', () => { fs.mkdirSync(path.join(root, 'versions')); fs.writeFileSync(path.join(root, 'versions/v'), 'v'); return real(path.join(root, 'versions/v')); });
+          }
+          fs.writeFileSync('C:/do/' + what + '-' + name + '.txt', out.join('\n'));
+          '@ | Set-Content C:\do\sot.js
+          function Trong($what, $name) { Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId Claude -Command C:\do\node.exe -Args "C:\do\sot.js $what $name" -PreventBreakaway; Start-Sleep 6; "--- $what $name"; Get-Content "C:\do\$what-$name.txt" }
+          $goi = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Local"
+          foreach ($name in 'hsA', 'hsB') {
+            Trong tao $name
+            "ngoài thấy gốc: $(Test-Path "$env:LOCALAPPDATA\$name"), trong gói có: $(Test-Path "$goi\$name\tools")"
+            New-Item -ItemType Directory "$env:LOCALAPPDATA\$name\workspaces\cad" -Force | Out-Null; 'ngoai' | Set-Content "$env:LOCALAPPDATA\$name\workspaces\cad\p.json"
+            if ($name -eq 'hsB') { Remove-Item "$goi\$name" -Recurse; 'đã xóa thư mục rỗng trong gói' }
+            Trong dung $name
+          }
+          '--- nhìn từ ngoài'; Get-ChildItem $env:LOCALAPPDATA -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\hs[AB]\\' } | ForEach-Object { "$($_.FullName) = $(Get-Content $_.FullName)" }
           exit 0
