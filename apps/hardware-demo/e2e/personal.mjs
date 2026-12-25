@@ -61,18 +61,21 @@ function personal(action, { who = client, root, shell = PS5, more = {} } = {}) {
   const args = windows
     ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', join(code, 'apps/hardware-demo/personal.ps1'), '-Action', action, ...(who ? ['-Client', who] : []), ...(root ? ['-AppRoot', root] : [])]
     : [join(code, 'apps/hardware-demo/personal/main.mjs'), '--action', action, ...(who ? ['--client', who] : []), ...(root ? ['--app-root', root] : [])];
-  return new Promise((done) => {
+  return new Promise((done, failed) => {
     const child = spawn(windows ? shell : process.execPath, args, { cwd: code, env: { ...env, ...more }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let said = '';
     for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (t) => { said += t; });
-    // 'exit' chứ không 'close': ứng dụng vừa mở không được giữ lệnh cài lại.
-    child.on('exit', (exit) => setTimeout(() => {
+    // Ứng dụng vừa mở không được giữ ống ra: agent đọc qua ống sẽ tưởng lệnh cài bị treo.
+    let late;
+    child.on('exit', () => { late = setTimeout(() => failed(new Error(`${action} đã xong mà ống ra còn bị giữ sau 10 giây\n${said}`)), 10000); });
+    child.on('close', (exit) => {
+      clearTimeout(late);
       const ms = Math.round(performance.now() - began);
       log(`\n>>> ${action}${root ? ' -AppRoot' : ''} (${who ?? 'không client'}, ${windows ? shell.split('\\').pop() : 'node'}): mã ${exit}, ${ms} ms\n${said.trimEnd().replaceAll('\r', '').replace(/^/gm, '    ')}`);
       assert.ok(!said.includes(KEY), 'Khóa trong cấu hình client bị in ra');
       assert.doesNotMatch(said, /OWNER_CONNECTED: PASS/);
       done({ exit, said, ms });
-    }, 300));
+    });
   });
 }
 const expect = async (exit, ...args) => { const r = await personal(...args); assert.equal(r.exit, exit, r.said); return r; };
@@ -175,7 +178,7 @@ try {
   const kept = () => store((s) => s.call('cad_open', { project: plate.project })).then((o) => assert.deepEqual([o.version, o.contentHash], [plate.version, plate.contentHash]));
   assert.ok(alive(pid), 'Đóng client ngoài làm tắt ứng dụng');
   kill(pid);
-  const reopened = await expect(0, 'Start', { who: null });
+  const reopened = await expect(0, 'Start', { who: null, shell: PS7 });
   report.times.reopen = reopened.ms;
   assert.notEqual(lock().pid, pid);
   await expect(0, 'Verify');
