@@ -74,6 +74,8 @@ try {
   const { drawing } = await app('/api/drawing', png);
   const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright-core');
   const browser = await chromium.launch(windows ? { channel: 'msedge' } : { executablePath: '/opt/pw-browsers/chromium' });
+  // Ứng dụng chỉ đọc lại kho khi có trang đang mở, nên mở trang như người dùng.
+  await (await browser.newPage()).goto(`http://127.0.0.1:${lock().port}/`);
   const approve = async (id) => {
     const { url } = (await app()).workshop;
     const page = await browser.newPage();
