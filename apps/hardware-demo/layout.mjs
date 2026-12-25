@@ -2,7 +2,7 @@
 // Mọi thứ nằm ở đâu, và có còn nguyên không. Trong gói ZIP, repo này được chép với
 // đúng cây thư mục của nó, nên cùng một mã chạy được cả từ gói lẫn từ mã nguồn.
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -40,6 +40,20 @@ export function workspace(env = process.env) {
 }
 
 /** Đúng hai lệnh mà ứng dụng tự chạy và cũng là hai lệnh đưa cho client ngoài. */
+/**
+ * CAD3D giữ khóa một tệp rỗng tên này suốt mỗi lần chạy, để lần sau biết lần trước đã dừng hẳn. Nó
+ * nói về một tiến trình chứ không về dự án, và Windows không cho ai đọc nó khi tiến trình còn sống.
+ */
+export const RUN_FILE = /^app\.run-[0-9a-f]+$/;
+
+/** Mã băm của mọi tệp trong kho, trừ những tệp khóa và cổng của bàn làm việc đang mở. */
+export function storeHash(folder = workspace().cad) {
+  const hash = createHash('sha256');
+  const names = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !/^app\.(lock|port)$/.test(f.name) && !RUN_FILE.test(f.name)).map((f) => join(f.parentPath, f.name)).sort();
+  for (const path of names) hash.update(path).update('\0').update(readFileSync(path)).update('\0');
+  return { sha256: hash.digest('hex'), count: names.length };
+}
+
 export const servers = ({ cad, env } = {}) => ({
   cad: { command: cadProgram(cad), args: ['--data-dir', workspace(env).cad] },
   lab: { command: process.execPath, args: [LAB_SERVER] },

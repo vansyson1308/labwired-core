@@ -10,7 +10,8 @@ import { NAMES } from '../clients.mjs';
 import { inspect } from '../personal/app.mjs';
 import { clientOf, conflicts, lineOf } from '../personal/client.mjs';
 import { installHome } from '../layout.mjs';
-import { Place, copyTree } from '../personal/place.mjs';
+import { storeHash } from '../layout.mjs';
+import { Place, copyTree, sameTree } from '../personal/place.mjs';
 import { verdict } from '../personal/scan.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'cài của Ân '));
@@ -144,6 +145,21 @@ test('chép kho: đủ mọi tệp trong đường dẫn có dấu, và không a
   assert.deepEqual(readdirSync(to, { recursive: true }).sort(), readdirSync(from, { recursive: true }).sort());
   assert.equal(readFileSync(join(to, 'dự án', 'tấm.json'), 'utf8'), '{"tên":"Tấm"}');
   for (const f of readdirSync(new URL('../personal/', import.meta.url))) assert.doesNotMatch(text(`../personal/${f}`).replace(/\/\*\*[\s\S]*?\*\//g, ''), /cpSync/);
+});
+
+test('tệp giữ chỗ của lần chạy CAD3D không thuộc về kho: không băm, không chép, không so', () => {
+  const [from, to] = [join(dir, 'kho đang mở'), join(dir, 'bản sao')];
+  mkdirSync(join(from, 'projects'), { recursive: true });
+  writeFileSync(join(from, 'projects', 'p-1.json'), '{}');
+  const was = storeHash(from);
+  // Trên Windows tệp này bị khóa, đọc là EBUSY. Mỗi lần mở có một tên khác.
+  writeFileSync(join(from, 'app.run-0123456789abcdef'), '');
+  assert.deepEqual(storeHash(from), was);
+  assert.equal(copyTree(from, to), 1);
+  assert.ok(sameTree(from, to));
+  writeFileSync(join(from, 'app.run-la.txt'), ''); // tên khác thì vẫn là tệp của kho
+  assert.equal(storeHash(from).count, 2);
+  assert.ok(!sameTree(from, to));
 });
 
 test('Defender: mã 2 vì dịch vụ không chạy khác với mã 2 vì có phát hiện; mơ hồ thì coi là có phát hiện', () => {

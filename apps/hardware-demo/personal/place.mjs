@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dataHome, installHome } from '../layout.mjs';
+import { RUN_FILE, dataHome, installHome } from '../layout.mjs';
 
 export const windows = process.platform === 'win32';
 export const EXE = windows ? '.exe' : '';
@@ -27,19 +27,13 @@ export class Stop extends Error {
 const system = (name) => join(process.env.SystemRoot, 'System32', name);
 
 /**
- * CAD3D giữ khóa một tệp rỗng tên này suốt mỗi lần chạy, để lần sau biết lần trước đã dừng hẳn. Nó
- * nói về một tiến trình chứ không về dự án, và Windows không cho ai đọc nó khi tiến trình còn sống.
- */
-const RUN = /^app\.run-[0-9a-f]+$/;
-
-/**
  * Chép cả cây thư mục rồi soát lại đủ tệp, đủ cỡ. Không dùng cpSync: của Node 22 trên Windows
  * nó không chép được tới đường dẫn có dấu mà cũng không báo lỗi.
  */
 export function copyTree(from, to) {
   mkdirSync(to, { recursive: true });
   let files = 0;
-  const items = readdirSync(from, { withFileTypes: true }).filter((f) => !RUN.test(f.name));
+  const items = readdirSync(from, { withFileTypes: true }).filter((f) => !RUN_FILE.test(f.name));
   for (const item of items) {
     const [a, b] = [join(from, item.name), join(to, item.name)];
     if (item.isDirectory()) { files += copyTree(a, b); continue; }
@@ -55,7 +49,7 @@ export function copyTree(from, to) {
 
 /** Hai kho CAD cùng tệp, cùng byte. Tệp phiên của bàn làm việc, mới mỗi lần mở, không tính. */
 export function sameTree(a, b) {
-  const list = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).filter((f) => f.isFile() && !/^app\.(lock|port|key)$/.test(f.name) && !RUN.test(f.name)).map((f) => join(f.parentPath, f.name).slice(dir.length)).sort();
+  const list = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).filter((f) => f.isFile() && !/^app\.(lock|port|key)$/.test(f.name) && !RUN_FILE.test(f.name)).map((f) => join(f.parentPath, f.name).slice(dir.length)).sort();
   const names = list(a);
   return names.join('\0') === list(b).join('\0') && names.every((n) => readFileSync(join(a, n)).equals(readFileSync(join(b, n))));
 }
