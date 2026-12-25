@@ -151,6 +151,11 @@ try {
   for (const line of [`labwired-core: ${now}`, `cad3d: ${cadNow}`, 'Đối chiếu trace: Làm được']) assert.ok(verified.said.includes(line), line);
   const sent = verified.said.slice(verified.said.indexOf('Báo cáo để gửi'), verified.said.indexOf('BƯỚC CUỐI'));
   for (const secret of ['Ân', user, 'HS-06', made.plate, made.digit, 'cua-nguoi-dung']) assert.ok(!sent.includes(secret), `Báo cáo để gửi lộ ${secret}`);
+  // Trang "Bản đang chạy" phải nói cùng hai commit, và biết đã tự kiểm.
+  await app('/api/diagnose', {});
+  const { diagnosis } = await until('trang Bản đang chạy kiểm xong', async () => { const x = await app(); return x.diagnosis.text && !x.diagnosis.busy && x; });
+  for (const line of [`labwired-core: ${now}`, `cad3d: ${cadNow}`, 'Đối chiếu trace: Làm được', 'Client đã chọn: Claude Desktop', '2. Cấu hình client: Đã ghi đúng hai mục', 'Lúc này không chương trình ngoài nào']) assert.ok(diagnosis.text.includes(line), `${line}\n${diagnosis.text}`);
+  writeFileSync(join(out, 'ban-dang-chay.txt'), diagnosis.text);
   await same('Sau Setup lần hai và Verify');
   report.after = { rows: await table(ids), files: filesOf(kho) };
   step('Nâng cấp hai lần Setup và Verify: mọi tệp thiết kế cũ còn đúng từng byte, R1 và R2 không đổi, ảnh vẫn gắn dự án', `${report.times.upgrade}, ${report.times.secondSetup}, ${report.times.verify} ms`);

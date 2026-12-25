@@ -34,6 +34,13 @@ export function installed(root = packageRoot, home = installHome()) {
   return same ? { version, lab: receipt.lab, cad: receipt.cad, build, from: 'receipt', at: receipt.at } : { ...none, version, build, from: 'conflict' };
 }
 
+/** Client nối lần gần nhất bằng bộ cài. Biên nhận cũ không ghi lần nào gần hơn: chỉ nhận khi có đúng một. */
+export function connected(home = installHome()) {
+  const state = read(join(home, 'ca-nhan.json'));
+  const names = Object.keys(state?.clients ?? {}).filter((n) => Object.hasOwn(CLIENT, n));
+  return names.includes(state?.chosen) ? state.chosen : names.length === 1 ? names[0] : null;
+}
+
 /**
  * plate-studio có thật sự đối chiếu được trace không: thử một hồ sơ mẫu với đúng trace, rồi với
  * trace sai một byte. Bản cũ bỏ qua tham số trace nên phép thứ nhất không có câu xác nhận.
@@ -178,7 +185,11 @@ export class Diagnosis extends EventEmitter {
     this.#busy = true;
     try {
       const own = ['cad', 'store'].map((n) => this.studio.pidOf(n)).filter(Boolean);
-      const [trace, who] = await Promise.all([traceCheck(this.verifier, join(this.studio.home, 'chan-doan')), atWork({ own, ports: [] })]);
+      const way = this.#way;
+      const asked = Object.hasOwn(this.connect.clients, way) || way === 'tay' || !way ? null : this.connect.check({ client: way }).catch(() => {});
+      const [trace] = await Promise.all([traceCheck(this.verifier, join(this.studio.home, 'chan-doan')), asked]);
+      // Sau khi hỏi client: `claude mcp get` tự mở thử hai MCP, không được tính là chương trình ngoài.
+      const who = await atWork({ own, ports: [] });
       this.#trace = trace;
       this.#loaded = who === null ? 'no' : who.startsWith('không kiểm được') ? null : 'yes';
       this.at = new Date().toISOString();
@@ -186,9 +197,12 @@ export class Diagnosis extends EventEmitter {
     return {};
   }
 
+  /** Chọn trong ứng dụng thì theo đó; chưa chọn thì theo client đã nối bằng bộ cài. */
+  get #way() { return this.connect.way ?? connected(); }
+
   get data() {
     const { parts } = this.studio;
-    const { way } = this.connect;
+    const way = this.#way;
     const kept = this.notes.all;
     const config = configOf(this.connect.clients[way]) ?? (kept.clients?.[way]?.build === this.install.build ? kept.clients[way] : null);
     const writes = Object.entries(lastWrites(this.workshop.projects)).map(([client, w]) => ({ client, at: w.at })).sort((a, b) => (a.at < b.at ? 1 : -1));

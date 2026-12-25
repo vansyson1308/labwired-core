@@ -98,6 +98,7 @@ const rightConfig = (name) => (name === 'desktop' ? `Tệp cấu hình của ${L
 /** Đặt hai mục trỏ đúng `root`. Đúng rồi thì không ghi. Trả true nếu có ghi. */
 async function connect(name, root, data, client) {
   at = 'CLIENT_CONFIG';
+  const chosen = client ? name : place.state.chosen;
   client ??= await needClient(name);
   const state = place.state;
   const servers = await serversOf(root, data);
@@ -129,7 +130,7 @@ async function connect(name, root, data, client) {
     for (const k of ['cad', 'lab']) if (['same', 'ours'].includes(there[k].status)) await wide.remove(k);
     say(`  Đã gỡ hai mục khỏi phạm vi cũ: ${old ?? 'mọi thư mục'}`);
   }
-  place.save({ clients: { ...place.state.clients, [name]: servers }, scopes: { ...place.state.scopes, [name]: client.folder ?? undefined } });
+  place.save({ clients: { ...place.state.clients, [name]: servers }, scopes: { ...place.state.scopes, [name]: client.folder ?? undefined }, chosen });
   layers.CLIENT_CONFIG = `PASS. ${rightConfig(name)}${todo.length ? '' : ', không cần ghi lại'}`;
   at = null;
   return todo.length > 0;

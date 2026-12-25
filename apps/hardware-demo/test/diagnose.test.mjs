@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { Notes, configOf, installed, lastError, reportText, rows, traceCheck } from '../diagnose.mjs';
+import { Notes, configOf, connected, installed, lastError, reportText, rows, traceCheck } from '../diagnose.mjs';
 import { workspace } from '../layout.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'chẩn đoán của Ân '));
@@ -72,6 +72,14 @@ test('bốn việc tách nhau: ứng dụng tự gọi được không thành cl
   assert.match(row(d, 'OWNER_CONNECTED')[2], /Không tự kết luận/);
   // Lần tự kiểm của bản khác không được tính cho bản này.
   assert.match(row({ ...d, test: { ...d.test, build: 'khác' } }, 'Lần tự kiểm')[2], /với một bản khác/);
+});
+test('client đã nối bằng bộ cài: lấy lần gần nhất, không đoán khi biên nhận cũ có nhiều client', () => {
+  const home = join(dir, 'biên nhận client');
+  mkdirSync(home);
+  const of = (state) => { writeFileSync(join(home, 'ca-nhan.json'), JSON.stringify(state)); return connected(home); };
+  assert.equal(of({ clients: { claude: {}, desktop: {} }, chosen: 'desktop' }), 'desktop');
+  assert.equal(of({ clients: { claude: {} }, chosen: 'desktop' }), 'claude');
+  assert.deepEqual([of({ clients: { claude: {}, desktop: {} } }), of({ clients: {} }), of({ clients: { 'Bí Mật': {} } }), connected(join(dir, 'không có'))], [null, null, null, null]);
 });
 test('không chạy được verifier thì là chưa thử, không phải làm được', async () => {
   assert.equal(await traceCheck(join(dir, 'không có'), join(dir, 'thử')), 'unknown');
