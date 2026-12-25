@@ -1,0 +1,886 @@
+{
+  "schema": "morph-cycle-lab/v1",
+  "experimental": true,
+  "note": "Dữ liệu thử, ngoài production. Chỉ là phép tính trên mặt nạ; chưa có quan sát nào trên cơ cấu thật.",
+  "trace": {
+    "schema": "hsa.segment-trace",
+    "version": 1,
+    "sha256": "c04a79779781132bc896707431c065c65053b41ed21d2936918913f10d4fe6d3",
+    "source": "labwired-wasm"
+  },
+  "masks": [
+    63,
+    6,
+    91,
+    79,
+    102,
+    109,
+    125,
+    7,
+    127,
+    111
+  ],
+  "tieRule": "Hai chiều bằng nhau thì đi chiều tăng vị trí",
+  "directions": {
+    "0": "đứng yên",
+    "1": "tăng vị trí",
+    "-1": "giảm vị trí"
+  },
+  "sessions": [
+    {
+      "id": "808619 | đếm 0…9",
+      "digits": [
+        8,
+        0,
+        8,
+        6,
+        1,
+        9
+      ],
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "start": {
+        "position": 8,
+        "digit": 8,
+        "mask": 127
+      },
+      "commands": [
+        {
+          "requested": {
+            "digit": 0,
+            "mask": 63
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 2,
+            "passed": [
+              {
+                "position": 9,
+                "digit": 9,
+                "mask": 111
+              }
+            ],
+            "stop": {
+              "position": 0,
+              "digit": 0,
+              "mask": 63
+            },
+            "changedBits": 3
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 8,
+            "mask": 127
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 2,
+            "passed": [
+              {
+                "position": 9,
+                "digit": 9,
+                "mask": 111
+              }
+            ],
+            "stop": {
+              "position": 8,
+              "digit": 8,
+              "mask": 127
+            },
+            "changedBits": 3
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 6,
+            "mask": 125
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 2,
+            "passed": [
+              {
+                "position": 7,
+                "digit": 7,
+                "mask": 7
+              }
+            ],
+            "stop": {
+              "position": 6,
+              "digit": 6,
+              "mask": 125
+            },
+            "changedBits": 9
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 1,
+            "mask": 6
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 5,
+            "passed": [
+              {
+                "position": 7,
+                "digit": 7,
+                "mask": 7
+              },
+              {
+                "position": 8,
+                "digit": 8,
+                "mask": 127
+              },
+              {
+                "position": 9,
+                "digit": 9,
+                "mask": 111
+              },
+              {
+                "position": 0,
+                "digit": 0,
+                "mask": 63
+              }
+            ],
+            "stop": {
+              "position": 1,
+              "digit": 1,
+              "mask": 6
+            },
+            "changedBits": 16
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 9,
+            "mask": 111
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 2,
+            "passed": [
+              {
+                "position": 0,
+                "digit": 0,
+                "mask": 63
+              }
+            ],
+            "stop": {
+              "position": 9,
+              "digit": 9,
+              "mask": 111
+            },
+            "changedBits": 6
+          },
+          "observed": null
+        }
+      ],
+      "observation": null
+    },
+    {
+      "id": "808619 | ít bit đổi",
+      "digits": [
+        8,
+        0,
+        8,
+        6,
+        1,
+        9
+      ],
+      "order": [
+        0,
+        6,
+        5,
+        9,
+        4,
+        1,
+        7,
+        3,
+        2,
+        8
+      ],
+      "start": {
+        "position": 9,
+        "digit": 8,
+        "mask": 127
+      },
+      "commands": [
+        {
+          "requested": {
+            "digit": 0,
+            "mask": 63
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 0,
+              "digit": 0,
+              "mask": 63
+            },
+            "changedBits": 1
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 8,
+            "mask": 127
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 9,
+              "digit": 8,
+              "mask": 127
+            },
+            "changedBits": 1
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 6,
+            "mask": 125
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 2,
+            "passed": [
+              {
+                "position": 0,
+                "digit": 0,
+                "mask": 63
+              }
+            ],
+            "stop": {
+              "position": 1,
+              "digit": 6,
+              "mask": 125
+            },
+            "changedBits": 3
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 1,
+            "mask": 6
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 4,
+            "passed": [
+              {
+                "position": 2,
+                "digit": 5,
+                "mask": 109
+              },
+              {
+                "position": 3,
+                "digit": 9,
+                "mask": 111
+              },
+              {
+                "position": 4,
+                "digit": 4,
+                "mask": 102
+              }
+            ],
+            "stop": {
+              "position": 5,
+              "digit": 1,
+              "mask": 6
+            },
+            "changedBits": 6
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 9,
+            "mask": 111
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 2,
+            "passed": [
+              {
+                "position": 4,
+                "digit": 4,
+                "mask": 102
+              }
+            ],
+            "stop": {
+              "position": 3,
+              "digit": 9,
+              "mask": 111
+            },
+            "changedBits": 4
+          },
+          "observed": null
+        }
+      ],
+      "observation": null
+    },
+    {
+      "id": "0…9 rồi về 0 | đếm 0…9",
+      "digits": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        0
+      ],
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "start": {
+        "position": 0,
+        "digit": 0,
+        "mask": 63
+      },
+      "commands": [
+        {
+          "requested": {
+            "digit": 1,
+            "mask": 6
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 1,
+              "digit": 1,
+              "mask": 6
+            },
+            "changedBits": 4
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 2,
+            "mask": 91
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 2,
+              "digit": 2,
+              "mask": 91
+            },
+            "changedBits": 5
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 3,
+            "mask": 79
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 3,
+              "digit": 3,
+              "mask": 79
+            },
+            "changedBits": 2
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 4,
+            "mask": 102
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 4,
+              "digit": 4,
+              "mask": 102
+            },
+            "changedBits": 3
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 5,
+            "mask": 109
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 5,
+              "digit": 5,
+              "mask": 109
+            },
+            "changedBits": 3
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 6,
+            "mask": 125
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 6,
+              "digit": 6,
+              "mask": 125
+            },
+            "changedBits": 1
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 7,
+            "mask": 7
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 7,
+              "digit": 7,
+              "mask": 7
+            },
+            "changedBits": 5
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 8,
+            "mask": 127
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 8,
+              "digit": 8,
+              "mask": 127
+            },
+            "changedBits": 4
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 9,
+            "mask": 111
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 9,
+              "digit": 9,
+              "mask": 111
+            },
+            "changedBits": 1
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 0,
+            "mask": 63
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 0,
+              "digit": 0,
+              "mask": 63
+            },
+            "changedBits": 2
+          },
+          "observed": null
+        }
+      ],
+      "observation": null
+    },
+    {
+      "id": "0…9 rồi về 0 | ít bit đổi",
+      "digits": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        0
+      ],
+      "order": [
+        0,
+        6,
+        5,
+        9,
+        4,
+        1,
+        7,
+        3,
+        2,
+        8
+      ],
+      "start": {
+        "position": 0,
+        "digit": 0,
+        "mask": 63
+      },
+      "commands": [
+        {
+          "requested": {
+            "digit": 1,
+            "mask": 6
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 5,
+            "passed": [
+              {
+                "position": 1,
+                "digit": 6,
+                "mask": 125
+              },
+              {
+                "position": 2,
+                "digit": 5,
+                "mask": 109
+              },
+              {
+                "position": 3,
+                "digit": 9,
+                "mask": 111
+              },
+              {
+                "position": 4,
+                "digit": 4,
+                "mask": 102
+              }
+            ],
+            "stop": {
+              "position": 5,
+              "digit": 1,
+              "mask": 6
+            },
+            "changedBits": 8
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 2,
+            "mask": 91
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 3,
+            "passed": [
+              {
+                "position": 6,
+                "digit": 7,
+                "mask": 7
+              },
+              {
+                "position": 7,
+                "digit": 3,
+                "mask": 79
+              }
+            ],
+            "stop": {
+              "position": 8,
+              "digit": 2,
+              "mask": 91
+            },
+            "changedBits": 5
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 3,
+            "mask": 79
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 7,
+              "digit": 3,
+              "mask": 79
+            },
+            "changedBits": 2
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 4,
+            "mask": 102
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 3,
+            "passed": [
+              {
+                "position": 6,
+                "digit": 7,
+                "mask": 7
+              },
+              {
+                "position": 5,
+                "digit": 1,
+                "mask": 6
+              }
+            ],
+            "stop": {
+              "position": 4,
+              "digit": 4,
+              "mask": 102
+            },
+            "changedBits": 5
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 5,
+            "mask": 109
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 2,
+            "passed": [
+              {
+                "position": 3,
+                "digit": 9,
+                "mask": 111
+              }
+            ],
+            "stop": {
+              "position": 2,
+              "digit": 5,
+              "mask": 109
+            },
+            "changedBits": 3
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 6,
+            "mask": 125
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 1,
+            "passed": [],
+            "stop": {
+              "position": 1,
+              "digit": 6,
+              "mask": 125
+            },
+            "changedBits": 1
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 7,
+            "mask": 7
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 5,
+            "passed": [
+              {
+                "position": 2,
+                "digit": 5,
+                "mask": 109
+              },
+              {
+                "position": 3,
+                "digit": 9,
+                "mask": 111
+              },
+              {
+                "position": 4,
+                "digit": 4,
+                "mask": 102
+              },
+              {
+                "position": 5,
+                "digit": 1,
+                "mask": 6
+              }
+            ],
+            "stop": {
+              "position": 6,
+              "digit": 7,
+              "mask": 7
+            },
+            "changedBits": 7
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 8,
+            "mask": 127
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 3,
+            "passed": [
+              {
+                "position": 7,
+                "digit": 3,
+                "mask": 79
+              },
+              {
+                "position": 8,
+                "digit": 2,
+                "mask": 91
+              }
+            ],
+            "stop": {
+              "position": 9,
+              "digit": 8,
+              "mask": 127
+            },
+            "changedBits": 6
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 9,
+            "mask": 111
+          },
+          "simulated": {
+            "direction": 1,
+            "steps": 4,
+            "passed": [
+              {
+                "position": 0,
+                "digit": 0,
+                "mask": 63
+              },
+              {
+                "position": 1,
+                "digit": 6,
+                "mask": 125
+              },
+              {
+                "position": 2,
+                "digit": 5,
+                "mask": 109
+              }
+            ],
+            "stop": {
+              "position": 3,
+              "digit": 9,
+              "mask": 111
+            },
+            "changedBits": 5
+          },
+          "observed": null
+        },
+        {
+          "requested": {
+            "digit": 0,
+            "mask": 63
+          },
+          "simulated": {
+            "direction": -1,
+            "steps": 3,
+            "passed": [
+              {
+                "position": 2,
+                "digit": 5,
+                "mask": 109
+              },
+              {
+                "position": 1,
+                "digit": 6,
+                "mask": 125
+              }
+            ],
+            "stop": {
+              "position": 0,
+              "digit": 0,
+              "mask": 63
+            },
+            "changedBits": 4
+          },
+          "observed": null
+        }
+      ],
+      "observation": null
+    }
+  ]
+}
