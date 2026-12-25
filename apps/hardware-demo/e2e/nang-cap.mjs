@@ -212,6 +212,8 @@ try {
 
   // 7. Việc làm sau nâng cấp, rồi quay lại: bản cũ chỉ mở kho sao lưu, không mở kho mới.
   const later = await store((s) => s.call('cad_create_plate', { name: 'Tấm làm sau nâng cấp', set: { 'plate.thickness': 5 } }));
+  // Vừa thêm dự án mà không có trang nào mở: Verify không được lấy danh sách cũ của ứng dụng.
+  await expect(0, 'Verify');
   const newer = design(filesOf(kho));
   const snapshot = state().previous.store;
   assert.deepEqual(filesOf(snapshot), files, 'Bản sao lưu lúc nâng cấp không đúng từng byte');

@@ -75,6 +75,8 @@ export async function running(data) {
     return { url, port: note.port, pid: note.pid, instance: note.instance, state: await get('/api/state') };
   } catch { return null; }
 }
+/** Ứng dụng đã đọc xong kho lần đầu, hoặc đã nói vì sao không đọc được. Kho càng nhiều dự án càng lâu. */
+const hasRead = ({ state: { workshop } }) => !workshop || workshop.readAt !== null || Boolean(workshop.trouble);
 export const runsFrom = (app, root) => plain(app.state.connect.servers.cad.command) === plain(programs(root).cad);
 
 /** Tắt bằng đúng nút Tắt của ứng dụng. */
@@ -100,23 +102,25 @@ export function needWritable(data) {
 export async function open(root, data) {
   const from = performance.now();
   const now = await running(data);
-  if (now && runsFrom(now, root)) return { ...now, already: true, ms: 0 };
-  needWritable(data);
-  if (now) await quit(now, data);
-  const env = { ...process.env, HARDWARE_STUDIO_DATA: data };
-  delete env.NODE_OPTIONS;
-  // Gọi từ PowerShell 7 thì biến này chỉ tới mô-đun mà PowerShell 5.1 không nạp được. Bỏ đi, 5.1 tự đặt lại.
-  for (const name of Object.keys(env)) if (/^psmodulepath$/i.test(name)) delete env[name];
-  // Trên Windows mở cửa sổ của trình khởi động như khi bấm đúp: thấy được, và đóng cửa sổ là tắt.
-  // Start-Process vì nó không trao ống ra của lệnh cài cho ứng dụng. `start` của cmd thì trao, nên
-  // agent đọc kết quả qua ống sẽ chờ tới khi ứng dụng tắt. Đã đo trên Windows.
+  const already = Boolean(now && runsFrom(now, root));
   let failed = false;
-  const child = windows
-    ? spawn(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath "$env:SystemRoot\\System32\\cmd.exe" -ArgumentList $env:HARDWARE_STUDIO_LAUNCH'], { cwd: tmpdir(), env: { ...env, HARDWARE_STUDIO_LAUNCH: `/d /s /c ""${join(root, LAUNCHER)}""` }, stdio: 'ignore', windowsHide: true })
-    : spawn(programs(root).node, [join(programs(root).code, 'start.mjs')], { cwd: tmpdir(), env, stdio: 'ignore', detached: true });
-  child.on('error', () => { failed = true; });
-  if (windows) child.on('exit', (code) => { failed ||= code !== 0; });
-  child.unref();
+  if (!already) {
+    needWritable(data);
+    if (now) await quit(now, data);
+    const env = { ...process.env, HARDWARE_STUDIO_DATA: data };
+    delete env.NODE_OPTIONS;
+    // Gọi từ PowerShell 7 thì biến này chỉ tới mô-đun mà PowerShell 5.1 không nạp được. Bỏ đi, 5.1 tự đặt lại.
+    for (const name of Object.keys(env)) if (/^psmodulepath$/i.test(name)) delete env[name];
+    // Trên Windows mở cửa sổ của trình khởi động như khi bấm đúp: thấy được, và đóng cửa sổ là tắt.
+    // Start-Process vì nó không trao ống ra của lệnh cài cho ứng dụng. `start` của cmd thì trao, nên
+    // agent đọc kết quả qua ống sẽ chờ tới khi ứng dụng tắt. Đã đo trên Windows.
+    const child = windows
+      ? spawn(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath "$env:SystemRoot\\System32\\cmd.exe" -ArgumentList $env:HARDWARE_STUDIO_LAUNCH'], { cwd: tmpdir(), env: { ...env, HARDWARE_STUDIO_LAUNCH: `/d /s /c ""${join(root, LAUNCHER)}""` }, stdio: 'ignore', windowsHide: true })
+      : spawn(programs(root).node, [join(programs(root).code, 'start.mjs')], { cwd: tmpdir(), env, stdio: 'ignore', detached: true });
+    child.on('error', () => { failed = true; });
+    if (windows) child.on('exit', (code) => { failed ||= code !== 0; });
+    child.unref();
+  }
   for (const until = Date.now() + 90000; Date.now() < until; await pause(250)) {
     if (failed) throw new Stop(`Windows không cho mở ${join(root, windows ? LAUNCHER : 'node')}.`);
     const app = await running(data);
@@ -125,7 +129,8 @@ export async function open(root, data) {
     if (parts.some(([, p]) => ['waiting', 'starting'].includes(p.status))) continue;
     const bad = parts.filter(([, p]) => p.status !== 'ready');
     if (bad.length) throw new Stop(`Ứng dụng mở được nhưng ${bad.map(([k, p]) => `${k}: ${p.status}${p.say ? ` (${p.say})` : ''}`).join('; ')}. Nếu Claude hoặc Codex còn mở với bản cũ, đóng phiên đó rồi chạy lại.`, 'FAIL');
-    return { ...app, already: false, ms: Math.round(performance.now() - from) };
+    if (!hasRead(app)) continue;
+    return { ...app, already, ms: Math.round(performance.now() - from) };
   }
   throw new Stop(`Ứng dụng không mở xong sau 90 giây. Nhật ký: ${data}, thư mục phien-… mới nhất.`, 'FAIL');
 }

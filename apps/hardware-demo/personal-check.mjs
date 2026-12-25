@@ -116,8 +116,13 @@ async function real(port, logs) {
   let cad;
   let lab;
   const before = storeHash();
-  const app = await (await fetch(`http://127.0.0.1:${port}/api/state`, { signal: AbortSignal.timeout(10000) })).json();
+  const get = (path, signal) => fetch(`http://127.0.0.1:${port}${path}`, { signal });
+  const ask = async () => (await get('/api/state', AbortSignal.timeout(10000))).json();
+  let app = await ask();
+  // Không có trang nào mở thì ứng dụng không đọc lại kho, nên danh sách của nó có thể đã cũ.
+  const page = new AbortController();
   try {
+    await get('/api/events', page.signal);
     await step('Lệnh MCP của ứng dụng đang mở đúng là lệnh của bản này', async () => {
       need(isDeepStrictEqual(app.connect.servers, own), `Ứng dụng đang mở dùng ${app.connect.servers.cad.command}`);
       return own.cad.command;
@@ -127,11 +132,14 @@ async function real(port, logs) {
       const { can, projects, say } = await four(cad, lab);
       need(plain(app.about.storeFolder) === plain(can.dataFolder), `Giao diện dùng ${app.about.storeFolder}`);
       need(can.workbench.url === app.workshop.url, `Hai bàn làm việc khác nhau: ${can.workbench.url} và ${app.workshop.url}`);
-      const [mine, theirs] = [projects.map((p) => p.project), app.workshop.projects.map((p) => p.id)].map((l) => l.sort());
+      const mine = projects.map((p) => p.project).sort();
+      const list = () => app.workshop.projects.map((p) => p.id).sort();
+      for (const until = Date.now() + 15000; Date.now() < until && !isDeepStrictEqual(mine, list()); await new Promise((done) => { setTimeout(done, 300); })) app = await ask();
+      const theirs = list();
       need(isDeepStrictEqual(mine, theirs), `MCP thấy ${mine.length} dự án, giao diện thấy ${theirs.length}. Có thể vừa có người thêm; kiểm lại.`);
       return `${say}; kho ${can.dataFolder}`;
     });
-  } finally { await stop(...open); }
+  } finally { page.abort(); await stop(...open); }
   await step('Kiểm xong, kho thật không đổi tệp nào', () => {
     const after = storeHash();
     need(after.sha256 === before.sha256, 'Tệp trong kho đã đổi trong lúc kiểm. Có thể người dùng vừa sửa; kiểm lại.');

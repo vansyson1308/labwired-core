@@ -45,6 +45,13 @@ export function copyTree(from, to) {
   return files;
 }
 
+/** Hai kho CAD cùng tệp, cùng byte. Hai tệp khóa và cổng của bàn làm việc đang mở không tính. */
+export function sameTree(a, b) {
+  const list = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).filter((f) => f.isFile() && !/^app\.(lock|port)$/.test(f.name)).map((f) => join(f.parentPath, f.name).slice(dir.length)).sort();
+  const names = list(a);
+  return names.join('\0') === list(b).join('\0') && names.every((n) => readFileSync(join(a, n)).equals(readFileSync(join(b, n))));
+}
+
 let sid;
 /** Chỉ tài khoản này đọc được. Chỉ dùng cho tệp và thư mục do bộ cài vừa tạo. */
 export function onlyMe(path, folder = false) {

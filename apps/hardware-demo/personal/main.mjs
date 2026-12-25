@@ -16,7 +16,7 @@ import { Notes, configOf, installed, lastError, reportText, traceCheck } from '.
 import { workspace } from '../layout.mjs';
 import { check, inspect, LAUNCHER, needWritable, open, runsFrom, running, quit, smoke } from './app.mjs';
 import { clientOf as makeClient, conflicts } from './client.mjs';
-import { Place, Stop, copyTree, windows } from './place.mjs';
+import { Place, Stop, copyTree, sameTree, windows } from './place.mjs';
 import { defender } from './scan.mjs';
 import { REPO, build, hasGit, pair, programs } from './source.mjs';
 
@@ -202,7 +202,8 @@ async function switchTo(v, data, snapshot) {
     say(`Trả về bản trước: ${was.id}`);
     const now = await running(data);
     if (now) await quit(now, data);
-    if (snapshot && left) { const failed = swapStore(data, left); say(`  Kho đã trả về như trước. Bản vừa thử được giữ ở ${failed}`); }
+    // Bản vừa thử đã ghi vào kho thì bản trước không mở kho đó, mà mở bản sao lưu lúc chuyển.
+    if (left && (snapshot || !sameTree(join(left, 'v1', 'cad'), join(data, 'workspaces', 'v1', 'cad')))) { const tried = swapStore(data, left); say(`  Kho đã trả về như trước. Kho của lần thử được giữ ở ${tried}`); }
     place.save({ current: was, previous: before.previous });
     for (const name of Object.keys(before.clients)) await connect(name, was.root, data);
     await open(was.root, data);
