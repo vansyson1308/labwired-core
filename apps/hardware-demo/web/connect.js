@@ -2,8 +2,8 @@
 // Ba trạng thái đứng riêng: ứng dụng tự kiểm, client nói nó đã cấu hình, client đã ghi vào kho.
 import { $, copyable, h, paint, send, when } from './dom.js';
 
-const CLIENTS = { claude: 'Claude Code', codex: 'Codex CLI' };
-const HOUSE = { claude: 'Anthropic', codex: 'OpenAI' };
+const CLIENTS = { claude: 'Claude Code', desktop: 'Claude Desktop', codex: 'Codex CLI' };
+const HOUSE = { claude: 'Anthropic', desktop: 'Anthropic', codex: 'OpenAI' };
 const PART = { cad: 'CAD3D', lab: 'Mạch Lab' };
 const status = (name, tone, text) => h('li', { data: { status: name, tone } }, h('b', { textContent: name }), h('span', { className: tone, textContent: text }));
 
@@ -14,7 +14,7 @@ function configured(seen) {
   const all = Object.entries(seen.servers).map(([k, v]) => `${PART[k]}: ${words[v.status]}`).join('; ');
   const good = Object.values(seen.servers).every((v) => v.status === 'same');
   const none = Object.values(seen.servers).every((v) => v.status === 'none');
-  return [good ? 'good' : none ? '' : 'bad', `Bản ${seen.version}${seen.version === seen.tried ? '' : ` (đã thử với ${seen.tried})`}, hỏi lúc ${when(seen.at)}. ${all}.`];
+  return [good ? 'good' : none ? '' : 'bad', `${seen.version ? `Bản ${seen.version}${seen.version === seen.tried ? '' : ` (đã thử với ${seen.tried})`}, hỏi` : 'Đọc tệp cấu hình'} lúc ${when(seen.at)}. ${all}.`];
 }
 
 function client(name, { commands, clients, writes, busy }) {
@@ -30,6 +30,7 @@ function client(name, { commands, clients, writes, busy }) {
       status('Đã có cuộc gọi từ client', write ? 'good' : '', write ? `Lần ghi gần nhất ${when(write.at)}: ${write.what}, dự án ${write.project}, tên client tự khai “${write.by}”.` : 'Chưa thấy lần ghi nào. Việc chỉ đọc không để lại dấu trong kho.')),
     h('button', { type: 'button', data: { ask: name }, disabled: busy.includes(name), textContent: busy.includes(name) ? 'Đang hỏi' : `Hỏi ${CLIENTS[name]}`, onclick: () => send('/api/client', { client: name }) }),
     ...other.map((s) => h('div', { className: 'notice' }, 'Cấu hình cùng tên đang trỏ tới ', h('code', { textContent: `${s.command} ${s.args}` }), s.enabled ? '' : ' và đang tắt', '. Thường là do đã chuyển thư mục cài. Gỡ rồi thêm lại bằng hai khối dưới.')),
+    ...(name === 'desktop' ? desktop(c) : [
     h('p', { className: 'hint', textContent: `Ứng dụng không tự sửa cấu hình của ${CLIENTS[name]}. Đọc lệnh dưới, đồng ý thì tự chép và chạy. Nó chỉ thêm hoặc gỡ hai tên hardware-studio-cad và hardware-studio-lab.` }),
     copyable('Thêm, dùng cho mọi thư mục', c.add),
     name === 'codex' && h('p', { className: 'hint', textContent: 'Codex ghi đè không hỏi nếu đã có cấu hình cùng tên. Hai tên này là của riêng ứng dụng, nên cấu hình khác của bạn không bị chạm.' }),
@@ -39,15 +40,26 @@ function client(name, { commands, clients, writes, busy }) {
       copyable('Gỡ', c.remove),
       c.once && copyable('Dùng thử một phiên, không đổi cấu hình', c.once),
       c.toml && copyable('Khối cho %USERPROFILE%\\.codex\\config.toml', c.toml)),
+    ]),
   ];
 }
 
+/** Claude Desktop không có lệnh thêm MCP: bộ cài thêm giúp, hoặc tự dán vào tệp cấu hình. */
+const desktop = (c) => [
+  h('p', { className: 'hint', textContent: 'Bản cài cá nhân: trong thư mục labwired-core chạy .\\apps\\hardware-demo\\personal.ps1 -Action Connect -Client desktop. Nó sao lưu tệp cấu hình rồi chỉ thêm hai mục hardware-studio-cad và hardware-studio-lab.' }),
+  h('p', { textContent: 'Tự làm: trong Claude Desktop mở Settings, Developer, Edit Config. Nếu tệp chưa có “mcpServers” thì thêm cả nhóm dưới vào trong cặp ngoặc ngoài cùng; có rồi thì chỉ thêm hai mục vào nhóm đó.' }),
+  copyable('Khối cho claude_desktop_config.json', c.json),
+  h('p', { className: 'notice', textContent: 'Sau đó thoát hẳn Claude Desktop: chuột phải vào biểu tượng cạnh đồng hồ, chọn Quit, rồi mở lại. Đóng cửa sổ thì nó vẫn chạy ngầm và không nạp cấu hình mới.' }),
+  h('p', { className: 'hint', textContent: 'Gỡ: xóa đúng hai mục đó, hoặc chạy .\\apps\\hardware-demo\\personal.ps1 -Action Disconnect -Client desktop.' }),
+];
+
 const WAYS = {
   claude: ['Claude Code', 'AI đọc ảnh và dựng bản nháp. Cần Claude Code đã cài và đăng nhập.'],
+  desktop: ['Claude Desktop', 'AI đọc ảnh và dựng bản nháp, ngay trong cửa sổ trò chuyện. Cần Claude Desktop đã cài và đăng nhập.'],
   codex: ['Codex CLI', 'AI đọc ảnh và dựng bản nháp. Cần Codex CLI đã cài và đăng nhập.'],
   tay: ['Tự nhập số', 'Bạn đọc bản vẽ và gõ số. Không cần AI, tài khoản hay mạng.'],
 };
-/** Màn bắt đầu: chọn một cách, kiểm đúng cách đó. Client kia thiếu cũng không sao. */
+/** Màn bắt đầu: chọn một cách, kiểm đúng cách đó. Client khác thiếu cũng không sao. */
 function start({ connect, parts }) {
   const { way, test, busy } = connect;
   $('next').hidden = !way;
@@ -75,15 +87,14 @@ export function show(state, view) {
   if (view === 'home') start(state);
   if (view !== 'connect') return;
   const { connect, workshop } = state;
-  const other = { claude: 'codex', codex: 'claude' }[connect.way];
   for (const name of Object.keys(CLIENTS)) $(name).hidden = !both && Boolean(connect.way) && name !== connect.way;
   $('other-client').hidden = !connect.way || both;
-  $('other-client').textContent = other ? `Xem cả ${CLIENTS[other]}, không bắt buộc` : 'Xem lệnh cho Claude Code và Codex CLI';
+  $('other-client').textContent = CLIENTS[connect.way] ? 'Xem cả các client khác, không bắt buộc' : 'Xem cách nối từng client';
   $('other-client').onclick = () => { both = true; show(state, view); };
   const { test, busy } = connect;
   paint($('self-test'), [test, busy.includes('test'), state.parts.store.status], () => [
     h('h2', { textContent: 'MCP tự kiểm' }),
-    h('p', { textContent: 'Mở hai máy chủ bằng đúng lệnh đưa cho client, so kho và ID với ứng dụng, rồi thử tín hiệu từ Mạch Lab sang CAD3D trong một kho thử riêng. Phép này không chạm tới Claude Code hay Codex.' }),
+    h('p', { textContent: 'Mở hai máy chủ bằng đúng lệnh đưa cho client, so kho và ID với ứng dụng, rồi thử tín hiệu từ Mạch Lab sang CAD3D trong một kho thử riêng. Phép này không chạm tới client nào của bạn.' }),
     h('button', { type: 'button', id: 'run-test', className: 'primary', disabled: busy.includes('test') || state.parts.store.status !== 'ready', textContent: busy.includes('test') ? 'Đang kiểm' : 'Kiểm kết nối', onclick: () => send('/api/self-test') }),
     test && h('ol', { id: 'steps' }, ...test.steps.map((s) => h('li', { data: { ok: String(s.ok) } }, h('b', { className: s.ok ? 'good' : 'bad', textContent: s.ok ? 'Đạt ' : 'Hỏng ' }), `${s.name}. `, h('span', { className: 'hint', textContent: `${s.say} (${(s.ms / 1000).toFixed(1)} giây)` })))),
     test && test.ok !== null && h('p', { id: 'test-result', className: test.ok ? 'good' : 'bad', textContent: test.ok ? `MCP tự kiểm OK lúc ${when(test.at)}. Việc còn lại là thêm vào client.` : 'Tự kiểm chưa đạt. Sửa bước hỏng ở trên trước khi thêm vào client.' }),

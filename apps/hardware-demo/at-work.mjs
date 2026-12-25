@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Trước khi tự tắt: còn ai đang dùng kho qua tiến trình của ứng dụng không? Đó là một
-// cad3d-mcp khác (Claude Code hay Codex đang mở) hoặc một trang CAD3D còn nối tới cổng.
+// cad3d-mcp khác (Claude Code, Claude Desktop hay Codex đang mở) hoặc một trang CAD3D còn nối tới cổng.
 // Tắt lúc đó không mất dữ liệu đã lưu, nhưng làm mất đề xuất AI đang chờ người dùng duyệt.
 import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync, readlinkSync } from 'node:fs';

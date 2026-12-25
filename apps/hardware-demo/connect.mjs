@@ -10,8 +10,8 @@ import { importCopy, oldStores, openStore } from './old-data.mjs';
 import { Problem } from './problem.mjs';
 import { selfTest } from './self-test.mjs';
 
-/** Ba cách làm, chọn một. Hai client không cần nhau. */
-const WAYS = ['claude', 'codex', 'tay'];
+/** Bốn cách làm, chọn một. Các client không cần nhau. */
+const WAYS = ['claude', 'desktop', 'codex', 'tay'];
 
 export class Connect extends EventEmitter {
   #children = new Map();

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Lệnh và cấu hình để người dùng tự dán vào Claude Code hoặc Codex CLI. Ứng dụng không
+// Lệnh và cấu hình để người dùng tự dán vào Claude Code, Claude Desktop hoặc Codex CLI. Ứng dụng không
 // ghi vào cấu hình của client nào; nó chỉ viết ra lệnh, và khi được bấm thì hỏi client đang
 // giữ cấu hình gì. Đường dẫn là đường dẫn tuyệt đối trong gói, không cần npm hay Node khác.
 import { execFile } from 'node:child_process';
+import { desktopEntry, desktopFiles, readDesktop } from './desktop.mjs';
 
 /** Tên riêng, không trùng hồ sơ "cad3d" hay "labwired" mà người dùng có thể đã đặt. */
 export const NAMES = { cad: 'hardware-studio-cad', lab: 'hardware-studio-lab' };
 /** Bản đã chạy thử các lệnh dưới đây. Bản khác có thể vẫn chạy, nhưng chưa thử. */
-export const TRIED = { claude: '2.1.358', codex: '0.180.0' };
+export const TRIED = { claude: '2.1.358', desktop: '20.3155.1', codex: '0.180.0' };
 
 /** Chuỗi trong nháy đơn của PowerShell. PowerShell coi cả bốn dấu nháy cong là nháy đơn. */
 export const ps = (text) => `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
@@ -30,6 +31,8 @@ export function commands(servers, { windows = process.platform === 'win32', mcpF
       remove: both((k) => `claude mcp remove --scope user ${NAMES[k]}`),
       once: mcpFile && `claude --mcp-config ${q(mcpFile)}`,
     },
+    // Claude Desktop không có lệnh; đây là khối cho tệp cấu hình của nó.
+    desktop: { json: mcpConfig(servers, false) },
     codex: {
       add: both((k) => `codex mcp add ${NAMES[k]} '--' ${line(servers[k])}`),
       check: both((k) => `codex mcp get ${NAMES[k]}`),
@@ -40,7 +43,7 @@ export function commands(servers, { windows = process.platform === 'win32', mcpF
 }
 
 /** Nội dung tệp cho `claude --mcp-config`, dùng một phiên mà không đổi cấu hình. */
-export const mcpConfig = (servers) => `${JSON.stringify({ mcpServers: Object.fromEntries(['cad', 'lab'].map((k) => [NAMES[k], { type: 'stdio', ...servers[k] }])) }, null, 2)}\n`;
+export const mcpConfig = (servers, typed = true) => `${JSON.stringify({ mcpServers: Object.fromEntries(['cad', 'lab'].map((k) => [NAMES[k], { ...(typed && { type: 'stdio' }), ...servers[k] }])) }, null, 2)}\n`;
 
 /** Chỉ lấy lệnh và tham số. Biến môi trường trong câu trả lời có thể có khóa, nên không đọc. */
 export function readGet(client, text) {
@@ -66,8 +69,23 @@ function ask(command, args, cwd) {
   });
 }
 
+const described = (seen, server) => (sameServer(seen, server) ? { status: 'same' } : { status: 'other', command: seen.command, args: seen.args, enabled: seen.enabled });
+
+/** Claude Desktop không có lệnh để hỏi, nên đọc tệp cấu hình của nó. Không chứng minh nó đã nạp. */
+function checkDesktop(servers, env = process.env) {
+  const files = desktopFiles(env);
+  if (!files.length) return { installed: false, say: 'Không thấy cấu hình của Claude Desktop trên máy này. Nếu vừa cài, mở nó một lần rồi kiểm lại.' };
+  const list = {};
+  for (const k of ['cad', 'lab']) {
+    const each = files.map((f) => { try { const seen = desktopEntry(readDesktop(f), NAMES[k]); return seen ? described(seen, servers[k]) : { status: 'none' }; } catch { return { status: 'unknown' }; } });
+    list[k] = each.find((e) => e.status !== 'same') ?? each[0];
+  }
+  return { installed: true, servers: list };
+}
+
 /** Hỏi chính client. Chỉ chạy khi người dùng bấm; lệnh `mcp get` không ghi cấu hình MCP. */
 export async function checkClient(client, servers, cwd) {
+  if (client === 'desktop') return checkDesktop(servers);
   const found = await ask(client, ['--version'], cwd);
   const version = /\d+\.\d+\.\d+/.exec(found.stdout)?.[0];
   if (found.code !== 0 || !version) return { installed: false, say: `Không chạy được lệnh ${client} trên máy này.` };
@@ -77,13 +95,13 @@ export async function checkClient(client, servers, cwd) {
     if (code !== 0) { list[k] = { status: 'none' }; continue; }
     try {
       const seen = readGet(client, stdout);
-      list[k] = sameServer(seen, servers[k]) ? { status: 'same' } : { status: 'other', command: seen.command, args: seen.args, enabled: seen.enabled };
+      list[k] = described(seen, servers[k]);
     } catch { list[k] = { status: 'unknown' }; }
   }
   return { installed: true, version, tried: TRIED[client], servers: list };
 }
 
-const FROM = { claude: /^mcp:.*claude/i, codex: /^mcp:.*codex/i };
+const FROM = { claude: /^mcp:.*claude.?code/i, desktop: /^mcp:(claude-ai|.*claude.*desktop)/i, codex: /^mcp:.*codex/i };
 /** Lần ghi gần nhất của mỗi client trong kho, theo tên client tự khai. Việc chỉ đọc không để dấu. */
 export function lastWrites(projects) {
   const seen = {};

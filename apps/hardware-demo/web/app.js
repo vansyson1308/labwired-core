@@ -49,7 +49,7 @@ function draw() {
 }
 
 addEventListener('hashchange', () => { $('wrong').hidden = true; scrollTo(0, 0); draw(); });
-$('quit').onclick = async () => { if (await send('/api/quit')) { events.close(); online = false; draw(); $('alert').textContent = 'Ứng dụng đã tắt. Claude Code hay Codex đang mở vẫn chạy tiếp. Có thể đóng trang này.'; } };
+$('quit').onclick = async () => { if (await send('/api/quit')) { events.close(); online = false; draw(); $('alert').textContent = 'Ứng dụng đã tắt. Claude hay Codex đang mở vẫn chạy tiếp. Có thể đóng trang này.'; } };
 
 const events = new EventSource('/api/events');
 events.onmessage = ({ data }) => {

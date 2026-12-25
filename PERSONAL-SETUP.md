@@ -1,15 +1,24 @@
 # Hardware Studio AI Personal: hướng dẫn cho agent cài trên máy của chủ dự án
 
-Người đọc tài liệu này là Claude Code hoặc Codex CLI đang chạy trên máy Windows của người dùng. Việc của bạn: dựng ứng dụng từ một commit cố định của repo này, cài vào hồ sơ người dùng, mở nó, rồi nối hai máy chủ MCP của nó với **chính client bạn đang chạy trong đó**. Người dùng không phải ghép repo hay chép cấu hình.
+Người đọc tài liệu này là một agent chạy được lệnh trên máy Windows của người dùng, hoặc chính người dùng. Việc cần làm: dựng ứng dụng từ một commit cố định của repo này, cài vào hồ sơ người dùng, mở nó, rồi nối hai máy chủ MCP của nó với **client mà người dùng sẽ trò chuyện**. Người dùng không phải ghép repo hay chép cấu hình.
 
-Cần Windows 10 hoặc 11 x64, Git, mạng, khoảng 5 GB trống lúc dựng, và một trong hai client đã đăng nhập. Không cần quyền quản trị, Visual Studio, WSL, Rust, Node hay npm có sẵn. Không cần client còn lại.
+| Người dùng trò chuyện ở đâu | `-Client` |
+|---|---|
+| Claude Desktop, cửa sổ trò chuyện | `desktop` |
+| Claude Code, dòng lệnh | `claude` |
+| Codex CLI | `codex` |
+
+Dùng nhiều client thì chạy Setup với một client, rồi `Connect` với từng client còn lại. Chúng dùng chung một kho.
+
+Cần Windows 10 hoặc 11 x64, Git, mạng, khoảng 5 GB trống lúc dựng, và một trong ba client đã đăng nhập. Không cần quyền quản trị, Visual Studio, WSL, Rust, Node hay npm có sẵn. Không cần các client khác.
 
 ## Luật cho agent
 
 - Dùng đúng commit mà người dùng đưa, đủ 40 ký tự. Không tự chọn nhánh mới nhất.
 - Không đổi ExecutionPolicy, không dùng `-ExecutionPolicy Bypass`, không gỡ dấu tệp tải về, không tắt hay thêm ngoại lệ cho Defender, SmartScreen, Smart App Control. Bị chặn thì **dừng** và báo nguyên văn câu lỗi cho người dùng.
 - Không dùng tệp ZIP vòng 6 đã bị Chrome chặn hay artifact `cach-ly-chua-duyet`. Bộ cài cũng từ chối chúng.
-- Không tự sửa tệp cấu hình của client. Bộ cài thêm và gỡ hai mục bằng lệnh `mcp` của chính client, và in ra điều nó đã làm.
+- Không tự sửa tệp cấu hình của client. Bộ cài thêm và gỡ đúng hai mục: với Claude Code và Codex bằng lệnh `mcp` của chính nó; với Claude Desktop, vốn không có lệnh nào, bằng cách sửa hai mục trong `claude_desktop_config.json` sau khi sao lưu.
+- Không gỡ biến `__PSLockdownPolicy`, không mở một PowerShell khác để tránh chế độ khóa.
 - Không bấm nút duyệt bản vẽ thay người dùng.
 - Kết quả của bộ cài ở dòng cuối: `KẾT QUẢ: PASS`, `FAIL` hoặc `BLOCKED`, mã thoát 0, 1, 3. `BLOCKED` là thiếu điều kiện: báo người dùng, đừng tìm đường vòng.
 
@@ -27,6 +36,14 @@ Get-ExecutionPolicy
   - Người dùng tự gõ `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Lệnh này cho phép mọi script viết trên máy và mọi script tải về có chữ ký, chỉ với tài khoản của họ. Agent không gõ thay, trừ khi người dùng đã hiểu và bảo làm.
 - Không đổi được vì máy do cơ quan quản lý: dừng, người dùng hỏi quản trị viên.
 
+PowerShell bị khóa ở `ConstrainedLanguage` (App Control, AppLocker, hoặc biến `__PSLockdownPolicy`) thì bộ cài vẫn chạy được trong chế độ đó, và Doctor nói ra. Không cần và không nên mở khóa. Chính sách App Control thật có thể chặn cả tệp `.exe` chưa ký mà bộ cài vừa dựng: nếu thế thì dừng và báo nguyên văn.
+
+## Nối Claude Desktop: chạy lệnh từ PowerShell mở ở menu Start
+
+Bản `.msix` của Claude Desktop chạy trong một gói. Lệnh chạy từ bên trong gói đó mà tạo thư mục mới trong AppData thì Windows giấu thư mục khỏi mọi chương trình khác. Setup nhận ra việc này và dừng trước khi tải gì; khi ấy người dùng mở PowerShell từ menu Start và chạy lại đúng lệnh.
+
+Claude Desktop phải được mở ít nhất một lần trước đó, để có tệp cấu hình.
+
 ## Đường 1: chưa có ứng dụng, dựng từ mã nguồn
 
 Thay `<SHA>` bằng commit được đưa. Chọn nơi để mã nguồn mà người dùng đồng ý; dưới đây là thư mục đang đứng.
@@ -43,16 +60,18 @@ git -C hardware-studio -c core.longpaths=true checkout --detach <SHA>
 Set-Location hardware-studio
 ```
 
-Dưới đây dùng `codex`. Nếu bạn là Claude Code thì thay bằng `claude`. Doctor chỉ đọc, không ghi gì:
+Đã có thư mục `hardware-studio` từ lần trước thì đứng trong đó, chạy `git fetch origin <SHA>` rồi `git -c core.longpaths=true checkout --detach <SHA>`, không cần clone lại.
+
+Dưới đây dùng `claude`. Thay bằng `desktop` hoặc `codex` theo bảng ở đầu trang. Doctor chỉ đọc, không ghi gì:
 
 ```powershell
-.\apps\hardware-demo\personal.ps1 -Action Doctor -Client codex
+.\apps\hardware-demo\personal.ps1 -Action Doctor -Client claude
 ```
 
 Setup tải công cụ, dựng, thử, cài, mở và nối. Lần đầu mất khoảng 6 đến 9 phút trên máy thử ([số đo](docs/round7.1-results.md)), máy ở nhà có thể lâu hơn, nên chạy nền hoặc đặt hạn giờ dài. Bị ngắt giữa chừng thì chạy lại đúng lệnh này; phần đã xong không làm lại.
 
 ```powershell
-.\apps\hardware-demo\personal.ps1 -Action Setup -Client codex
+.\apps\hardware-demo\personal.ps1 -Action Setup -Client claude
 ```
 
 Codex chạy lệnh trong sandbox: lệnh này cần mạng và cần ghi vào `%LOCALAPPDATA%`, nên hãy xin người dùng duyệt chạy ngoài sandbox. Từ Git Bash, gọi `powershell -NoProfile -File apps/hardware-demo/personal.ps1 -Action Setup -Client claude`.
@@ -60,7 +79,7 @@ Codex chạy lệnh trong sandbox: lệnh này cần mạng và cần ghi vào `
 Kiểm lại bất cứ lúc nào:
 
 ```powershell
-.\apps\hardware-demo\personal.ps1 -Action Verify -Client codex
+.\apps\hardware-demo\personal.ps1 -Action Verify -Client claude
 ```
 
 ## Đường 2: đã có ứng dụng trên máy
@@ -68,26 +87,26 @@ Kiểm lại bất cứ lúc nào:
 Đã từng chạy Setup thì chỉ cần Verify; thiếu cấu hình thì Connect:
 
 ```powershell
-.\apps\hardware-demo\personal.ps1 -Action Connect -Client codex
+.\apps\hardware-demo\personal.ps1 -Action Connect -Client claude
 ```
 
 Thư mục ứng dụng được chép sang chỗ khác thì chỉ đường dẫn. Đường này không cần và không kiểm Rust hay npm:
 
 ```powershell
-.\apps\hardware-demo\personal.ps1 -Action Setup -Client codex -AppRoot "D:\Ứng dụng\Hardware-Studio-AI"
+.\apps\hardware-demo\personal.ps1 -Action Setup -Client claude -AppRoot "D:\Ứng dụng\Hardware-Studio-AI"
 ```
 
 Chỉ nhận bản do bộ cài trên chính máy này đã dựng: có biên nhận, còn nguyên từng byte. Bản từ máy khác hoặc không rõ nguồn thì bị từ chối; dùng đường 1.
 
 ## Bước cuối: chứng minh chính client gọi được
 
-Client chỉ nạp MCP khi mở phiên. Sau Setup hoặc Connect, đưa người dùng câu mà bộ cài in ra ở "BƯỚC CUỐI": mở lại client ở thư mục nào, và dán câu gì. Trong phiên mới, gọi bốn công cụ chỉ đọc: `cad_capabilities`, `cad_list_projects` của `hardware-studio-cad`; `lab_capabilities`, `lab_list_presets` của `hardware-studio-lab`. `dataFolder` phải đúng thư mục mà Verify in ra. Được cả bốn thì báo `OWNER_CONNECTED: PASS`. Đừng báo thế khi chỉ có bộ cài gọi được.
+Client chỉ nạp MCP khi mở phiên. Riêng Claude Desktop phải **thoát hẳn**: chuột phải vào biểu tượng cạnh đồng hồ, chọn Quit, rồi mở lại; đóng cửa sổ thì nó vẫn chạy ngầm. Sau Setup hoặc Connect, đưa người dùng câu mà bộ cài in ra ở "BƯỚC CUỐI": mở lại client ở thư mục nào, và dán câu gì. Trong phiên mới, gọi bốn công cụ chỉ đọc: `cad_capabilities`, `cad_list_projects` của `hardware-studio-cad`; `lab_capabilities`, `lab_list_presets` của `hardware-studio-lab`. `dataFolder` phải đúng thư mục mà Verify in ra. Được cả bốn thì báo `OWNER_CONNECTED: PASS`. Đừng báo thế khi chỉ có bộ cài gọi được.
 
 | Tầng | Ai chứng minh |
 |---|---|
 | `PERSONAL_BUILD` | Bộ cài: dựng từ đúng cặp commit, từng tệp đúng mã băm |
 | `MCP_SMOKE` | Bộ cài, qua MCP SDK: hai máy chủ trả lời, cùng kho với giao diện |
-| `CLIENT_CONFIG` | Chính client đọc lại đúng hai mục |
+| `CLIENT_CONFIG` | Claude Code, Codex: chính client đọc lại đúng hai mục. Claude Desktop: chỉ là tệp cấu hình có đúng hai mục, chưa phải nó đã nạp |
 | `OWNER_CONNECTED` | Chỉ phiên thật của người dùng |
 | `TRIAL`, `PUBLIC` | Giao cho người khác. Đang `BLOCKED`, không liên quan tới máy cá nhân |
 
@@ -133,10 +152,14 @@ Có đặt `HARDWARE_STUDIO_DATA` thì dữ liệu theo biến đó, và bộ c�
 | Thấy gì | Làm gì |
 |---|---|
 | "running scripts is disabled", "is not digitally signed" | PowerShell trên máy này chặn script. Dừng và làm theo [mục đầu](#trước-hết-máy-có-cho-chạy-script-powershell-không): người dùng quyết định |
+| "PowerShell ... bi khoa o che do ConstrainedLanguage" | Chỉ là ghi chú. Bộ cài chạy tiếp được, đừng mở khóa |
+| "dang chay ben trong goi cua Claude Desktop" | Mở PowerShell từ menu Start, chạy lại đúng lệnh đó |
+| "Claude Desktop đã cài nhưng chưa mở lần nào" | Mở nó một lần, đăng nhập, rồi chạy lại |
+| Claude Desktop không thấy hai máy chủ | Chạy Verify. Mục đã mất thì thoát hẳn Claude Desktop rồi Connect. Mục còn thì xem Settings, Developer; nhật ký ở `%LOCALAPPDATA%\Claude\logs\mcp.log`. Máy do cơ quan quản lý có thể đã tắt MCP cục bộ |
 | Smart App Control, Defender hoặc quản trị viên chặn một tệp `.exe` | Dừng, báo nguyên văn. Đừng dựng lại nhiều lần để thử vận may |
 | "Không ghi đè cấu hình có sẵn" | Đã có mục cùng tên trỏ chương trình khác. Người dùng xem và tự gỡ nếu không cần |
 | "Bản … không còn nguyên" | Chạy lại Setup. Nó dựng bản thay cạnh bản hỏng |
-| "Nếu Claude Code hoặc Codex còn mở với bản cũ" | Đóng các phiên đó rồi chạy lại |
+| "Nếu Claude hoặc Codex còn mở với bản cũ" | Đóng các phiên đó rồi chạy lại |
 | "Không tải được" | Mạng hoặc proxy. Chạy lại sau |
 | "Không thấy lệnh claude/codex trong PATH" | Cần bản dòng lệnh của client đó |
 | Trang không mở | `Start`, rồi đọc cửa sổ dòng lệnh của ứng dụng |
@@ -153,5 +176,6 @@ Chạy Disconnect, bấm "Tắt ứng dụng" trên trang, rồi đưa người 
 
 - Đã thử trên Windows Server 2025 của GitHub Actions, trong hồ sơ người dùng tạm, không đăng nhập client. Chưa có ai chạy trên Windows 10 hoặc 11 thật.
 - Đã thử với Claude Code 2.1.358 và Codex CLI 0.180.0. Bản khác thì Doctor ghi chú.
-- Ứng dụng không gọi mạng ngoài và không gọi AI. Khi bạn đưa ảnh bản vẽ cho Claude Code hay Codex thì chính client đó gửi ảnh cho nhà cung cấp của nó.
+- Claude Desktop: đã mở bản `.msix` chính thức trên máy thử và thấy nó giữ nguyên hai mục sau khi tắt và mở lại. Máy thử không đăng nhập nên **chưa ai thấy nó nạp và gọi hai máy chủ**. Chưa thử tab Code và Cowork.
+- Ứng dụng không gọi mạng ngoài và không gọi AI. Khi bạn đưa ảnh bản vẽ cho Claude hay Codex thì chính client đó gửi ảnh cho nhà cung cấp của nó.
 - Chưa duyệt thì chưa lưu mốc, chưa xuất được. Giới hạn của nút duyệt: [README của ứng dụng](apps/hardware-demo/README.md#duyệt-nằm-ở-cad3d).

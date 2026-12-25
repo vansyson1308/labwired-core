@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
-// Thêm và gỡ đúng hai mục MCP của ứng dụng, bằng lệnh `mcp add`, `mcp remove` của chính
-// Claude Code hoặc Codex CLI. Không tự viết vào tệp cấu hình. Mục cùng tên mà không chứng minh
-// được là của ứng dụng thì để yên và dừng. Không in nội dung cấu hình: trong đó có thể có khóa.
+// Thêm và gỡ đúng hai mục MCP của ứng dụng. Claude Code và Codex CLI: bằng lệnh `mcp add`,
+// `mcp remove` của chính nó. Claude Desktop không có lệnh nào như vậy, nên bộ cài sửa đúng hai
+// mục trong tệp cấu hình của nó và giữ mọi thứ khác. Mục cùng tên mà không chứng minh được là
+// của ứng dụng thì để yên và dừng. Không in nội dung cấu hình: trong đó có thể có khóa.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { NAMES, TRIED, readGet, sameServer } from '../clients.mjs';
+import { DESKTOP_FILE, desktopEntry, desktopFiles, desktopPackages, readDesktop } from '../desktop.mjs';
 import { Stop, onlyMe, windows } from './place.mjs';
 
 const plain = (text) => (windows ? text.toLowerCase().replaceAll('/', '\\') : text);
@@ -37,6 +39,15 @@ function run(program, args, cwd) {
     execFile(file, list, { cwd, timeout: 90000, windowsHide: true, windowsVerbatimArguments: batch, encoding: 'utf8', maxBuffer: 1 << 24 }, (error, stdout, stderr) => done({ code: error ? (error.code ?? 'dừng') : 0, stdout, stderr }));
   });
 }
+
+/** Mục đang có so với mục cần có. `owned` là các thư mục và lệnh đã biết là của ứng dụng. */
+function compare(k, seen, servers, owned) {
+  if (sameServer(seen, servers[k])) return { status: 'same' };
+  const was = owned.entries?.[k];
+  const mine = owned.roots.some((r) => seen.command && inside(seen.command, r)) || (was && sameServer({ ...seen, enabled: true }, was));
+  return { status: mine ? 'ours' : 'foreign', command: seen.command, enabled: seen.enabled };
+}
+const digest = (rest) => createHash('sha256').update(JSON.stringify(rest)).digest('hex');
 
 export class Client {
   /** @param {{name: 'claude'|'codex', cwd: string, env?: object}} options `cwd` phải nằm ngoài mọi dự án, để chỉ thấy cấu hình của người dùng */
@@ -71,12 +82,7 @@ export class Client {
       if (code !== 0) { out[k] = /no mcp server/i.test(stdout + stderr) ? { status: 'none' } : { status: 'unknown', say: `${this.name} mcp get trả mã ${code}` }; continue; }
       let seen;
       try { seen = readGet(this.name, stdout); } catch { out[k] = { status: 'unknown', say: 'không đọc được câu trả lời' }; continue; }
-      if (sameServer(seen, servers[k])) out[k] = { status: 'same' };
-      else {
-        const was = owned.entries?.[k];
-        const mine = owned.roots.some((r) => seen.command && inside(seen.command, r)) || (was && sameServer({ ...seen, enabled: true }, was));
-        out[k] = { status: mine ? 'ours' : 'foreign', command: seen.command, enabled: seen.enabled };
-      }
+      out[k] = compare(k, seen, servers, owned);
     }
     return out;
   }
@@ -94,7 +100,7 @@ export class Client {
       const all = JSON.parse(readFileSync(this.file, 'utf8')).mcpServers ?? {};
       rest = Object.entries(all).filter(([name]) => !mine.includes(name)).sort(([a], [b]) => (a < b ? -1 : 1));
     }
-    return createHash('sha256').update(JSON.stringify(rest)).digest('hex');
+    return digest(rest);
   }
 
   backup(folder) {
@@ -115,6 +121,72 @@ export class Client {
     if (code !== 0) throw new Stop(`${this.name} không gỡ được ${NAMES[k]} (mã ${code}).`, 'FAIL');
   }
 }
+
+/** Claude Desktop, cùng các việc như trên nhưng làm trên tệp cấu hình của nó. */
+export class Desktop {
+  constructor({ env = process.env } = {}) {
+    Object.assign(this, { name: 'desktop', env, files: desktopFiles(env) });
+    this.program = this.files[0] ?? null;
+  }
+
+  get tried() { return TRIED.desktop; }
+
+  /** Vì sao chưa làm được. Có cài mà chưa mở lần nào thì chưa có tệp cấu hình để thêm vào. */
+  get missing() {
+    const local = this.env.LOCALAPPDATA ?? '';
+    const installed = existsSync(join(local, 'AnthropicClaude')) || desktopPackages(this.env).length > 0;
+    return installed ? 'Claude Desktop đã cài nhưng chưa mở lần nào, nên chưa có tệp cấu hình. Mở nó một lần, đăng nhập, rồi chạy lại.' : `Không thấy Claude Desktop trên tài khoản Windows này: không có ${DESKTOP_FILE} ở nơi nào nó dùng.`;
+  }
+
+  #read(file) {
+    try { return readDesktop(file); } catch { throw new Stop(`${file} không đọc được dưới dạng cấu hình của Claude Desktop. Không đoán và không ghi đè. Mở Claude Desktop, Settings, Developer, Edit Config để xem.`); }
+  }
+
+  async look(servers, owned) {
+    const out = {};
+    const all = this.files.map((f) => this.#read(f));
+    for (const k of ['cad', 'lab']) {
+      const each = all.map((a) => { const seen = desktopEntry(a, NAMES[k]); return seen ? compare(k, seen, servers, owned) : { status: 'none' }; });
+      const one = ['none', 'same'].find((s) => each.every((e) => e.status === s));
+      // Nhiều tệp mà không giống nhau: ghi lại cả hai mục ở mọi tệp.
+      out[k] = one ? { status: one } : each.find((e) => e.status === 'foreign') ?? each.find((e) => e.status === 'ours') ?? { status: 'ours' };
+    }
+    return out;
+  }
+
+  async others() {
+    const mine = Object.values(NAMES);
+    return digest(this.files.map((f) => Object.entries(this.#read(f).mcpServers ?? {}).filter(([name]) => !mine.includes(name))));
+  }
+
+  backup(folder) {
+    const kept = this.files.map((file, i) => {
+      const to = join(folder, `desktop-${i + 1}-${DESKTOP_FILE}`);
+      copyFileSync(file, to);
+      onlyMe(to);
+      return to;
+    });
+    return kept.join(', ') || null;
+  }
+
+  /** Đọc ngay trước khi ghi, ghi ra tệp bên cạnh rồi đổi tên: không lúc nào có tệp dở dang. */
+  #edit(change) {
+    for (const link of this.files) {
+      const file = realpathSync(link);
+      const all = this.#read(file);
+      change(all);
+      const half = `${file}.hardware-studio`;
+      writeFileSync(half, `${JSON.stringify(all, null, 2)}\n`);
+      chmodSync(half, statSync(file).mode);
+      renameSync(half, file);
+    }
+  }
+
+  async add(k, { command, args }) { this.#edit((all) => { all.mcpServers = { ...all.mcpServers, [NAMES[k]]: { command, args } }; }); }
+  async remove(k) { this.#edit((all) => { delete all.mcpServers?.[NAMES[k]]; }); }
+}
+
+export const clientOf = (options) => (options.name === 'desktop' ? new Desktop(options) : new Client(options));
 
 /** Mục nào chặn việc ghi. Nói tên và chương trình, không nói tham số vì có thể có khóa. */
 export function conflicts(name, seen) {

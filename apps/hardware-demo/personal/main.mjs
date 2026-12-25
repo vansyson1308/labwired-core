@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Bộ cài cá nhân. personal.ps1 tìm hoặc tải Node đã khóa mã băm rồi gọi tệp này:
 //
-//   node main.mjs --action Doctor|Setup|Verify|Start|Connect|Disconnect|Rollback --client codex|claude [--app-root THƯ_MỤC]
+//   node main.mjs --action Doctor|Setup|Verify|Start|Connect|Disconnect|Rollback --client codex|claude|desktop [--app-root THƯ_MỤC]
 //
 // Mã thoát: 0 đạt, 1 hỏng, 3 thiếu điều kiện (BLOCKED). Hướng dẫn: PERSONAL-SETUP.md.
 import { createHash } from 'node:crypto';
@@ -12,14 +12,14 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { NAMES } from '../clients.mjs';
 import { check, inspect, LAUNCHER, open, runsFrom, running, quit, smoke } from './app.mjs';
-import { Client, conflicts } from './client.mjs';
+import { clientOf as makeClient, conflicts } from './client.mjs';
 import { Place, Stop, copyTree, windows } from './place.mjs';
 import { defender } from './scan.mjs';
 import { REPO, build, hasGit, pair, programs } from './source.mjs';
 
 const ACTIONS = ['Doctor', 'Setup', 'Verify', 'Start', 'Connect', 'Disconnect', 'Rollback'];
-const CLIENTS = ['codex', 'claude'];
-const LABEL = { codex: 'Codex CLI', claude: 'Claude Code' };
+const CLIENTS = ['codex', 'claude', 'desktop'];
+const LABEL = { codex: 'Codex CLI', claude: 'Claude Code', desktop: 'Claude Desktop' };
 const pick = (list, value) => list.find((a) => a.toLowerCase() === String(value).toLowerCase());
 
 let log;
@@ -38,14 +38,14 @@ async function stage(name, work) {
 /** Từng tầng một, không gộp. Tầng không chạy trong lệnh này thì không nói đạt. */
 const layers = {
   PERSONAL_BUILD: 'không kiểm trong lệnh này', MCP_SMOKE: 'không kiểm trong lệnh này', CLIENT_CONFIG: 'không kiểm trong lệnh này',
-  OWNER_CONNECTED: 'CHƯA THỬ. Chỉ đạt khi chính phiên Claude Code hoặc Codex của chủ máy gọi được công cụ',
+  OWNER_CONNECTED: 'CHƯA THỬ. Chỉ đạt khi chính phiên Claude Code, Claude Desktop hoặc Codex của chủ máy gọi được công cụ',
   TRIAL: 'BLOCKED, không cần cho máy cá nhân', PUBLIC: 'BLOCKED, không cần cho máy cá nhân',
 };
 const showSteps = (steps) => { for (const s of steps) say(`  ${s.ok ? 'PASS' : 'FAIL'}  ${s.name}: ${s.say}`); };
 
 const place = new Place();
 const outside = () => (existsSync(place.home) ? place.home : tmpdir()); // ngoài mọi dự án
-const clientOf = (name) => new Client({ name, cwd: outside() });
+const clientOf = (name) => makeClient({ name, cwd: outside() });
 /** Những gì đã biết là của ứng dụng: thư mục versions, các bản đã ghi nhận, và mục bộ cài đã thêm. */
 const owned = (state, name) => ({ roots: [place.versions, ...[state.current, state.previous].filter(Boolean).map((v) => v.root)], entries: state.clients[name] });
 const serversOf = async (root, data) => (await check(root, ['lenh'], data)).servers;
@@ -62,11 +62,19 @@ function describe(v, title = 'Bản đang dùng') {
 
 async function needClient(name) {
   const client = clientOf(name);
+  if (name === 'desktop') {
+    if (!client.program) throw new Stop(client.missing);
+    for (const f of client.files) say(`${LABEL[name]}, cấu hình: ${f}`);
+    return client;
+  }
   const version = await client.version();
-  if (!version) throw new Stop(client.program ? `${client.program} có đó nhưng không trả phiên bản.` : `Không thấy lệnh ${name} trong PATH. Cần chính ${LABEL[name]} dạng dòng lệnh; client còn lại không cần.`);
+  if (!version) throw new Stop(client.program ? `${client.program} có đó nhưng không trả phiên bản.` : `Không thấy lệnh ${name} trong PATH. Cần chính ${LABEL[name]} dạng dòng lệnh; các client khác không cần.`);
   say(`${LABEL[name]} ${version}${version === client.tried ? '' : `, bộ cài đã thử với ${client.tried}`}: ${client.program}`);
   return client;
 }
+
+/** Claude Desktop không có lệnh để hỏi nó đọc được gì, nên với nó chỉ nói được về tệp. */
+const rightConfig = (name) => (name === 'desktop' ? `Tệp cấu hình của ${LABEL[name]} có đúng hai mục ${NAMES.cad}, ${NAMES.lab}. Chưa chứng minh nó đã nạp` : `${LABEL[name]} đọc đúng hai mục ${NAMES.cad}, ${NAMES.lab}`);
 
 /** Đặt hai mục trỏ đúng `root`. Đúng rồi thì không ghi. Trả true nếu có ghi. */
 async function connect(name, root, data, client) {
@@ -76,7 +84,7 @@ async function connect(name, root, data, client) {
   const servers = await serversOf(root, data);
   const seen = await client.look(servers, owned(state, name));
   const bad = conflicts(name, seen);
-  if (bad.length) throw new Stop(`Không ghi đè cấu hình có sẵn:\n- ${bad.join('\n- ')}\nChủ máy xem mục đó bằng: ${name} mcp get ${NAMES.cad}. Nếu không cần nữa thì tự gỡ, rồi chạy lại.`);
+  if (bad.length) throw new Stop(`Không ghi đè cấu hình có sẵn:\n- ${bad.join('\n- ')}\nChủ máy xem mục đó ${name === 'desktop' ? 'trong Claude Desktop, Settings, Developer' : `bằng: ${name} mcp get ${NAMES.cad}`}. Nếu không cần nữa thì tự gỡ, rồi chạy lại.`);
   const todo = ['cad', 'lab'].filter((k) => seen[k].status !== 'same');
   if (todo.length) {
     const before = await client.others();
@@ -96,7 +104,7 @@ async function connect(name, root, data, client) {
     if (before && await client.others() !== before) throw new Stop(`Các mục MCP khác của ${LABEL[name]} đã đổi trong lúc ghi.${kept ? ` So với bản cũ ở ${kept}.` : ''}`, 'FAIL');
   }
   place.save({ clients: { ...place.state.clients, [name]: servers } });
-  layers.CLIENT_CONFIG = `PASS. ${LABEL[name]} đọc đúng hai mục ${NAMES.cad}, ${NAMES.lab}${todo.length ? '' : ', không cần ghi lại'}`;
+  layers.CLIENT_CONFIG = `PASS. ${rightConfig(name)}${todo.length ? '' : ', không cần ghi lại'}`;
   at = null;
   return todo.length > 0;
 }
@@ -104,7 +112,10 @@ async function connect(name, root, data, client) {
 function next(name, data) {
   say('');
   say('BƯỚC CUỐI, cần một phiên mới để nạp MCP:');
-  say(`  Mở lại ${LABEL[name]} tại: ${REPO}`);
+  if (name === 'desktop') {
+    say('  Thoát hẳn Claude Desktop: bấm chuột phải vào biểu tượng của nó cạnh đồng hồ, chọn Quit. Đóng cửa sổ thì nó vẫn chạy ngầm và không nạp cấu hình mới.');
+    say('  Mở lại, tạo cuộc trò chuyện mới. Nếu không thấy hai máy chủ, chạy Verify: nó nói mục còn hay đã mất.');
+  } else say(`  Mở lại ${LABEL[name]} tại: ${REPO}`);
   say(`  Rồi dán: Chỉ đọc, không tạo gì: gọi cad_capabilities và cad_list_projects của ${NAMES.cad}, lab_capabilities và lab_list_presets của ${NAMES.lab}; xác nhận dataFolder là ${join(data, 'workspaces', 'v1', 'cad')} rồi báo OWNER_CONNECTED.`);
 }
 
@@ -290,9 +301,17 @@ async function doctor(name, asked) {
   }
   say('Client');
   const client = clientOf(name);
-  const version = await client.version();
-  if (version) row(version === client.tried ? 'OK' : 'CHÚ Ý', `${LABEL[name]} ${version}${version === client.tried ? '' : `; đã thử với ${client.tried}`}: ${client.program}`);
-  else row('THIẾU', `Không chạy được lệnh ${name}. Client còn lại không cần.`);
+  let found;
+  if (name === 'desktop') {
+    found = client.files.length > 0;
+    for (const f of client.files) row('OK', `${LABEL[name]}, cấu hình: ${f}`);
+    if (!found) row('THIẾU', client.missing);
+  } else {
+    const version = await client.version();
+    found = Boolean(version);
+    if (version) row(version === client.tried ? 'OK' : 'CHÚ Ý', `${LABEL[name]} ${version}${version === client.tried ? '' : `; đã thử với ${client.tried}`}: ${client.program}`);
+    else row('THIẾU', `Không chạy được lệnh ${name}. Các client khác không cần.`);
+  }
   say(asked ? 'Ứng dụng được đưa' : 'Ứng dụng đã cài');
   let v = null;
   const root = asked ? resolve(asked) : state.current?.root;
@@ -321,7 +340,7 @@ async function doctor(name, asked) {
   row('OK', `${data}${existsSync(join(data, 'workspaces')) ? ', đã có kho thiết kế, sẽ được giữ' : ', chưa có gì'}`);
   const app = await running(data);
   row('OK', app ? `Ứng dụng đang mở tại ${app.url}, từ ${app.state.connect.servers.cad.command}` : 'Ứng dụng chưa mở. Cổng do Windows cấp mỗi lần mở, chỉ ở 127.0.0.1, nên không giành cổng với chương trình khác');
-  if (version) {
+  if (found) {
     say(`Cấu hình MCP của ${LABEL[name]}, sẽ làm khi Setup hoặc Connect`);
     const servers = v ? await serversOf(v.root, data) : { cad: { command: '', args: [] }, lab: { command: '', args: [] } };
     const seen = await client.look(servers, owned(state, name));
@@ -344,8 +363,8 @@ async function main() {
   const action = pick(ACTIONS, values.action);
   const client = values.client === undefined ? undefined : pick(CLIENTS, values.client);
   if (!action) throw new Stop(`-Action phải là một trong ${ACTIONS.join(', ')}.`);
-  if (values.client !== undefined && !client) throw new Stop('-Client phải là codex hoặc claude.');
-  if (!client && !['Start', 'Rollback'].includes(action)) throw new Stop('Cần -Client codex hoặc -Client claude: đúng client đang dùng.');
+  if (values.client !== undefined && !client) throw new Stop('-Client phải là codex, claude hoặc desktop.');
+  if (!client && !['Start', 'Rollback'].includes(action)) throw new Stop('Cần -Client claude, desktop hoặc codex: đúng client đang dùng.');
   const asked = values['app-root'];
   if (action === 'Doctor') return doctor(client, asked);
   const folder = place.folder('nhat-ky-cai');
@@ -367,7 +386,7 @@ async function main() {
       const c = await needClient(client);
       const seen = await c.look(await serversOf(v.root, data), owned(place.state, client));
       if (Object.values(seen).some((s) => s.status !== 'same')) { layers.CLIENT_CONFIG = 'FAIL'; throw new Stop(`${LABEL[client]} chưa có đủ hai mục đúng (${Object.entries(seen).map(([k, s]) => `${NAMES[k]}: ${s.status}`).join(', ')}). Chạy Connect.`, 'FAIL'); }
-      layers.CLIENT_CONFIG = `PASS. ${LABEL[client]} đọc đúng hai mục`;
+      layers.CLIENT_CONFIG = `PASS. ${rightConfig(client)}`;
       describe(v);
       next(client, data);
     }

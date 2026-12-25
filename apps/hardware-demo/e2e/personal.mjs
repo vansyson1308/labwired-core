@@ -3,8 +3,9 @@
 // đúng một client và không có Node, Rust hay npm trong PATH. Trên Windows gọi personal.ps1 bằng
 // PowerShell 5.1 và 7; trên hệ khác gọi thẳng main.mjs, chỉ để thử kịch bản.
 //
-//   node personal.mjs REPO THƯ_MỤC_RA codex|claude THƯ_MỤC_CÓ_LỆNH_CLIENT
+//   node personal.mjs REPO THƯ_MỤC_RA codex|claude|desktop THƯ_MỤC_CÓ_LỆNH_CLIENT
 //
+// desktop là Claude Desktop: không có lệnh nào, chỉ có tệp cấu hình, nên thư mục lệnh để trống.
 // REPO là một bản clone sạch; phép thử clone lại nó và chỉ commit trong bản clone của mình.
 // Không đăng nhập, không gọi AI: OWNER_CONNECTED phải luôn là CHƯA THỬ.
 import assert from 'node:assert/strict';
@@ -82,10 +83,23 @@ function ask(...args) {
   const [file, list] = windows ? [process.env.ComSpec, ['/d', '/s', '/c', `"${[at, ...args].map((a) => `"${a}"`).join(' ')}"`]] : [at, args];
   try { return { code: 0, said: execFileSync(file, list, { cwd: user, env, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: windows, stdio: ['ignore', 'pipe', 'pipe'] }) }; } catch (error) { return { code: error.status, said: `${error.stdout}${error.stderr}` }; }
 }
+const desktop = client === 'desktop';
 const scope = client === 'claude' ? ['--scope', 'user'] : [];
-const configFile = client === 'claude' ? join(user, '.claude.json') : join(user, '.codex', 'config.toml');
-const mcpPart = () => { const text = readFileSync(configFile, 'utf8'); return client === 'claude' ? JSON.stringify(JSON.parse(text).mcpServers) : text; };
-const entry = (k) => ask('mcp', 'get', `hardware-studio-${k}`);
+// Chỗ của bản .msix trên máy mới, đo bằng hardware-studio-desktop.yml.
+const configFile = { claude: join(user, '.claude.json'), codex: join(user, '.codex', 'config.toml'), desktop: windows ? join(local, 'Claude-Data', 'claude_pzs8sxrjxfjjc', 'claude_desktop_config.json') : join(env.APPDATA, 'Claude', 'claude_desktop_config.json') }[client];
+const mcpPart = () => { const text = readFileSync(configFile, 'utf8'); return client === 'codex' ? text : JSON.stringify(JSON.parse(text).mcpServers); };
+const change = (work) => { const all = JSON.parse(readFileSync(configFile, 'utf8')); all.mcpServers ??= {}; work(all.mcpServers); writeFileSync(configFile, JSON.stringify(all)); };
+/** Việc người dùng tự làm với cấu hình, không qua bộ cài. */
+const theirs = desktop ? {
+  add: (name, command, ...args) => change((m) => { m[name] = { command, args, ...(name === 'cua-nguoi-dung' && { env: { KEY } }) }; }),
+  remove: (name) => change((m) => { delete m[name]; }),
+  get: (name) => { const s = JSON.parse(readFileSync(configFile, 'utf8')).mcpServers?.[name]; return s ? { code: 0, said: JSON.stringify(s) } : { code: 1, said: '' }; },
+} : {
+  add: (name, command, ...args) => { const key = name !== 'cua-nguoi-dung' ? [name] : client === 'claude' ? [name, '-e', `KEY=${KEY}`] : ['--env', `KEY=${KEY}`, name]; assert.equal(ask('mcp', 'add', ...scope, ...key, '--', command, ...args).code, 0); },
+  remove: (name) => ask('mcp', 'remove', ...scope, name),
+  get: (name) => ask('mcp', 'get', name),
+};
+const entry = (k) => theirs.get(`hardware-studio-${k}`);
 const state = () => JSON.parse(readFileSync(join(base, 'ca-nhan.json'), 'utf8'));
 const lock = () => JSON.parse(readFileSync(join(base, 'dang-chay.json'), 'utf8'));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -102,18 +116,29 @@ async function store(work) {
   try { return await work(s); } finally { await s.close(); }
 }
 
-const real = [join(homedir(), '.claude.json'), join(homedir(), '.codex/config.toml')].map((f) => [f, existsSync(f) && sha256(readFileSync(f))]);
+const real = [join(homedir(), '.claude.json'), join(homedir(), '.codex/config.toml'), join(homedir(), 'AppData/Roaming/Claude/claude_desktop_config.json')].map((f) => [f, existsSync(f) && sha256(readFileSync(f))]);
 try {
   execFileSync('git', ['clone', '-q', '-c', 'core.longpaths=true', from, code]);
   git('remote', 'set-url', 'origin', 'https://github.com/vansyson1308/labwired-core.git');
   const first = git('rev-parse', 'HEAD');
-  assert.equal(ask('mcp', 'add', ...scope, ...(client === 'claude' ? ['cua-nguoi-dung', '-e', `KEY=${KEY}`] : ['--env', `KEY=${KEY}`, 'cua-nguoi-dung']), '--', 'chuong-trinh-khac').code, 0);
+  if (desktop) {
+    // Có thư mục mà chưa có tệp: đã cài nhưng chưa mở lần nào.
+    mkdirSync(dirname(configFile), { recursive: true });
+    await expect(3, 'Doctor');
+    writeFileSync(configFile, '{"preferences":{"cua":"Ân"}}');
+  }
+  theirs.add('cua-nguoi-dung', 'chuong-trinh-khac');
 
   // 1. Máy sạch, Doctor không để lại gì.
   const doctor = await expect(0, 'Doctor');
   assert.ok(doctor.said.includes(base), 'Đường dẫn có dấu bị in hỏng');
   assert.ok(!existsSync(base), 'Doctor đã ghi vào máy');
   await expect(3, 'Doctor', { who: other });
+  if (!desktop) await expect(3, 'Doctor', { who: 'desktop' });
+  // Windows đang khóa PowerShell, như máy của chủ dự án, thì mọi lệnh ở đây chạy trong chế độ đó.
+  const locked = process.env.KHOA_POWERSHELL === '1';
+  assert.equal(/bi khoa o che do ConstrainedLanguage/.test(doctor.said), locked, 'Doctor nói sai về khóa PowerShell');
+  report.locked = locked;
   await expect(3, 'Verify');
   for (const f of existsSync(base) ? readdirSync(base) : []) assert.equal(f, 'nhat-ky-cai');
   step('Doctor chỉ đọc; client vắng mặt thì nói thiếu; chưa cài thì Verify dừng');
@@ -132,8 +157,8 @@ try {
   assert.ok(!existsSync(join(base, 'dang-cai.json')), 'Khóa cài còn sót');
   assert.deepEqual(readdirSync(temp).filter((f) => f.startsWith('hardware-studio-')), [], 'Kho tạm còn sót');
   assert.deepEqual(readdirSync(join(base, 'versions')), [a.id]);
-  assert.match(ask('mcp', 'get', 'cua-nguoi-dung').said, /chuong-trinh-khac/);
-  step(`Cài từ mã nguồn trên máy chỉ có Git và ${client}`, `${setup.ms} ms`);
+  assert.match(theirs.get('cua-nguoi-dung').said, /chuong-trinh-khac/);
+  step(`Cài từ mã nguồn trên máy chỉ có Git và ${client}${locked ? ', PowerShell bị khóa' : ''}`, `${setup.ms} ms`);
 
   // 3. Chạy lại: không dựng lại, không thêm tiến trình, không ghi cấu hình.
   const [config, pid] = [mcpPart(), lock().pid];
@@ -160,21 +185,21 @@ try {
   const running = lock().pid;
   await expect(0, 'Disconnect');
   assert.deepEqual([entry('cad').code, entry('lab').code, alive(running)], [1, 1, true]);
-  assert.match(ask('mcp', 'get', 'cua-nguoi-dung').said, /chuong-trinh-khac/);
+  assert.match(theirs.get('cua-nguoi-dung').said, /chuong-trinh-khac/);
   assert.match((await expect(1, 'Verify')).said, /CLIENT_CONFIG: FAIL/);
   await expect(0, 'Connect', { shell: PS7 });
-  ask('mcp', 'remove', ...scope, 'hardware-studio-cad');
-  ask('mcp', 'add', ...scope, 'hardware-studio-cad', '--', join(base, 'versions', 'ban-cu', 'cad3d-mcp.exe'), '--data-dir', 'x');
+  theirs.remove('hardware-studio-cad');
+  theirs.add('hardware-studio-cad', join(base, 'versions', 'ban-cu', 'cad3d-mcp.exe'), '--data-dir', 'x');
   await expect(0, 'Connect');
   assert.equal(mcpPart().includes('ban-cu'), false);
-  ask('mcp', 'remove', ...scope, 'hardware-studio-lab');
-  ask('mcp', 'add', ...scope, 'hardware-studio-lab', '--', 'cua-ai-khac', KEY);
+  theirs.remove('hardware-studio-lab');
+  theirs.add('hardware-studio-lab', 'cua-ai-khac', KEY);
   const foreign = mcpPart();
   assert.match((await expect(3, 'Connect')).said, /CLIENT_CONFIG: BLOCKED/);
   await expect(0, 'Disconnect');
   assert.match(entry('lab').said, /cua-ai-khac/);
   assert.ok(foreign.includes('cua-ai-khac'));
-  ask('mcp', 'remove', ...scope, 'hardware-studio-lab');
+  theirs.remove('hardware-studio-lab');
   await expect(0, 'Connect');
   step('Ngắt không tắt ứng dụng; mục cũ của ứng dụng được thay; mục cùng tên của chương trình khác không bị đụng');
 
@@ -250,6 +275,14 @@ try {
   // 10. Gỡ: ngắt client, dữ liệu còn. Không đụng cấu hình thật của máy chạy thử.
   await expect(0, 'Disconnect');
   assert.ok(existsSync(join(base, 'workspaces/v1/cad/projects', `${plate.project}.json`)));
+  if (desktop) {
+    const { preferences, mcpServers } = JSON.parse(readFileSync(configFile, 'utf8'));
+    assert.deepEqual([preferences, Object.keys(mcpServers), mcpServers['cua-nguoi-dung'].env.KEY], [{ cua: 'Ân' }, ['cua-nguoi-dung'], KEY], 'Phần khác trong cấu hình Claude Desktop đã đổi');
+    assert.deepEqual(readdirSync(dirname(configFile)), ['claude_desktop_config.json'], 'Còn tệp ghi dở cạnh cấu hình');
+    writeFileSync(configFile, '{ hỏng');
+    await expect(3, 'Connect');
+    assert.equal(readFileSync(configFile, 'utf8'), '{ hỏng', 'Cấu hình không đọc được mà bị ghi đè');
+  }
   for (const [file, was] of real) assert.equal(existsSync(file) && sha256(readFileSync(file)), was, `${file} của máy chạy thử đã đổi`);
   step('Gỡ xong dự án còn nguyên; cấu hình thật của máy chạy thử không đổi');
   report.status = 'passed';

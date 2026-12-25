@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { NAMES } from '../clients.mjs';
 import { inspect } from '../personal/app.mjs';
-import { conflicts, lineOf } from '../personal/client.mjs';
+import { clientOf, conflicts, lineOf } from '../personal/client.mjs';
 import { Place, copyTree, installHome } from '../personal/place.mjs';
 import { verdict } from '../personal/scan.mjs';
 
@@ -24,6 +24,55 @@ test('personal.ps1 khóa đúng bản Node của build.mjs, và chỉ có chữ 
   assert.match(ps, /^[\x00-\x7e]*$/);
   // Không tự nới bảo vệ, không chạy mã tải về mà chưa so mã.
   assert.doesNotMatch(ps, /Set-ExecutionPolicy|Unblock-File|Invoke-Expression|\biex\b|RunAs|Add-MpPreference/i);
+});
+
+test('personal.ps1 chạy được khi PowerShell bị khóa ConstrainedLanguage, và không tìm cách thoát khóa', () => {
+  const ps = text('../personal.ps1').replace(/^\s*#.*$/gm, '');
+  // Chế độ đó cấm đặt thuộc tính và gọi phương thức của kiểu .NET, trừ khi đang ở FullLanguage.
+  const risky = ps.split('\n').filter((l) => /New-Object|Add-Type|\]::\w+\(|\]::\w+\s*=[^=]/.test(l));
+  for (const line of risky) assert.match(line, /if \(\$full\)|if \(\$encoding\)|SecurityProtocol/, line);
+  assert.match(ps, /if \(\$full\) \{\s*\[Net\.ServicePointManager\]::SecurityProtocol/);
+  assert.doesNotMatch(ps, /LanguageMode\s*=|env:__PSLockdownPolicy\s*=[^=]|Remove-Item Env:|SetEnvironmentVariable|-Version 2|InstallUtil/i);
+});
+
+test('Claude Desktop: chỉ đụng hai mục của ứng dụng, giữ mọi thứ khác, tệp không đọc được thì dừng', async () => {
+  const at = join(dir, 'máy');
+  const env = { APPDATA: join(at, 'Roaming'), LOCALAPPDATA: join(at, 'Local') };
+  const make = () => clientOf({ name: 'desktop', env });
+  assert.match(make().missing, /Không thấy Claude Desktop/);
+  const old = join(env.LOCALAPPDATA, 'Packages/Claude_abc/LocalCache/Roaming/Claude/claude_desktop_config.json');
+  const fresh = join(env.LOCALAPPDATA, 'Claude-Data/claude_abc/claude_desktop_config.json');
+  for (const f of [old, fresh]) mkdirSync(join(f, '..'), { recursive: true });
+  assert.deepEqual([make().program, /chưa mở lần nào/.test(make().missing)], [null, true]);
+  const theirs = { preferences: { a: 1 }, mcpServers: { khac: { command: 'x', env: { KEY: 'bi-mat' } } } };
+  writeFileSync(fresh, `\ufeff${JSON.stringify(theirs)}`);
+  writeFileSync(old, '{}');
+  const c = make();
+  assert.equal(c.files.length, 2);
+  const s = { cad: { command: join(dir, 'versions/b1/cad.exe'), args: ['--data-dir', 'C:\\Bé Ân'] }, lab: { command: 'node.exe', args: ['s.mjs'] } };
+  const owned = { roots: [join(dir, 'versions')], entries: undefined };
+  const status = async (client = c) => Object.values(await client.look(s, owned)).map((v) => v.status);
+  assert.deepEqual(await status(), ['none', 'none']);
+  const before = await c.others();
+  for (const k of ['cad', 'lab']) await c.add(k, s[k]);
+  assert.deepEqual([await status(), await c.others()], [['same', 'same'], before]);
+  const now = JSON.parse(readFileSync(fresh, 'utf8'));
+  assert.deepEqual([now.preferences, now.mcpServers.khac, now.mcpServers[NAMES.cad]], [theirs.preferences, theirs.mcpServers.khac, s.cad]);
+  // Claude Desktop ghi lại một tệp và làm mất một mục: phải thấy là chưa đúng.
+  writeFileSync(old, '{"mcpServers":{}}');
+  assert.deepEqual(await status(), ['ours', 'ours']);
+  writeFileSync(old, JSON.stringify({ mcpServers: { [NAMES.lab]: { command: 'cua-ai-khac', args: ['khoa'] } } }));
+  const seen = await c.look(s, owned);
+  assert.equal(seen.lab.status, 'foreign');
+  assert.doesNotMatch(conflicts('desktop', seen).join(), /khoa/);
+  for (const k of ['cad', 'lab']) await c.remove(k);
+  assert.deepEqual(JSON.parse(readFileSync(fresh, 'utf8')), theirs);
+  for (const bad of ['{', '[]', '{"mcpServers":[]}']) {
+    writeFileSync(old, bad);
+    await assert.rejects(c.look(s, owned), (e) => e.level === 'BLOCKED');
+    await assert.rejects(c.add('cad', s.cad));
+    assert.equal(readFileSync(old, 'utf8'), bad);
+  }
 });
 
 test('lệnh qua cmd.exe: mọi từ trong nháy, ký tự cmd.exe hiểu khác thì từ chối', () => {

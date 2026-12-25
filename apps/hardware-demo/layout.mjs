@@ -27,7 +27,7 @@ export function dataHome(env = process.env) {
 }
 
 /**
- * Kho thiết kế bền vững của người dùng. Ứng dụng, lệnh cấu hình cho Claude Code và Codex,
+ * Kho thiết kế bền vững của người dùng. Ứng dụng, lệnh cấu hình cho Claude Code, Claude Desktop và Codex,
  * và phép tự kiểm đều hỏi ở đây, nên không thể nói về hai kho khác nhau.
  * Nhật ký, bài mẫu và phép tự kiểm nằm trong thư mục phiên, không nằm ở đây.
  */

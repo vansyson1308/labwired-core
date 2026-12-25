@@ -12,7 +12,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][ValidateSet('Doctor', 'Setup', 'Verify', 'Start', 'Connect', 'Disconnect', 'Rollback')][string]$Action,
-  [ValidateSet('codex', 'claude')][string]$Client,
+  [ValidateSet('codex', 'claude', 'desktop')][string]$Client,
   [string]$AppRoot
 )
 $ErrorActionPreference = 'Stop'
@@ -50,12 +50,35 @@ if ($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Stop
 if (-not $full -and $Action -in 'Doctor', 'Setup') {
   Write-Output "CHU Y: PowerShell tren may nay bi khoa o che do $mode$(if ($env:__PSLockdownPolicy) { ", bien __PSLockdownPolicy = $env:__PSLockdownPolicy" }). Bo cai chay trong che do do va khong doi no."
 }
-if (-not $Client -and $Action -notin 'Start', 'Rollback') { Stop-Blocked 'Can -Client codex hoac -Client claude, dung client dang dung.' }
+if (-not $Client -and $Action -notin 'Start', 'Rollback') { Stop-Blocked 'Can -Client claude, desktop hoac codex, dung client dang dung.' }
 
 $base = if ($env:HARDWARE_STUDIO_HOME) { $env:HARDWARE_STUDIO_HOME } else { Join-Path $env:LOCALAPPDATA 'HardwareStudioAI' }
 $tools = Join-Path $base 'tools'
 $own = Join-Path $tools "$NodeName\node.exe"
 $main = Join-Path $PSScriptRoot 'personal\main.mjs'
+
+# Claude Desktop ban .msix chay trong mot goi. Lenh chay ben trong goi ma tao thu muc goc moi trong AppData
+# thi Windows giau thu muc do trong goi: ung dung cai xong chi minh Claude Desktop thay. Da do tren Windows.
+$hidden = "$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Local\HardwareStudioAI"
+function Clear-Hidden {
+  foreach ($folder in @(Get-Item -Path $hidden -Force -ErrorAction SilentlyContinue)) {
+    $files = @(Get-ChildItem -LiteralPath $folder.FullName -Recurse -File -Force)
+    if ($files) { Stop-Blocked "Co $($files.Count) tep o $($folder.FullName), do mot lan cai chay ben trong Claude Desktop de lai. Bo cai khong xoa tep. Chu may xem va doi ten thu muc do, roi chay lai tu PowerShell mo o menu Start." }
+    Remove-Item -LiteralPath $folder.FullName -Recurse -Force
+    Write-Output "Da xoa thu muc rong con sot trong goi cua Claude Desktop: $($folder.FullName)"
+  }
+}
+if (-not $env:HARDWARE_STUDIO_HOME) {
+  if ($Action -eq 'Doctor' -and (Test-Path -Path $hidden)) { Write-Output "CHU Y: con sot $((Get-Item -Path $hidden -Force).FullName -join ', '). Setup se xoa neu trong do khong co tep nao, co tep thi dung va bao." }
+  if ($Action -eq 'Setup') {
+    Clear-Hidden
+    New-Item -ItemType Directory -Force $tools | Out-Null
+    if (Test-Path -Path $hidden) {
+      Clear-Hidden
+      Stop-Blocked 'Lenh nay dang chay ben trong goi cua Claude Desktop, nen Windows giau thu muc cai khoi cac chuong trinh khac. Chu may mo PowerShell tu menu Start roi chay lai dung lenh nay o do.'
+    }
+  }
+}
 
 # Node nao: ban trong tools, ban trong ung dung da cai, ban trong thu muc duoc dua. Phai dung ma.
 $candidates = @($own)
@@ -79,9 +102,22 @@ if (-not $node -and $Action -eq 'Doctor') {
   if (-not $node) {
     Write-Output 'Doctor rut gon: may chua co Node, va Doctor khong tai gi.'
     $missing = @()
-    foreach ($name in 'git', $Client) {
+    $desktop = $Client -eq 'desktop'
+    foreach ($name in @('git') + $(if (-not $desktop) { $Client })) {
       $cmd = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
       if ($cmd) { Write-Output "  OK      $name`: $($cmd.Source)" } else { Write-Output "  THIEU   $name"; $missing += $name }
+    }
+    if ($desktop) {
+      # Ba noi Claude Desktop de cau hinh, nhu trong desktop.mjs. Khong in noi dung tep.
+      $places = "$env:APPDATA\Claude", "$env:LOCALAPPDATA\Claude-Data\claude_*", "$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Roaming\Claude"
+      $configs = @($places | ForEach-Object { Get-Item -Path "$_\claude_desktop_config.json" -Force -ErrorAction SilentlyContinue } | ForEach-Object { $_.FullName })
+      foreach ($file in $configs) {
+        Write-Output "  OK      Claude Desktop, cau hinh: $file"
+        foreach ($name in 'hardware-studio-cad', 'hardware-studio-lab') {
+          if (Select-String -LiteralPath $file -SimpleMatch "`"$name`"" -Quiet) { Write-Output "  CHU Y   da co muc $name; Setup se kiem no co phai cua ung dung khong truoc khi ghi" } else { Write-Output "  OK      chua co muc $name" }
+        }
+      }
+      if (-not $configs) { Write-Output '  THIEU   Claude Desktop, hoac da cai ma chua mo lan nao. Mo no mot lan roi chay lai.'; $missing += 'desktop' }
     }
     if ($missing -notcontains 'git') {
       $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -90,7 +126,7 @@ if (-not $node -and $Action -eq 'Doctor') {
       $changed = @(& git -C $repo status --porcelain).Count
       Write-Output "  OK      $changed tep sua chua commit, se duoc giu nguyen"
     }
-    if ($missing -notcontains $Client) {
+    if (-not $desktop -and $missing -notcontains $Client) {
       foreach ($name in 'hardware-studio-cad', 'hardware-studio-lab') {
         $ErrorActionPreference = 'Continue'
         & (Get-Command $Client -CommandType Application | Select-Object -First 1).Source mcp get $name *> $null

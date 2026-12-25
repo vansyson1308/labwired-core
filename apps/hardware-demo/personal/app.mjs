@@ -108,7 +108,7 @@ export async function open(root, data) {
     const parts = Object.entries(app.state.parts);
     if (parts.some(([, p]) => ['waiting', 'starting'].includes(p.status))) continue;
     const bad = parts.filter(([, p]) => p.status !== 'ready');
-    if (bad.length) throw new Stop(`Ứng dụng mở được nhưng ${bad.map(([k, p]) => `${k}: ${p.status}${p.say ? ` (${p.say})` : ''}`).join('; ')}. Nếu Claude Code hoặc Codex còn mở với bản cũ, đóng phiên đó rồi chạy lại.`, 'FAIL');
+    if (bad.length) throw new Stop(`Ứng dụng mở được nhưng ${bad.map(([k, p]) => `${k}: ${p.status}${p.say ? ` (${p.say})` : ''}`).join('; ')}. Nếu Claude hoặc Codex còn mở với bản cũ, đóng phiên đó rồi chạy lại.`, 'FAIL');
     return { ...app, already: false, ms: Math.round(performance.now() - from) };
   }
   throw new Stop(`Ứng dụng không mở xong sau 90 giây. Nhật ký: ${data}, thư mục phien-… mới nhất.`, 'FAIL');
