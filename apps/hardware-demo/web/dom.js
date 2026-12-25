@@ -21,13 +21,16 @@ export function paint(node, key, make) {
   node.replaceChildren(...[make()].flat(3).filter(Boolean));
 }
 
+/** Lần đọc kho mà trang đang hiện, gửi kèm mọi lệnh để ứng dụng biết trang có đang cũ không. */
+export const seen = { line: null };
+
 /** Gửi một lệnh tới ứng dụng. Hỏng thì hiện câu lỗi ở `wrong` và trả null. */
 export async function send(path, body = {}, headers = {}) {
   const wrong = $('wrong');
   wrong.hidden = true;
   try {
     const raw = body instanceof Blob;
-    const answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), ...(raw && { headers: { 'x-ten-tep': encodeURIComponent(body.name ?? ''), ...headers } }) });
+    const answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), headers: { ...(seen.line && { 'x-kho': seen.line }), ...(raw && { 'x-ten-tep': encodeURIComponent(body.name ?? '') }), ...headers } });
     const value = await answer.json();
     if (answer.ok) return value;
     wrong.textContent = value.error;

@@ -5,9 +5,12 @@
 // lấy từ mẫu đó của trace không (plate-studio verify GÓI.zip TRACE.json), và cơ cấu thật, thứ
 // chưa ai kiểm. Thiếu trace là "chưa đối chiếu", không phải đạt. Trace luôn là đúng từng byte
 // gốc, nhận ra bằng SHA-256 mà gói ghi; tệp có mã khác thì không bao giờ được gắn vào gói.
+//
+// Không tin câu chữ của verifier, và không tin một mã thoát 0 đứng một mình: lần đạt nào cũng đi kèm
+// một lần đối chứng, cho nó đúng tệp đó sai một byte. Nó nhận cả tệp sai thì nó không hề kiểm.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { Problem } from './problem.mjs';
@@ -85,10 +88,24 @@ export function levels(r) {
   rows.push(['Cơ cấu thật', 'notice', 'Chưa kiểm: không có truyền động, lực, thời gian lật, dung sai hay bo thật.']);
   return rows;
 }
+/**
+ * Kết luận theo đúng chữ của `cad3d.evidence-check` v1 (apps/cad3d-mcp/scenario/evidence.mjs của CAD3D),
+ * để hai bên nói cùng một điều về cùng một gói. Suy ra lúc đọc, nên kết quả cũ trên đĩa vẫn dùng được.
+ */
+export function conclude(r) {
+  const traceState = { match: 'verified', mismatch: 'refused', missing: 'missing', none: 'none-named', unsupported: 'not-supported', plate: 'not-supported', unchecked: 'not-checked' }[r.traceStatus] ?? 'not-checked';
+  const geometryVerified = r.geometryVerified === true;
+  const traceVerified = { verified: true, refused: false }[traceState] ?? null;
+  const open = !['verified', 'none-named', 'not-supported'].includes(traceState);
+  return {
+    verdict: !geometryVerified || traceVerified === false ? 'FAIL' : open ? 'INCOMPLETE' : 'PASS',
+    geometryVerified, traceVerified, traceState, notChecked: ['mechanism', 'observed-faces', 'author'],
+  };
+}
 /** Một câu cho danh sách. */
 export const verdict = (r) => (!r.geometryVerified ? ['bad', 'gói không đạt'] : {
   match: ['good', 'hình học đạt, trace khớp'], mismatch: ['bad', 'hình học đạt, trace KHÔNG khớp'], missing: ['notice', 'hình học đạt, chưa đối chiếu trace'],
-  none: ['good', 'hình học đạt, không lấy từ trace'], unsupported: ['good', 'hình học đạt, tín hiệu đèn không nằm trong gói'], plate: ['good', 'hình học đạt'],
+  none: ['good', 'hình học đạt, không lấy từ trace'], unsupported: ['', 'hình học đạt, tín hiệu đèn chưa hỗ trợ đối chiếu'], plate: ['good', 'hình học đạt'],
 }[r.traceStatus]);
 
 export class Evidence {
@@ -137,6 +154,15 @@ export class Evidence {
     writeFileSync(file, bytes, { flag: 'wx' });
   }
 
+  /** `file` đạt, và verifier từ chối chính `spoiled` khi nó sai một byte. `args` dựng lệnh từ tệp đó. */
+  async #held(file, spoiled, args = (x) => [x]) {
+    const wrong = `${file}.doi-chung`;
+    writeFileSync(wrong, spoiled);
+    const [real, control] = await Promise.all([this.#verify(...args(file)), this.#verify(...args(wrong))]).finally(() => { try { rmSync(wrong); } catch { /* nằm trong thư mục phiên, để lại cũng không hại */ } });
+    if (real.ok && control.ok) throw new Problem('verifier', 'plate-studio đi kèm nhận cả tệp đã sửa một byte, tức là nó không kiểm. Gói chưa được kiểm.');
+    return real;
+  }
+
   /** @returns {Promise<{ok: boolean, say: string}>} Không chạy được verifier thì ném lỗi, không coi là gói hỏng. */
   #verify(...files) {
     return new Promise((done, failed) => {
@@ -166,7 +192,9 @@ export class Evidence {
     mkdirSync(join(this.home, 'ho-so-kiem'), { recursive: true });
     const file = this.#zip(packageSha256);
     writeFileSync(file, zip);
-    const shape = await this.#verify(file);
+    const bent = Buffer.from(zip);
+    bent[bent.length >> 1] ^= 1;
+    const shape = await this.#held(file, bent);
     const r = { packageSha256, ...said, ...await find(said, packageSha256), geometryVerified: shape.ok, traceVerified: null, traceStatus: null, say: shape.say, traceSay: null, firmware: null, at: new Date().toISOString() };
     const bytes = want ? given ?? this.trace(want) : null;
     if (!shape.ok) r.traceStatus = 'unchecked';
@@ -176,9 +204,7 @@ export class Evidence {
     else {
       const trace = join(this.home, 'ho-so-kiem', `${want}.json`);
       writeFileSync(trace, bytes);
-      const held = await this.#verify(file, trace);
-      // Verifier cũ bỏ qua tham số thứ hai rồi báo đạt. Chỉ tin khi chính nó nói đã đối chiếu.
-      if (held.ok && !held.say.includes('Khớp tệp trace đi kèm')) throw new Problem('verifier', 'plate-studio đi kèm chưa biết đối chiếu trace. Gói chưa được kiểm.');
+      const held = await this.#held(trace, Buffer.concat([bytes, Buffer.from('\n')]), (x) => [file, x]);
       Object.assign(r, { traceVerified: held.ok, traceStatus: held.ok ? 'match' : 'mismatch', ...(held.ok ? { say: held.say } : { traceSay: held.say }) });
       r.firmware = await replay(JSON.parse(bytes.toString('utf8')));
       if (r.firmware) r.firmware = { ok: r.firmware.ok === true, status: r.firmware.status, message: String(r.firmware.message).slice(0, 300) };

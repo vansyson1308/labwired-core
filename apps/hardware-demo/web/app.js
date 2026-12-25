@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Khung của trang: thanh trạng thái, chuyển màn theo địa chỉ, và đường nghe từ ứng dụng.
-import { $, h, send } from './dom.js';
+import { $, h, seen, send } from './dom.js';
 import * as demo from './demo.js';
 import * as design from './design.js';
 import * as connect from './connect.js';
@@ -59,6 +59,7 @@ const events = new EventSource('/api/events');
 events.onmessage = ({ data }) => {
   state = JSON.parse(data);
   online = true;
+  seen.line = state.workshop.line;
   $('version').textContent = `bản xem thử ${state.about.version}`;
   $('where').textContent = `Kho thiết kế: ${state.about.storeFolder}. Nhật ký và bài mẫu: ${state.about.dataFolder}.`;
   draw();

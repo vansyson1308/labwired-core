@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { NEEDED, readApproval, readContract, readOrigins, readSource } from './contract.mjs';
 import { Drawings } from './drawings.mjs';
-import { Evidence, levels, sampleStores, verdict } from './evidence.mjs';
+import { Evidence, conclude, levels, sampleStores, verdict } from './evidence.mjs';
 import { ask } from './old-data.mjs';
 import { Problem } from './problem.mjs';
 
@@ -39,6 +39,8 @@ export class Workshop extends EventEmitter {
     this.evidence = new Evidence({ place, verifier, home: studio.home ?? place.root, sessions: () => sampleStores(dirname(dirname(place.root))) });
     this.projects = [];
     this.url = null;
+    this.run = null; // lần chạy của chủ kho, CAD3D đổi mỗi lần mở; bản cũ không nói
+    this.line = null;
     this.exports = null;
     this.readAt = null;
     this.trouble = '';
@@ -47,7 +49,7 @@ export class Workshop extends EventEmitter {
 
   get state() {
     return {
-      folder: this.place.cad, exportsFolder: this.exports, url: this.url, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
+      folder: this.place.cad, exportsFolder: this.exports, url: this.url, line: this.line, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
       projects: this.projects.map((p) => ({ ...p, exports: p.exports?.map((e) => ({ ...e, check: this.#shownCheck(this.evidence.get(e.packageSha256)) })) })),
       evidence: { note: this.evidence.note, list: this.evidence.list.slice(0, 30).map((r) => this.#shownCheck(r)) },
       drawings: this.drawings.list.map((d) => ({ ...d, path: this.drawings.pathOf(d), folder: join(this.drawings.folder, d.id) })),
@@ -55,7 +57,7 @@ export class Workshop extends EventEmitter {
   }
 
   /** Kết quả kiểm như trang và báo cáo hiện ra. */
-  #shownCheck(r) { return r && { ...r, rows: levels(r), verdict: verdict(r), held: this.evidence.held(r.packageSha256) }; }
+  #shownCheck(r) { return r && { ...r, check: conclude(r), rows: levels(r), verdict: verdict(r), held: this.evidence.held(r.packageSha256) }; }
 
   #call(tool, args) { return this.studio.call('store', tool, args); }
 
@@ -79,6 +81,10 @@ export class Workshop extends EventEmitter {
     const contract = readContract(can);
     const { url } = can.workbench;
     need(/^http:\/\/127\.0\.0\.1:\d{1,5}\/$/.test(url ?? ''), 'CAD3D trả địa chỉ trang không nằm trên máy này.');
+    // Chủ cũ bị tắt ngang thì cổng của nó có thể đã thuộc về một kho khác: hỏi chính cổng đó.
+    const meta = await ask(url, 'api/meta');
+    if (typeof meta.place !== 'string' || meta.place !== can.workspace?.id) throw new Problem('other-store', 'Cổng của trang CAD3D đang trả lời cho một kho khác, không phải kho của bạn. Mọi số dưới đây là lần đọc trước và chưa ghi gì được. Đóng chương trình CAD3D kia, rồi bấm Mở lại ở Kho thiết kế.');
+    const run = typeof meta.run === 'string' ? meta.run : null;
     const { projects } = await this.#call('cad_list_projects');
     // Duyệt trên trang CAD3D không nhất thiết làm tăng phiên bản, nên tấm nào cũng phải hỏi lại.
     const cards = [];
@@ -101,18 +107,18 @@ export class Workshop extends EventEmitter {
       if (!d) continue;
       const key = `${card.id} ${card.version} ${d.sha256}`;
       try {
-        if (!this.#refused.has(key)) Object.assign(card, await this.#give(url, card, d));
+        if (!this.#refused.has(key)) Object.assign(card, await this.#give(url, run, card, d));
       } catch (error) { this.#refused.set(key, error.message); }
       card.sourceTrouble = this.#refused.get(key) ?? null;
     }
-    this.#set({ projects: cards, url, contract, exports: can.exportsFolder, readAt: new Date().toISOString(), trouble: '' });
+    this.#set({ projects: cards, url, run, line: createHash('sha256').update(`${meta.place} ${url} ${run}`).digest('hex').slice(0, 16), contract, exports: can.exportsFolder, readAt: new Date().toISOString(), trouble: '' });
   }
 
   /** Đưa ảnh gốc cho CAD3D giữ, hoặc gỡ ra. CAD3D tự tính mã SHA-256 từ các byte nhận được. */
-  async #give(url, card, drawing) {
+  async #give(url, run, card, drawing) {
     const bytes = drawing && this.drawings.read(drawing);
     if (drawing && !bytes) throw new Problem('altered', 'Tệp ảnh đã bị xóa hoặc đã khác ảnh đã nhận.');
-    await ask(url, `api/projects/${card.id}/source`, JSON.stringify({ version: card.version, ...(drawing ? { image: bytes.toString('base64') } : { none: true }) }), 'PUT');
+    await ask(url, `api/projects/${card.id}/source`, JSON.stringify({ version: card.version, ...(drawing ? { image: bytes.toString('base64') } : { none: true }) }), 'PUT', run);
     const now = await this.#open({ project: card.id }, url);
     if (drawing && now.source?.sha256 !== drawing.sha256) throw new Problem('altered', 'CAD3D ghi mã ảnh khác với ảnh đã gửi.');
     this.#cards.set(card.id, now);
@@ -145,6 +151,16 @@ export class Workshop extends EventEmitter {
     };
   }
 
+  /**
+   * Trang ghi thì nói nó đã đọc kho ở lần chạy nào (`line`). Khác lần đang chạy nghĩa là chủ kho đã
+   * bị tắt và mở lại, hoặc cổng đã sang kho khác, từ lúc trang đọc: không ghi, đọc lại trước đã.
+   */
+  async hold(line) {
+    await this.refresh();
+    if (this.trouble) throw new Problem('lost', this.trouble);
+    if (line !== undefined && line !== this.line) throw new Problem('restarted', 'CAD3D đã được mở lại từ lúc trang này đọc dự án. Chưa ghi gì. Đã đọc lại kho; xem lại số rồi bấm lần nữa.');
+  }
+
   #card(id) {
     need(typeof id === 'string' && ID.test(id), 'Mã dự án không đúng dạng.');
     const card = this.projects.find((p) => p.id === id);
@@ -169,7 +185,7 @@ export class Workshop extends EventEmitter {
     }
     // Gửi cho CAD3D trước: bị từ chối thì hai bên vẫn khớp nhau.
     const card = this.projects.find((p) => p.id === (project || d.project) && !p.problem);
-    if (this.contract?.ok && card && (project || card.source?.sha256 === d.sha256)) await this.#give(this.url, card, project ? d : null);
+    if (this.contract?.ok && card && (project || card.source?.sha256 === d.sha256)) await this.#give(this.url, this.run, card, project ? d : null);
     this.drawings.link(d, project || null, project ? 'người dùng chọn' : null);
     this.#refused.clear();
     await this.refresh();

@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { Evidence, levels, readPackage, sampleStores, verdict } from '../evidence.mjs';
+import { Evidence, conclude, levels, readPackage, sampleStores, verdict } from '../evidence.mjs';
 import { workspace } from '../layout.mjs';
 import { Problem } from '../problem.mjs';
 import { packageReport } from '../report.mjs';
@@ -20,8 +20,8 @@ const dir = mkdtempSync(join(tmpdir(), 'hồ sơ của Ân '));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 let count = 0;
-/** Verifier giả: `geometry` và `trace` là câu trả lời; mã thoát theo đó. */
-function make({ geometry = true, trace = true, old = false } = {}) {
+/** Verifier giả: `geometry` và `trace` là câu trả lời; mã thoát theo đó. `old` không xét trace, `blind` không xét gì. */
+function make({ geometry = true, trace = true, old = false, blind = false } = {}) {
   const base = join(dir, `nhà ${count += 1}`);
   const place = workspace({ HARDWARE_STUDIO_DATA: base });
   const home = join(base, 'phien-2');
@@ -30,9 +30,12 @@ function make({ geometry = true, trace = true, old = false } = {}) {
   writeFileSync(verifier, `#!${process.execPath}
 const [, zip, trace] = process.argv.slice(2);
 if (!require('fs').existsSync(zip)) process.exit(9);
+const is = (file, want) => require('crypto').createHash('sha256').update(require('fs').readFileSync(file)).digest('hex') === want;
+if (${blind}) { console.log('Gói nguyên vẹn\\nKhớp tệp trace đi kèm.'); process.exit(0); }
+if (!is(zip, '${sha(ZIP)}')) { console.error('Lỗi: tệp đã đổi'); process.exit(1); }
 if (!${geometry}) { console.error('Lỗi: khối STEP không khớp\\n\\nPlate Studio: cách dùng'); process.exit(1); }
-if (trace && !${trace}) { console.error('Lỗi: manifest.json không khớp tệp trace: sai số\\n\\ncách dùng'); process.exit(1); }
-console.log('Gói nguyên vẹn' + (trace && !${old} ? '\\nKhớp tệp trace đi kèm.' : ''));
+if (trace && !${old} && (!${trace} || !is(trace, '${sha(TRACE)}'))) { console.error('Lỗi: manifest.json không khớp tệp trace: sai số\\n\\ncách dùng'); process.exit(1); }
+console.log('Gói nguyên vẹn');
 `);
   chmodSync(verifier, 0o755);
   const open = () => new Evidence({ place, verifier, home, sessions: () => sampleStores(base) });
@@ -55,6 +58,19 @@ test('tệp không phải hồ sơ thì bị từ chối bằng một câu, khô
   const bent = Buffer.from(ZIP);
   bent.fill(0xff, bent.readUInt32LE(bent.length - 6), bent.length - 22);
   for (const bad of [Buffer.alloc(0), Buffer.from('xin chào'), cut, bent]) assert.throws(() => readPackage(bad), Problem);
+});
+
+test('kết luận dùng đúng chữ của cad3d.evidence-check; chỉ đủ nguồn mới là PASS', () => {
+  const of = (traceStatus, geometryVerified = true) => { const c = conclude({ traceStatus, geometryVerified }); return [c.verdict, c.traceVerified, c.traceState]; };
+  assert.deepEqual(of('match'), ['PASS', true, 'verified']);
+  assert.deepEqual(of('mismatch'), ['FAIL', false, 'refused']);
+  assert.deepEqual(of('missing'), ['INCOMPLETE', null, 'missing']);
+  assert.deepEqual(of('unsupported'), ['PASS', null, 'not-supported']);
+  assert.deepEqual(of('none'), ['PASS', null, 'none-named']);
+  assert.deepEqual(of('unchecked', false), ['FAIL', null, 'not-checked']);
+  // Bản ghi lạ hay thiếu trường: không bao giờ thành đạt.
+  assert.deepEqual([of(undefined)[0], of('constructor')[0], of('match', 'true')[0], of('match', null)[0]], ['INCOMPLETE', 'INCOMPLETE', 'FAIL', 'FAIL']);
+  assert.equal(verdict({ geometryVerified: true, traceStatus: 'unsupported' })[0], '', 'Chưa hỗ trợ thì không tô như đã đạt');
 });
 
 describe('đối chiếu trace', { skip: process.platform === 'win32' && 'verifier giả là script; Windows dùng plate-studio thật trong e2e' }, () => {
@@ -116,8 +132,15 @@ describe('đối chiếu trace', { skip: process.platform === 'win32' && 'verifi
     assert.deepEqual([r.geometryVerified, r.traceVerified, r.traceStatus, r.say], [false, null, 'unchecked', 'khối STEP không khớp']);
     const old = make({ old: true });
     keepIn(old.place.cad);
-    await assert.rejects(old.evidence.check(ZIP, help), /chưa biết đối chiếu trace/);
+    await assert.rejects(old.evidence.check(ZIP, help), /không kiểm/);
     assert.equal(old.evidence.get(sha(ZIP)), null);
+  });
+
+  test('verifier luôn thoát 0 và nói đúng câu báo đạt vẫn không được tin', async () => {
+    const { evidence, place } = make({ blind: true });
+    keepIn(place.cad);
+    await assert.rejects(evidence.check(ZIP, help), { code: 'verifier' });
+    assert.equal(evidence.list.length, 0);
   });
 
   test('không chạy được verifier là lỗi của máy, không phải gói hỏng', async () => {

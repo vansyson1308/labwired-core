@@ -13,7 +13,7 @@ function card(r) {
   } });
   return h('section', { className: 'card', data: { package: r.packageSha256, trace: r.traceStatus } },
     h('h2', { textContent: `Hồ sơ ${KINDS[r.kind]}: ${r.name ?? ''} ${r.revision ?? ''}` }),
-    h('p', { className: r.verdict[0], data: { verdict: r.traceStatus }, textContent: `Kết quả: ${r.verdict[1]}.` }),
+    h('p', { className: r.verdict[0], data: { verdict: r.traceStatus, check: r.check.verdict }, textContent: `Kết quả: ${r.verdict[1]}.` }),
     h('table', {}, h('tbody', {}, ...r.rows.map(([name, tone, text]) => h('tr', {}, h('td', { textContent: name }), h('td', { className: tone === 'notice' ? '' : tone, textContent: text }))))),
     r.traceStatus === 'missing' && (r.held
       ? h('div', { className: 'stack' }, h('p', { textContent: `Có tệp trace gốc thì chọn ở đây. Chỉ nhận đúng tệp có SHA-256 ${r.trace.sha256}.` }), pick)

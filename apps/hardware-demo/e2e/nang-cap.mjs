@@ -30,7 +30,7 @@ const kho = join(base, 'workspaces');
  * tài liệu của CAD3D; Windows không cho đọc app.lock khi nó đang mở); lệnh MCP của bản đang dùng;
  * và ba thứ bản mới ghi cạnh kho CAD.
  */
-const BOOK = /^v1\/(?:cad\/app\.(?:key|lock|port)|claude-mcp\.json|chan-doan\.json|kiem-ho-so\.json|trace-goc\/.*)$/;
+const BOOK = /^v1\/(?:cad\/app\.(?:key|lock|port|run-[0-9a-f]+)|claude-mcp\.json|chan-doan\.json|kiem-ho-so\.json|trace-goc\/.*)$/;
 /** Mọi tệp thiết kế của một kho: đường dẫn trong kho và SHA-256. */
 const design = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)).map((p) => [relative(dir, p).replaceAll('\\', '/'), p]).filter(([name]) => !BOOK.test(name)).map(([name, p]) => [name, sha256(readFileSync(p))]).sort());
 const app = async (path = '/api/state', body) => {

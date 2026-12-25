@@ -64,7 +64,7 @@ function shop({ fail, contract } = {}) {
   const studio = { fail, project, calls, async call(_, tool) {
     calls.push(tool);
     if (this.fail) throw new Problem('lost', 'Kho thiết kế không trả lời');
-    if (tool === 'cad_capabilities') return { workbench: { url: 'http://127.0.0.1:9/' }, exportsFolder: dir, ...(contract && { contract }) };
+    if (tool === 'cad_capabilities') return { workbench: { url: 'http://127.0.0.1:9/' }, workspace: { id: 'kho-thu' }, exportsFolder: dir, ...(contract && { contract }) };
     if (tool === 'cad_list_projects') return { projects: [project] };
     if (tool === 'cad_open') return { ...project, savedAt: '', revisions: project.revisions ?? [], recentChanges: [], draft: { spec }, evaluation: { holes: [], headline: { lead: '' }, findings: [], expectedVolumeMm3: 1 } };
     if (tool === 'cad_save_revision') return { revision: 'R1' };
@@ -73,7 +73,9 @@ function shop({ fail, contract } = {}) {
   const w = new Workshop({ studio, place: place(), verifier: '' });
   return { w, studio, project };
 }
-const sampleSaid = (t, sample) => t.mock.method(globalThis, 'fetch', async () => ({ json: async () => ({ project: { sample } }) }));
+const META = { place: 'kho-thu', run: 'lan-1' };
+const answer = (value) => ({ ok: true, status: 200, json: async () => value });
+const sampleSaid = (t, sample, meta = META) => t.mock.method(globalThis, 'fetch', async (url) => answer(url.endsWith('/api/meta') ? meta : { project: { sample } }));
 
 describe('kho thiết kế', () => {
   test('đọc hỏng thì nói là hỏng, không đưa danh sách cũ ra như mới', async (t) => {
@@ -86,6 +88,34 @@ describe('kho thiết kế', () => {
     assert.match(w.state.trouble, /không trả lời/);
     studio.fail = false;
     await w.refresh();
+    assert.equal(w.state.trouble, '');
+  });
+  test('chủ kho bị tắt rồi mở lại: lệnh từ trang cũ bị chặn, đọc lại rồi mới ghi được', async (t) => {
+    const meta = { ...META };
+    sampleSaid(t, false, meta);
+    const { w } = shop();
+    await w.refresh();
+    const { line } = w.state;
+    await w.hold(line);
+    meta.run = 'lan-2';
+    await assert.rejects(w.hold(line), { code: 'restarted' });
+    assert.notEqual(w.state.line, line);
+    await w.hold(w.state.line);
+  });
+  test('cổng cũ nay thuộc kho khác: không nhận số của kho đó, không ghi', async (t) => {
+    const meta = { ...META };
+    sampleSaid(t, false, meta);
+    const { w } = shop();
+    await w.refresh();
+    const { line, projects, readAt } = w.state;
+    for (const place of ['kho-khac', undefined]) {
+      meta.place = place;
+      await assert.rejects(w.hold(line), { code: 'lost' });
+      assert.match(w.state.trouble, /kho khác/);
+      assert.deepEqual([w.state.projects, w.state.readAt], [projects, readAt], 'Vẫn là lần đọc trước, có ghi giờ');
+    }
+    meta.place = 'kho-thu';
+    await w.hold(line);
     assert.equal(w.state.trouble, '');
   });
   const full = { schema: SCHEMA, version: CONTRACT, ...Object.fromEntries(Object.keys(NEEDED).map((k) => [k, true])) };
@@ -151,9 +181,10 @@ describe('kho thiết kế', () => {
     const sent = [];
     let answer = 200;
     t.mock.method(globalThis, 'fetch', async (url, { method, body, headers } = {}) => {
-      if (method !== 'PUT') return { ok: true, json: async () => ({ project: { sample: false } }) };
+      if (method !== 'PUT') return { ok: true, json: async () => (url.endsWith('/api/meta') ? META : { project: { sample: false } }) };
       const said = JSON.parse(body);
       sent.push([url, headers.origin, said.version, said.none ?? false]);
+      assert.equal(headers['x-run'], 'lan-1');
       if (answer !== 200) return { ok: false, status: answer, json: async () => ({ error: { code: 'badImage', message: 'Ảnh hỏng' } }) };
       project.version += 1;
       project.source = said.none ? { kind: 'none' } : { kind: 'drawing', sha256: createHash('sha256').update(Buffer.from(said.image, 'base64')).digest('hex') };

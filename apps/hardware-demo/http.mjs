@@ -16,6 +16,8 @@ const SAFE = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
 };
 const MAX_BODY = 200 * 1024;
+/** Những lệnh ghi vào kho CAD: trang phải đang đứng trên đúng lần đọc mới nhất. */
+const WRITES = new Set(['/api/link', '/api/create', '/api/revision', '/api/export', '/api/import']);
 
 async function bytesOf(req, most) {
   const parts = [];
@@ -97,7 +99,9 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
         if (workshop && path === '/api/package') { json(200, { package: (await workshop.examine(await bytesOf(req, MAX_PACKAGE))).packageSha256 }); return; }
         if (workshop && path === '/api/trace') { json(200, { package: (await workshop.addTrace(req.headers['x-goi'], await bytesOf(req, MAX_TRACE))).packageSha256 }); return; }
         if (!Object.hasOwn(actions, path)) { json(404, { error: 'Không có lệnh này.' }); return; }
-        json(200, await actions[path](await bodyOf(req)));
+        const body = await bodyOf(req);
+        if (WRITES.has(path)) await workshop.hold(req.headers['x-kho']);
+        json(200, await actions[path](body));
         return;
       }
       if (req.method !== 'GET') { json(405, { error: 'Không hỗ trợ.' }); return; }
