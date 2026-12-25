@@ -10,7 +10,7 @@ import { Problem } from './problem.mjs';
 import { packageReport } from './report.mjs';
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', png: 'image/png', zip: 'application/zip' };
-const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
+const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'parametric.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
 const SAFE = {
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
@@ -116,7 +116,7 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
         return;
       }
       if (WEB.has(path)) { const file = WEB.get(path); send(200, file.split('.')[1], readFileSync(join(import.meta.dirname, 'web', file))); return; }
-      const own = workshop && /^\/(?:ban-ve\/(bv-[0-9a-f]+)|hinh\/([pdm]-[0-9a-f]+)\/([0-9a-f]{64})|ho-so\/([pdm]-[0-9a-f]+)\/(R\d+))$/.exec(path);
+      const own = workshop && /^\/(?:ban-ve\/(bv-[0-9a-f]+)|hinh\/([a-z]-[0-9a-f]+)\/([0-9a-f]{64})|ho-so\/([a-z]-[0-9a-f]+)\/(R\d+))$/.exec(path);
       if (own) {
         const [, drawing, project, hash, packed, revision] = own;
         if (drawing) {

@@ -12,6 +12,7 @@ import { NEEDED, readApproval, readContract, readOrigins, readSource } from './c
 import { Drawings } from './drawings.mjs';
 import { Evidence, conclude, levels, sampleStores, verdict } from './evidence.mjs';
 import { ask } from './old-data.mjs';
+import { NEEDED as NEEDED_PARAMETRIC, readAbility, readModel } from './parametric.mjs';
 import { Problem } from './problem.mjs';
 
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
@@ -22,7 +23,7 @@ export const FIGURES = {
   'a.diameter': 'Lỗ A, đường kính', 'a.pitchX': 'Cụm A, bước theo X', 'a.pitchY': 'Cụm A, bước theo Y', 'a.centerX': 'Cụm A, tâm X', 'a.centerY': 'Cụm A, tâm Y',
   'b.diameter': 'Lỗ B, đường kính', 'b.pitchX': 'Cụm B, bước theo X', 'b.pitchY': 'Cụm B, bước theo Y', 'b.centerX': 'Cụm B, tâm X', 'b.centerY': 'Cụm B, tâm Y',
 };
-const ID = /^[pdm]-[0-9a-f]{6,}$/;
+const ID = /^[a-z]-[0-9a-f]{6,}$/;
 
 export class Workshop extends EventEmitter {
   #reading = null;
@@ -45,11 +46,16 @@ export class Workshop extends EventEmitter {
     this.readAt = null;
     this.trouble = '';
     this.contract = null;
+    this.parametric = null; // CAD3D nói gì về thiết kế tham số; null là chưa đọc
   }
+
+  /** Loại dự án này có đi theo luật duyệt trên trang CAD3D không. */
+  #signs(kind, { contract = this.contract, parametric = this.parametric } = {}) { return kind === 'plate' ? contract?.ok : Boolean(parametric?.ok) && kind === parametric.kind; }
 
   get state() {
     return {
       folder: this.place.cad, exportsFolder: this.exports, url: this.url, line: this.line, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
+      parametric: this.parametric && { ...this.parametric, say: this.parametric.missing.map((k) => NEEDED_PARAMETRIC[k]) },
       projects: this.projects.map((p) => ({ ...p, exports: p.exports?.map((e) => ({ ...e, check: this.#shownCheck(this.evidence.get(e.packageSha256)) })) })),
       evidence: { note: this.evidence.note, list: this.evidence.list.slice(0, 30).map((r) => this.#shownCheck(r)) },
       drawings: this.drawings.list.map((d) => ({ ...d, path: this.drawings.pathOf(d), folder: join(this.drawings.folder, d.id) })),
@@ -79,6 +85,7 @@ export class Workshop extends EventEmitter {
   async #read() {
     const can = await this.#call('cad_capabilities');
     const contract = readContract(can);
+    const parametric = readAbility(can);
     const { url } = can.workbench;
     need(/^http:\/\/127\.0\.0\.1:\d{1,5}\/$/.test(url ?? ''), 'CAD3D trả địa chỉ trang không nằm trên máy này.');
     // Chủ cũ bị tắt ngang thì cổng của nó có thể đã thuộc về một kho khác: hỏi chính cổng đó.
@@ -90,9 +97,9 @@ export class Workshop extends EventEmitter {
     const cards = [];
     for (const p of projects) {
       const known = this.#cards.get(p.project);
-      const card = known?.version === p.version && known.name === p.name && !p.problem && !(contract.ok && p.kind === 'plate') ? known : p.problem ? { id: p.project, kind: p.kind, name: p.name, problem: p.problem } : await this.#open(p, url);
+      const card = known?.version === p.version && known.name === p.name && !p.problem && !this.#signs(p.kind, { contract, parametric }) ? known : p.problem ? { id: p.project, kind: p.kind, name: p.name, problem: p.problem } : await this.#open(p, url, parametric);
       this.#cards.set(p.project, card);
-      cards.push({ ...card, page: PAGES[p.kind]?.(url, p.project) ?? url });
+      cards.push({ ...card, page: PAGES[p.kind]?.(url, p.project) ?? card.approval?.page ?? url });
     }
     for (const id of this.#cards.keys()) if (!projects.some((p) => p.project === id)) this.#cards.delete(id);
     for (const d of this.drawings.list) {
@@ -111,7 +118,7 @@ export class Workshop extends EventEmitter {
       } catch (error) { this.#refused.set(key, error.message); }
       card.sourceTrouble = this.#refused.get(key) ?? null;
     }
-    this.#set({ projects: cards, url, run, line: createHash('sha256').update(`${meta.place} ${url} ${run}`).digest('hex').slice(0, 16), contract, exports: can.exportsFolder, readAt: new Date().toISOString(), trouble: '' });
+    this.#set({ projects: cards, url, run, line: createHash('sha256').update(`${meta.place} ${url} ${run}`).digest('hex').slice(0, 16), contract, parametric, exports: can.exportsFolder, readAt: new Date().toISOString(), trouble: '' });
   }
 
   /** Đưa ảnh gốc cho CAD3D giữ, hoặc gỡ ra. CAD3D tự tính mã SHA-256 từ các byte nhận được. */
@@ -125,7 +132,7 @@ export class Workshop extends EventEmitter {
     return now;
   }
 
-  async #open(listed, url) {
+  async #open(listed, url, parametric = this.parametric) {
     const o = await this.#call('cad_open', { project: listed.project });
     const plate = o.kind === 'plate';
     if (plate && !this.#samples.has(o.project)) {
@@ -142,6 +149,7 @@ export class Workshop extends EventEmitter {
       revisions: o.revisions.map(({ id, name, contentHash, createdAt, passes }) => ({ id, name, contentHash, createdAt, passes: passes ?? null, approval: approval.revisions[id] })),
       exports: (o.exports ?? []).map(({ revision, fileName, packageSha256, exportedAt }) => ({ revision, fileName, packageSha256, exportedAt })),
       changes: o.recentChanges.slice(-12).reverse(),
+      ...(parametric?.there && o.kind === parametric.kind && { approval: approval.draft, parametric: readModel(o) }),
       ...(plate && {
         approval: approval.draft, source: readSource(o.source), origins: readOrigins(o, paths),
         spec: o.draft.spec, holes: e.holes, headline: e.headline.lead, volume: e.expectedVolumeMm3,
@@ -208,8 +216,8 @@ export class Workshop extends EventEmitter {
   // ------------------------------------------------------- mốc và hồ sơ
 
   /** Cùng một luật cho lưu mốc, xuất, tải: CAD3D phải nói nội dung này đã được duyệt. */
-  #approved(approval, what) {
-    if (!this.contract?.ok) throw new Problem('outdated', `Bản CAD3D đi kèm chưa có: ${this.contract?.missing.map((k) => NEEDED[k]).join(', ') || 'hợp đồng duyệt phiên bản này'}. Xem và đo được, nhưng chưa ${what} được từ ứng dụng.`);
+  #approved(approval, what, kind = 'plate') {
+    if (!this.#signs(kind)) throw new Problem('outdated', `Bản CAD3D đi kèm chưa có: ${(kind === 'plate' ? this.contract?.missing.map((k) => NEEDED[k]) : this.parametric?.missing.map((k) => NEEDED_PARAMETRIC[k]))?.join(', ') || 'hợp đồng duyệt phiên bản này'}. Xem và đo được, nhưng chưa ${what} được từ ứng dụng.`);
     if (approval?.status === 'approved') return;
     if (approval?.status === 'stale') throw new Problem('stale_approval', `Số hoặc ảnh gốc đã đổi sau lần duyệt trước. Duyệt lại trên trang CAD3D rồi mới ${what}.`);
     if (['pending', 'legacy'].includes(approval?.status)) throw new Problem('approval_required', `Nội dung này chưa được duyệt trên trang CAD3D, nên chưa ${what} được.`);
@@ -221,9 +229,9 @@ export class Workshop extends EventEmitter {
     await this.refresh();
     need(!this.trouble, this.trouble);
     const card = this.#card(project);
-    need(card.kind === 'plate', 'Mốc của loại dự án này lưu ở trang CAD3D.');
+    need(card.kind === 'plate' || card.parametric, 'Mốc của loại dự án này lưu ở trang CAD3D.');
     if (card.contentHash !== contentHash) throw new Problem('conflict', 'Số trong dự án vừa đổi. Xem lại rồi lưu mốc.');
-    this.#approved(card.approval, 'lưu mốc');
+    this.#approved(card.approval, 'lưu mốc', card.kind);
     const saved = await this.#call('cad_save_revision', { project, version: card.version, contentHash, name: name.trim() });
     await this.refresh();
     return { revision: saved.revision };
@@ -234,10 +242,10 @@ export class Workshop extends EventEmitter {
     await this.refresh();
     need(!this.trouble, this.trouble);
     const card = this.#card(project);
-    need(card.kind === 'plate', 'Hồ sơ của loại dự án này xuất ở trang CAD3D.');
+    need(card.kind === 'plate' || card.parametric, 'Hồ sơ của loại dự án này xuất ở trang CAD3D.');
     const r = card.revisions.find((x) => x.id === revision);
     need(r, 'Không có mốc này.');
-    this.#approved(r.approval, 'xuất hồ sơ');
+    this.#approved(r.approval, 'xuất hồ sơ', card.kind);
     const packed = await this.#call('cad_export_verified', { project, revision, contentHash: r.contentHash });
     await this.refresh();
     await this.examine(readFileSync(packed.artifact.file));
@@ -294,7 +302,8 @@ export class Workshop extends EventEmitter {
   async packageOf(project, revision) {
     await this.refresh();
     need(!this.trouble, this.trouble);
-    this.#approved(this.#card(project).revisions.find((r) => r.id === revision)?.approval, 'tải hồ sơ');
+    const card = this.#card(project);
+    this.#approved(card.revisions.find((r) => r.id === revision)?.approval, 'tải hồ sơ', card.kind);
     const { name, bytes } = this.#exported(project, revision);
     return { name, bytes };
   }
@@ -321,7 +330,7 @@ export class Workshop extends EventEmitter {
     const card = this.#card(project);
     if (card.contentHash !== contentHash) throw new Problem('conflict', 'Hình này thuộc về số cũ.');
     if (!this.#pictures.has(contentHash)) {
-      const seen = await this.#call('cad_preview', { project, views: ['top'] });
+      const seen = await this.#call('cad_preview', { project, views: [card.parametric ? 'iso' : 'top'] });
       if (seen.contentHash !== contentHash) throw new Problem('conflict', 'Hình này thuộc về số cũ.');
       this.#pictures.set(contentHash, seen.images[0]);
       if (this.#pictures.size > 40) this.#pictures.delete(this.#pictures.keys().next().value);

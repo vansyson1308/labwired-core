@@ -3,6 +3,7 @@
 import { $, h, seen, send } from './dom.js';
 import * as demo from './demo.js';
 import * as design from './design.js';
+import * as parametric from './parametric.js';
 import * as connect from './connect.js';
 import * as evidence from './evidence.js';
 import * as diagnose from './diagnose.js';
@@ -17,7 +18,7 @@ let online = false;
 /** Địa chỉ màn: #/du-an/p-… . Tải lại trang hay mở lại ứng dụng vẫn về đúng dự án. */
 function place() {
   const [, view = '', id = ''] = location.hash.split('/');
-  return { '': ['home'], 'ban-ve': [id ? 'drawing' : 'design', id], 'du-an': [id ? 'project' : 'projects', id], 'ket-noi': ['connect'], 'kiem-ho-so': ['examine', id], 'ban-dang-chay': ['running'], 'chu-so': ['demo', 'digit'], den: ['demo', 'light'] }[view] ?? ['home'];
+  return { '': ['home'], 'ban-ve': [id ? 'drawing' : 'design', id], 'du-an': [id ? 'project' : 'projects', id], 'tham-so': [id ? 'parametric' : 'parametrics', id], 'ket-noi': ['connect'], 'kiem-ho-so': ['examine', id], 'ban-dang-chay': ['running'], 'chu-so': ['demo', 'digit'], den: ['demo', 'light'] }[view] ?? ['home'];
 }
 
 function parts() {
@@ -47,10 +48,19 @@ function draw() {
   if (view === 'demo') demo.choose(id);
   demo.show(state, online);
   design.show(state, view, id);
+  parametric.show(state, view, id);
   connect.show(state, view);
   evidence.show(state, view, id);
   diagnose.show(state, view);
 }
+
+// Trang CAD3D ở địa chỉ cũ có thể đã thuộc về một kho khác: đang cũ thì không mở.
+document.addEventListener('click', (e) => {
+  if (document.body.dataset.stale !== 'true' || !e.target.closest('a[target^="cad-"]')) return;
+  e.preventDefault();
+  $('wrong').textContent = 'Trang này đang hiện lần đọc trước, nên chưa mở CAD3D. Đợi đọc lại được kho rồi bấm lại.';
+  $('wrong').hidden = false;
+}, true);
 
 addEventListener('hashchange', () => { $('wrong').hidden = true; scrollTo(0, 0); draw(); });
 $('quit').onclick = async () => { if (await send('/api/quit')) { events.close(); online = false; draw(); $('alert').textContent = 'Ứng dụng đã tắt. Claude hay Codex đang mở vẫn chạy tiếp. Có thể đóng trang này.'; } };
