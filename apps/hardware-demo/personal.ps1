@@ -20,9 +20,13 @@ $ProgressPreference = 'SilentlyContinue'
 
 # Nap san hai module co ban, de PowerShell 5.1 khong phai do moi module trong may (22 giay o ho so moi).
 Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility
-# In duoc duong dan co dau. Chay khong co cua so dong lenh thi khong doi duoc bang ma: van chay tiep.
+# May co the khoa PowerShell o che do ConstrainedLanguage (App Control, AppLocker, __PSLockdownPolicy).
+# Tep nay chi dung lenh ma che do do cho phep. No khong doi che do, khong tim cach thoat khoi che do.
+$mode = "$($ExecutionContext.SessionState.LanguageMode)"
+$full = $mode -eq 'FullLanguage'
+# In duoc duong dan co dau. Bi khoa, hoac khong co cua so dong lenh, thi khong doi duoc bang ma: van chay tiep.
 $encoding = $null
-try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { $encoding = $null }
+if ($full) { try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { $encoding = $null } }
 function Exit-With([int]$Code) {
   if ($encoding) { try { [Console]::OutputEncoding = $encoding } catch { $null = $_ } }
   exit $Code
@@ -42,7 +46,10 @@ function Test-Sha([string]$Path, [string]$Want) {
   (Test-Path -LiteralPath $Path -PathType Leaf) -and ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $Want)
 }
 
-if ($env:OS -ne 'Windows_NT' -or -not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Stop-Blocked 'Can Windows x64 va PowerShell 64 bit.' }
+if ($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Stop-Blocked 'Can Windows x64 va PowerShell 64 bit.' }
+if (-not $full -and $Action -in 'Doctor', 'Setup') {
+  Write-Output "CHU Y: PowerShell tren may nay bi khoa o che do $mode$(if ($env:__PSLockdownPolicy) { ", bien __PSLockdownPolicy = $env:__PSLockdownPolicy" }). Bo cai chay trong che do do va khong doi no."
+}
 if (-not $Client -and $Action -notin 'Start', 'Rollback') { Stop-Blocked 'Can -Client codex hoac -Client claude, dung client dang dung.' }
 
 $base = if ($env:HARDWARE_STUDIO_HOME) { $env:HARDWARE_STUDIO_HOME } else { Join-Path $env:LOCALAPPDATA 'HardwareStudioAI' }
@@ -108,8 +115,20 @@ if (-not $node) {
   $zip = Join-Path $tools "$NodeName.zip"
   if (-not (Test-Sha $zip $NodeZipSha)) {
     Write-Output "Tai Node chinh thuc: $NodeUrl"
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    try { Invoke-WebRequest -Uri $NodeUrl -OutFile $zip -UseBasicParsing } catch { Stop-Blocked "Khong tai duoc ${NodeUrl}: $($_.Exception.Message)" }
+    # PowerShell 5.1 can duoc bao dung TLS 1.2; bi khoa thi khong dat duoc, nen curl.exe cua Windows tai thay.
+    $why = ''
+    if ($full) {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    }
+    try { Invoke-WebRequest -Uri $NodeUrl -OutFile $zip -UseBasicParsing } catch { $why = $_.Exception.Message }
+    $curl = "$env:SystemRoot\System32\curl.exe"
+    if ($why -and (Test-Path -LiteralPath $curl)) {
+      Push-Location -LiteralPath $tools
+      & $curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --output "$NodeName.zip" $NodeUrl
+      if ($LASTEXITCODE -eq 0) { $why = '' } else { $why = "$why; curl.exe tra ma $LASTEXITCODE" }
+      Pop-Location
+    }
+    if ($why) { Stop-Blocked "Khong tai duoc ${NodeUrl}: $why" }
     if (-not (Test-Sha $zip $NodeZipSha)) { Stop-Blocked "$zip sai ma SHA-256. Khong chay tep nay." }
   }
   $half = Join-Path $tools 'node-dang-giai'
@@ -131,5 +150,6 @@ $list = @($main, '--action', $Action)
 if ($Client) { $list += '--client', $Client }
 if ($AppRoot) { $list += '--app-root', $AppRoot }
 $ErrorActionPreference = 'Continue'
-& $node $list
+# Windows khong cho node.exe chay thi phai bao, khong duoc lay ma thoat cua lenh truoc do.
+try { & $node $list } catch { Stop-Blocked "Windows khong cho chay ${node}: $($_.Exception.Message)" }
 Exit-With $LASTEXITCODE

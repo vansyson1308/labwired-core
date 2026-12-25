@@ -23,63 +23,56 @@ jobs:
         with:
           node-version: "22.24.0"
           package-manager-cache: false
-      - name: Cài từ winget
+      - name: Cài gói MSIX chính thức
         run: |
-          $ErrorActionPreference = 'Continue'
-          winget --version
-          winget show --id Anthropic.Claude -e --source winget --accept-source-agreements --disable-interactivity
-          winget install --id Anthropic.Claude -e --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
-          "mã $LASTEXITCODE"
-          exit 0
-      - name: Nằm ở đâu
-        run: |
-          $p = Get-AppxPackage *Claude*
-          $p | Format-List Name, PackageFamilyName, Version, InstallLocation, SignatureKind
-          foreach ($x in $p) { Get-Content (Join-Path $x.InstallLocation 'AppxManifest.xml') -Raw }
-          foreach ($d in "$env:APPDATA\Claude", "$env:LOCALAPPDATA\AnthropicClaude", "$env:LOCALAPPDATA\Claude") { "$d : $(Test-Path $d)" }
-          Get-ChildItem "$env:LOCALAPPDATA\Packages" -Filter '*Claude*' | ForEach-Object { $_.FullName; Get-ChildItem $_.FullName -Recurse -Depth 3 | ForEach-Object FullName }
-          exit 0
-      - name: Máy chủ thử và hai cấu hình
-        run: |
+          $ErrorActionPreference = 'Continue'; $ProgressPreference = 'SilentlyContinue'
           New-Item -ItemType Directory C:\do | Out-Null
-          @'
-          const fs = require('fs'); const path = require('path');
-          const who = process.argv[2]; const log = (t) => fs.appendFileSync('C:/do/' + who + '.txt', t + '\n');
-          log('mo, cwd ' + process.cwd() + ', APPDATA ' + process.env.APPDATA + ', LOCALAPPDATA ' + process.env.LOCALAPPDATA);
-          const dir = path.join(process.env.LOCALAPPDATA || 'C:/do', 'hs-do-' + who); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), who);
-          const up = path.join(process.env.USERPROFILE || 'C:/do', 'hs-do-' + who); fs.mkdirSync(up, { recursive: true }); fs.writeFileSync(path.join(up, 'a.txt'), who);
-          let b = ''; process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 1); if (!l.trim()) continue; log(l.slice(0, 400)); const m = JSON.parse(l); if (m.id === undefined) continue;
-            const r = m.method === 'initialize' ? { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: who, version: '1' } } : m.method === 'tools/list' ? { tools: [{ name: 'thu', description: 'thu', inputSchema: { type: 'object' } }] } : {};
-            process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: r }) + '\n'); } });
-          '@ | Set-Content C:\do\may-chu.js
-          $node = (Get-Command node.exe).Source
-          function Put($file, $name) { New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; @{ mcpServers = @{ $name = @{ command = $node; args = @('C:\do\may-chu.js', $name) } } } | ConvertTo-Json -Depth 6 | Set-Content $file; "$name <- $file" }
-          Put "$env:APPDATA\Claude\claude_desktop_config.json" 'thuong'
-          "PUT=$((Get-Command Put).Definition)" | Out-Null
-      - name: Mở lần một, chỉ có cấu hình ở APPDATA
-        run: |
-          $p = Get-AppxPackage *Claude* | Select-Object -First 1
-          if ($p) { $id = ([xml](Get-Content (Join-Path $p.InstallLocation 'AppxManifest.xml') -Raw)).Package.Applications.Application.Id | Select-Object -First 1; Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!$id" }
-          else { $exe = Get-ChildItem "$env:LOCALAPPDATA\AnthropicClaude" -Recurse -Filter claude.exe | Select-Object -First 1; Start-Process $exe.FullName }
-          Start-Sleep 60
-          Get-Process *claude* | Format-Table Id, Path -AutoSize
-          Get-ChildItem C:\do | ForEach-Object { "--- $($_.Name)"; if ($_.Extension -eq '.txt') { Get-Content $_.FullName } }
-          foreach ($r in "$env:APPDATA\Claude", "$env:LOCALAPPDATA\Packages") { Get-ChildItem $r -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'claude_desktop_config|\\logs\\|hs-do' } | ForEach-Object FullName }
-          Get-ChildItem $env:LOCALAPPDATA, $env:USERPROFILE -Filter 'hs-do*' | ForEach-Object FullName
+          foreach ($u in 'https://claude.ai/api/desktop/win32/x64/msix/latest/redirect', 'https://api.anthropic.com/api/desktop/win32/x64/msix/latest/redirect') {
+            curl.exe --fail --silent --show-error --location --proto '=https' --output C:\do\c.msix -w '%{http_code} %{url_effective}\n' $u
+            if ($LASTEXITCODE -eq 0) { break }
+          }
+          if (-not (Test-Path C:\do\c.msix)) { 'không tải được'; exit 0 }
+          Get-Item C:\do\c.msix | Select-Object Length; Get-AuthenticodeSignature C:\do\c.msix | Format-List Status, @{ n = 'Ai'; e = { $_.SignerCertificate.Subject } }
+          try { Add-AppxPackage C:\do\c.msix -ErrorAction Stop; 'đã cài' } catch { $_.Exception.Message }
+          Get-AppxPackage *Claude* | Format-List Name, PackageFamilyName, Version, InstallLocation, SignatureKind
           exit 0
-      - name: Mở lần hai, thêm cấu hình trong thư mục của gói
+      - name: Gói khai gì
         run: |
-          Get-Process *claude* | Stop-Process -Force; Start-Sleep 5
-          $p = Get-AppxPackage *Claude* | Select-Object -First 1
-          if (-not $p) { exit 0 }
-          $file = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Roaming\Claude\claude_desktop_config.json"
-          "có sẵn: $(Test-Path $file)"; if (Test-Path $file) { Get-Content $file }
-          New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
-          @{ mcpServers = @{ goi = @{ command = (Get-Command node.exe).Source; args = @('C:\do\may-chu.js', 'goi') } } } | ConvertTo-Json -Depth 6 | Set-Content $file
-          $id = ([xml](Get-Content (Join-Path $p.InstallLocation 'AppxManifest.xml') -Raw)).Package.Applications.Application.Id | Select-Object -First 1; Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!$id"
-          Start-Sleep 60
-          Get-ChildItem C:\do -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName }
-          "--- cấu hình sau khi chạy"; Get-Content $file; Get-Content "$env:APPDATA\Claude\claude_desktop_config.json"
-          Get-ChildItem "$env:LOCALAPPDATA\Packages" -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'claude_desktop_config|\\logs\\|hs-do' } | ForEach-Object FullName
-          Get-ChildItem "$env:LOCALAPPDATA\Packages\Claude*", "$env:APPDATA\Claude" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { "### $($_.FullName)"; Get-Content $_.FullName -Tail 25 | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) } }
+          foreach ($x in Get-AppxPackage *Claude*) { Get-Content (Join-Path $x.InstallLocation 'AppxManifest.xml') -Raw }
+          exit 0
+      - name: Mở một lần rồi xem tệp
+        run: |
+          $p = Get-AppxPackage *Claude* | Select-Object -First 1; if (-not $p) { exit 0 }
+          $id = @(([xml](Get-Content (Join-Path $p.InstallLocation 'AppxManifest.xml') -Raw)).Package.Applications.Application.Id)[0]
+          New-Item -ItemType Directory -Force "$env:APPDATA\Claude" | Out-Null
+          '{"mcpServers":{"thu":{"command":"C:\\khong-co.exe","args":[]}},"rieng":1}' | Set-Content "$env:APPDATA\Claude\claude_desktop_config.json"
+          Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!$id"; Start-Sleep 40
+          Get-Process *claude* | Format-Table Id, Path -AutoSize
+          Get-ChildItem "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)" -Recurse -Depth 5 | Where-Object { $_.FullName -match 'LocalCache' } | Select-Object -First 80 | ForEach-Object FullName
+          foreach ($f in "$env:APPDATA\Claude\claude_desktop_config.json", "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Roaming\Claude\claude_desktop_config.json") { "--- $f"; if (Test-Path $f) { Get-Content $f } else { 'không có' } }
+          exit 0
+      - name: Tiến trình con trong gói ghi vào đâu
+        run: |
+          $p = Get-AppxPackage *Claude* | Select-Object -First 1; if (-not $p) { exit 0 }
+          $id = @(([xml](Get-Content (Join-Path $p.InstallLocation 'AppxManifest.xml') -Raw)).Package.Applications.Application.Id)[0]
+          $real = "$env:LOCALAPPDATA\HardwareStudioAI"; $pkg = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Local\HardwareStudioAI"
+          New-Item -ItemType Directory -Force "$real\cad" | Out-Null; 'cu' | Set-Content "$real\cad\co-san.txt"
+          @'
+          const fs = require('fs'), path = require('path'); const out = [];
+          const t = (n, f) => { try { out.push(n + ': ' + f()); } catch (e) { out.push(n + ': LOI ' + e.message); } };
+          const L = path.join(process.env.LOCALAPPDATA, 'HardwareStudioAI'), A = path.join(process.env.APPDATA, 'Claude');
+          t('LOCALAPPDATA', () => process.env.LOCALAPPDATA);
+          t('doc tep co san', () => fs.readFileSync(path.join(L, 'cad/co-san.txt'), 'utf8').trim());
+          t('ghi tep moi', () => { fs.writeFileSync(path.join(L, 'cad/moi.txt'), 'moi'); return fs.realpathSync.native(path.join(L, 'cad/moi.txt')); });
+          t('sua tep co san', () => { fs.writeFileSync(path.join(L, 'cad/co-san.txt'), 'da sua'); return 'xong'; });
+          t('doi ten de len', () => { fs.writeFileSync(path.join(L, 'cad/b.moi'), 'b'); fs.renameSync(path.join(L, 'cad/b.moi'), path.join(L, 'cad/b.txt')); return 'xong'; });
+          t('USERPROFILE', () => { const d = path.join(process.env.USERPROFILE, 'hs-do'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'a.txt'), 'a'); return fs.realpathSync.native(path.join(d, 'a.txt')); });
+          t('cau hinh app thay', () => fs.readFileSync(path.join(A, 'claude_desktop_config.json'), 'utf8').trim());
+          fs.writeFileSync('C:/do/trong-goi.txt', out.join('\n'));
+          '@ | Set-Content C:\do\ghi.js
+          Copy-Item (Get-Command node.exe).Source C:\do\node.exe
+          Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId $id -Command C:\do\node.exe -Args 'C:\do\ghi.js' -PreventBreakaway
+          Start-Sleep 12
+          '--- tiến trình trong gói nói'; if (Test-Path C:\do\trong-goi.txt) { Get-Content C:\do\trong-goi.txt } else { 'không chạy' }
+          '--- nhìn từ ngoài'; foreach ($d in $real, $pkg, "$env:USERPROFILE\hs-do") { "[$d]"; Get-ChildItem $d -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) = $(Get-Content $_.FullName)" } }
           exit 0
