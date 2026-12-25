@@ -60,11 +60,14 @@ const countOf = (o) => Object.fromEntries(o.evaluation.parts.map((p) => [p.id, p
 async function approve(page, name) {
   const [cad] = await Promise.all([context.waitForEvent('page'), page.click('#pm-review')]);
   try {
-    await cad.locator('#state[data-state="pending"], #state[data-state="stale"]').waitFor({ timeout: 30000 });
+    await cad.locator('#approval-state[data-state="pending"], #approval-state[data-state="stale"]').waitFor({ timeout: 30000 });
+    // Người duyệt phải thấy đúng nội dung mà ứng dụng đang hiện, kể cả hình của nó.
+    assert.equal(await cad.locator('#approval-hash').innerText(), await page.locator('#pm-head [data-fact="Mã nội dung"]').innerText());
+    await cad.locator('#dialog img').waitFor({ timeout: 30000 });
     await cad.locator('#approve:enabled').waitFor({ timeout: 30000 });
-    await shot(cad, `cad-duyet-${name}`);
+    await cad.screenshot({ path: join(out, `cad-duyet-${name}.png`) });
     await cad.click('#approve');
-    await cad.locator('#state[data-state="approved"]').waitFor({ timeout: 30000 });
+    await cad.locator('#approval-state[data-state="approved"]').waitFor({ timeout: 30000 });
   } finally { await cad.close(); }
   await page.bringToFront();
   await page.locator('#pm-approval[data-approval="approved"]').waitFor({ timeout: 15000 });
