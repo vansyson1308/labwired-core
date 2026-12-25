@@ -4,7 +4,7 @@
 >
 > ### Tôi đang dùng Claude Desktop, Claude Code hoặc Codex CLI, bắt đầu từ đây
 >
-> Bảo agent trên máy bạn: *"Đọc PERSONAL-SETUP.md của repo này ở commit `<SHA>` rồi cài Hardware Studio AI và nối với client tôi đang dùng."* Dùng Claude Desktop thì có thể tự chạy các lệnh trong đó từ PowerShell mở ở menu Start. Hướng dẫn: **[PERSONAL-SETUP.md](PERSONAL-SETUP.md)**. Chưa có ứng dụng thì agent dựng từ mã nguồn; có rồi thì chỉ kiểm và nối.
+> Bảo agent trên máy bạn: *"Đọc PERSONAL-SETUP.md của repo này ở commit `<SHA>` rồi cài Hardware Studio AI và nối với client tôi đang dùng."* Dùng Claude Desktop thì có thể tự chạy các lệnh trong đó từ PowerShell mở ở menu Start. Hướng dẫn: **[PERSONAL-SETUP.md](PERSONAL-SETUP.md)**. Chưa có ứng dụng thì agent dựng từ mã nguồn; có rồi thì chỉ kiểm và nối; muốn lên bản mới thì theo mục [Cập nhật](PERSONAL-SETUP.md#cập-nhật-khi-đã-có-ứng-dụng).
 >
 > | | |
 > |---|---|

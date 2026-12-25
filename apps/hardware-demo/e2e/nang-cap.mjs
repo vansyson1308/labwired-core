@@ -89,6 +89,8 @@ try {
     const save = async (project, name) => { const o = await s.call('cad_open', { project }); return s.call('cad_save_revision', { project, version: o.version, contentHash: o.contentHash, name }); };
     const pack = async (project, revision, more = {}) => { const o = await s.call('cad_open', { project }); return (await s.call('cad_export_verified', { project, revision, contentHash: o.revisions.find((r) => r.id === revision).contentHash, ...more })).artifact; };
     const plate = (await s.call('cad_create_plate', { name: `HS-06 ${drawing}`, set: HOLES })).project;
+    // Ứng dụng chép ảnh vào dự án rồi mới duyệt: lời duyệt gắn với đúng ảnh.
+    await until('ứng dụng gắn ảnh vào dự án', async () => { const { workshop } = await app(); return workshop.projects.find((p) => p.id === plate)?.source?.kind === 'drawing' && workshop.drawings.find((d) => d.id === drawing)?.project === plate; });
     await approve(plate);
     await save(plate, 'Dày 6');
     await pack(plate, 'R1');

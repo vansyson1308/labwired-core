@@ -21,6 +21,22 @@ Hợp đồng là `hsa.plate-approval/v1`, tệp `docs/round7-contract.json` tro
 
 Giới hạn, theo hợp đồng của CAD3D: AI đi qua MCP không duyệt được, nhưng một chương trình có quyền chạy lệnh hoặc điều khiển trình duyệt thay người dùng thì bấm được nút đó. Trên máy dùng chung, chương trình của tài khoản hệ điều hành khác đang chạy cùng lúc cũng gửi được lời duyệt.
 
+## Kiểm hồ sơ và trace gốc
+
+Trang **Kiểm hồ sơ** nhận ZIP đã xuất, kể cả ZIP do trang CAD3D tải về, và nói riêng từng tầng. Không tầng nào suy ra tầng khác.
+
+| Tầng | Ai kiểm |
+|---|---|
+| Hình học (`geometryVerified`) | `plate-studio verify GÓI.zip` |
+| Trace (`traceVerified`) | `plate-studio verify GÓI.zip TRACE.json`, với đúng tệp trace gốc tìm theo SHA-256. Thiếu tệp thì ghi "chưa đối chiếu trace", không tính là đạt |
+| Trong kho | Dự án, mốc, mã nội dung và SHA-256 của ZIP có đúng như kho đã ghi |
+| Chạy lại firmware | Mạch Lab chạy lại và so từng mẫu |
+| Cơ cấu thật | Luôn là "chưa kiểm" |
+
+Trace gốc giữ nguyên byte ở `workspaces/v1/trace-goc/<sha256>.json`, kết quả ở `workspaces/v1/kiem-ho-so.json`; không ghi vào kho CAD3D. Trace khác bị từ chối, không gắn được vào hồ sơ cũ. Tấm khoan lỗ không có trace. Vỏ đèn không ghi trace nào trong gói, nên phần tín hiệu của nó là "chưa hỗ trợ". Mã: [`evidence.mjs`](evidence.mjs). Hồ sơ mẫu dùng chung với CAD3D: [`ho-so-mau/`](ho-so-mau).
+
+Trang **Bản đang chạy** và lệnh Doctor, Verify dùng chung [`diagnose.mjs`](diagnose.mjs).
+
 ## Bộ cài cá nhân
 
 [`personal.ps1`](personal.ps1) tìm hoặc tải Node đã khóa mã băm rồi gọi `personal/main.mjs`. Bảy lệnh và chỗ ghi tệp: [PERSONAL-SETUP.md](../../PERSONAL-SETUP.md).
@@ -34,6 +50,8 @@ Giới hạn, theo hợp đồng của CAD3D: AI đi qua MCP không duyệt đư
 | `desktop.mjs` | Claude Desktop để cấu hình ở đâu, và đọc hai mục trong đó |
 | `personal/place.mjs` | Thư mục, trạng thái, khóa, sao lưu |
 | `personal-check.mjs` | Phép kiểm chạy bằng Node và mã của chính bản đã cài |
+| `e2e/profile.mjs` | Hồ sơ người dùng tạm dùng chung cho hai phép thử dưới |
+| `e2e/nang-cap.mjs` | Cài cặp cũ, làm dữ liệu thật, nâng cấp, đổi client, quay lại, đi tới |
 | `e2e/personal.mjs` | Cả đường, trong hồ sơ tạm. CI: [`hardware-studio-personal.yml`](../../.github/workflows/hardware-studio-personal.yml) |
 
 ## Chạy từ mã nguồn khi sửa mã
@@ -76,6 +94,7 @@ Workflow [`hardware-studio-demo.yml`](../../.github/workflows/hardware-studio-de
 | `package/thu-ai/` | Hướng dẫn thử với một client AI thật, script gom bằng chứng đã lọc, và `so-sanh/` để đo hai client |
 | `e2e/driver.mjs` | Hai bài mẫu: mở gói như người dùng, bấm, tắt ngang, phá tệp |
 | `e2e/design.mjs` | Chọn một client, bài HS-06 và biến thể: trang cùng hai tiến trình MCP độc lập, tắt mở lại, xung đột, kho chỉ đọc |
+| `e2e/ho-so.mjs` | Xuất MORPH ONE trên trang CAD3D, tải ZIP, đối chiếu trace gốc; hồ sơ sửa, thiếu trace, sai trace; vỏ đèn |
 | `e2e/cold.mjs` | 30 lần mở nguội |
 | `e2e/clients.mjs` | Dán lệnh cấu hình vào `claude` và `codex` thật, nhà tạm, không đăng nhập |
 

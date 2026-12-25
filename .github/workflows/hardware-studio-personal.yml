@@ -16,7 +16,7 @@ on:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json"
       - "PERSONAL-SETUP.md" # một bước chạy đúng các lệnh in trong đó
-      - "docs/round7.1-results.md" # để commit bàn giao cũng có lượt chạy của chính nó
+      - "docs/round7.2-results.md" # để commit bàn giao cũng có lượt chạy của chính nó
       - "apps/machlab/**"
       - "crates/**"
       - "configs/**"
@@ -193,6 +193,71 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ca-nhan-${{ matrix.client }}
+          path: |
+            ${{ runner.temp }}/kiem-thu/*.txt
+            ${{ runner.temp }}/kiem-thu/*.json
+            ${{ runner.temp }}/kiem-thu/nhat-ky-cai
+          overwrite: true
+          retention-days: 14
+
+  nang-cap:
+    name: nâng cấp từ cặp Personal cũ có dữ liệu, trên Windows
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      KHOA_POWERSHELL: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Claude Code ở thư mục riêng, và bộ điều khiển trình duyệt cho phép thử
+        run: |
+          npm install -g --prefix "$env:RUNNER_TEMP\client" --no-audit --no-fund '@anthropic-ai/claude-code@2.1.358'
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\pw" | Out-Null
+          Copy-Item lab\apps\machlab\package.json, lab\apps\machlab\package-lock.json "$env:RUNNER_TEMP\pw"
+          npm ci --prefix "$env:RUNNER_TEMP\pw" --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit 1 }
+          "PLAYWRIGHT_FROM=$env:RUNNER_TEMP\pw\package.json" >> $env:GITHUB_ENV
+      - name: Cách khóa và mở PowerShell của máy ảo, dùng cho bước sau
+        run: |
+          # Chỉ siết thêm: PowerShell mở sau đó chạy ConstrainedLanguage, đúng như máy của chủ dự án.
+          @'
+          function Lock-Shell {
+            if ($env:KHOA_POWERSHELL -ne '1') { return }
+            [Environment]::SetEnvironmentVariable('__PSLockdownPolicy', '4', 'Machine')
+            foreach ($shell in 'powershell.exe', 'pwsh.exe') {
+              $mode = & $shell -NoProfile -NonInteractive -Command '"$($ExecutionContext.SessionState.LanguageMode)"'
+              "$shell`: $mode"
+              if ($mode -ne 'ConstrainedLanguage') { Unlock-Shell; throw "$shell không bị khóa, phép thử không có nghĩa" }
+            }
+          }
+          function Unlock-Shell { [Environment]::SetEnvironmentVariable('__PSLockdownPolicy', $null, 'Machine') }
+          '@ | Set-Content "$env:RUNNER_TEMP\khoa.ps1"
+      - name: Cài cặp cũ, làm dữ liệu, nâng cấp, đổi client, quay lại, đi tới
+        run: |
+          . "$env:RUNNER_TEMP\khoa.ps1"
+          try {
+            Lock-Shell
+            node lab/apps/hardware-demo/e2e/nang-cap.mjs lab "$env:RUNNER_TEMP\kiem-thu" "$env:RUNNER_TEMP\client"
+            $code = $LASTEXITCODE
+          } finally { Unlock-Shell }
+          exit $code
+      - name: Nhật ký, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nang-cap
           path: |
             ${{ runner.temp }}/kiem-thu/*.txt
             ${{ runner.temp }}/kiem-thu/*.json

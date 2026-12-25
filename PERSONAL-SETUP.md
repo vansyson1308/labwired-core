@@ -68,7 +68,7 @@ Dưới đây dùng `claude`. Thay bằng `desktop` hoặc `codex` theo bảng �
 .\apps\hardware-demo\personal.ps1 -Action Doctor -Client claude
 ```
 
-Setup tải công cụ, dựng, thử, cài, mở và nối. Lần đầu mất khoảng 6 đến 9 phút trên máy thử ([số đo](docs/round7.1-results.md)), máy ở nhà có thể lâu hơn, nên chạy nền hoặc đặt hạn giờ dài. Bị ngắt giữa chừng thì chạy lại đúng lệnh này; phần đã xong không làm lại.
+Setup tải công cụ, dựng, thử, cài, mở và nối. Lần đầu mất khoảng 6 đến 9 phút trên máy thử ([số đo](docs/round7.2-results.md)), máy ở nhà có thể lâu hơn, nên chạy nền hoặc đặt hạn giờ dài. Bị ngắt giữa chừng thì chạy lại đúng lệnh này; phần đã xong không làm lại.
 
 ```powershell
 .\apps\hardware-demo\personal.ps1 -Action Setup -Client claude
@@ -120,7 +120,9 @@ Client chỉ nạp MCP khi mở phiên. Riêng Claude Desktop phải **thoát h�
 | `Start` | Mở ứng dụng. Đang mở thì không mở thêm. Không cần `-Client` |
 | `Connect` | Thêm hai mục MCP. Đã đúng thì không ghi |
 | `Disconnect` | Gỡ hai mục đó. Ứng dụng và dữ liệu giữ nguyên |
-| `Rollback` | Về bản trước, cả cấu hình client. Không cần `-Client` |
+| `Rollback` | Về bản trước với kho đã sao lưu lúc rời nó, cả cấu hình client. Không cần `-Client`. Xem [Cập nhật](#cập-nhật-khi-đã-có-ứng-dụng) |
+
+Riêng Claude Code có thể giới hạn hai mục vào một thư mục: thêm `-Scope "D:\Dự án"` vào Setup hoặc Connect. Khi đó chỉ phiên Claude Code mở trong thư mục ấy thấy chúng. `-Scope user` trả về mọi thư mục. Không ghi `-Scope` thì bộ cài giữ phạm vi đang có, mặc định là mọi thư mục. Xem hai mục bằng `claude mcp get hardware-studio-cad`.
 
 ## Cái gì tự dựng, cái gì tái sử dụng
 
@@ -152,11 +154,13 @@ Có đặt `HARDWARE_STUDIO_DATA` thì dữ liệu theo biến đó, và bộ c�
 | Thấy gì | Làm gì |
 |---|---|
 | "running scripts is disabled", "is not digitally signed" | PowerShell trên máy này chặn script. Dừng và làm theo [mục đầu](#trước-hết-máy-có-cho-chạy-script-powershell-không): người dùng quyết định |
-| "PowerShell ... bi khoa o che do ConstrainedLanguage" | Chỉ là ghi chú. Bộ cài chạy tiếp được, đừng mở khóa. Trước khi có Node, Doctor có thể in sai dấu tiếng Việt trong đường dẫn; đường dẫn thật không sai |
+| "PowerShell ... bi khoa o che do ConstrainedLanguage" | Chỉ là ghi chú. Bộ cài chạy tiếp được, đừng mở khóa. Trước khi có Node, Doctor viết đường dẫn bằng tên biến, như `%LOCALAPPDATA%\HardwareStudioAI`, vì ở chế độ đó PowerShell không in được dấu tiếng Việt |
 | "dang chay ben trong goi cua Claude Desktop" | Mở PowerShell từ menu Start, chạy lại đúng lệnh đó |
 | "Claude Desktop đã cài nhưng chưa mở lần nào" | Mở nó một lần, đăng nhập, rồi chạy lại |
 | Claude Desktop không thấy hai máy chủ | Chạy Verify. Mục đã mất thì thoát hẳn Claude Desktop rồi Connect. Mục còn thì xem Settings, Developer; nhật ký ở `%LOCALAPPDATA%\Claude\logs\mcp.log`. Máy do cơ quan quản lý có thể đã tắt MCP cục bộ |
 | Smart App Control, Defender hoặc quản trị viên chặn một tệp `.exe` | Dừng, báo nguyên văn. Đừng dựng lại nhiều lần để thử vận may |
+| "Không ghi được vào kho" | Thư mục kho chỉ đọc, thiếu quyền hoặc đĩa đầy. Chưa có gì bị đổi. Mở lại quyền ghi cho thư mục đó rồi chạy lại |
+| "Còn chương trình đang mở kho" | Đóng hẳn Claude, Codex và trang CAD3D rồi chạy lại Rollback |
 | "Không ghi đè cấu hình có sẵn" | Đã có mục cùng tên trỏ chương trình khác. Người dùng xem và tự gỡ nếu không cần |
 | "Bản … không còn nguyên" | Chạy lại Setup. Nó dựng bản thay cạnh bản hỏng |
 | "Nếu Claude hoặc Codex còn mở với bản cũ" | Đóng các phiên đó rồi chạy lại |
@@ -164,9 +168,22 @@ Có đặt `HARDWARE_STUDIO_DATA` thì dữ liệu theo biến đó, và bộ c�
 | "Không thấy lệnh claude/codex trong PATH" | Cần bản dòng lệnh của client đó |
 | Trang không mở | `Start`, rồi đọc cửa sổ dòng lệnh của ứng dụng |
 
-## Cập nhật
+## Cập nhật khi đã có ứng dụng
 
-Lấy commit mới do người dùng đưa, `git fetch origin`, `git checkout --detach <SHA mới>`, rồi Setup. Bản cũ được giữ cho Rollback, kho được sao lưu trước khi chuyển.
+Không bắt buộc. Bản đang chạy tốt thì cứ dùng. Muốn cập nhật thì đóng các phiên Claude, Codex còn mở, đứng trong thư mục mã nguồn cũ, rồi:
+
+1. `git fetch origin <SHA mới>`
+2. `git -c core.longpaths=true checkout --detach <SHA mới>`
+3. `.\apps\hardware-demo\personal.ps1 -Action Setup -Client <client đang dùng>`
+4. Mở lại client bằng một phiên mới, dán câu ở "BƯỚC CUỐI".
+
+Setup dựng bản mới cạnh bản cũ, thử nó trong một kho tạm, sao lưu kho thật, rồi mới chuyển. Hỏng ở bước nào thì trả về bản cũ. Hồ sơ đã xuất và mốc đã lưu không bị ghi lại.
+
+**Rollback mở lại bản cũ cùng kho đã sao lưu lúc cập nhật**, không cho phần mềm cũ mở kho mà bản mới đã ghi. Việc làm sau lần cập nhật không mất: kho đó được đổi tên thành `workspaces-<giờ>`, và chạy Rollback lần nữa là quay về nó. Chạy Rollback bằng `personal.ps1` của commit mới, đừng checkout commit cũ rồi mới chạy. Đóng hẳn Claude và Codex trước: Windows không cho đổi tên kho đang mở.
+
+## Bản đang chạy
+
+Trang **Bản đang chạy** trong ứng dụng, và cuối phần in ra của Doctor, Verify, có cùng một báo cáo để chép và gửi: hai commit của bản đang cài, client đã chọn, hai MCP, khả năng đối chiếu trace, lần tự kiểm và lỗi gần nhất. Hai commit lấy từ biên nhận của bản cài, không phải từ commit đang checkout; không biết thì ghi "chưa xác định". Báo cáo không có đường dẫn, tên người dùng hay tên dự án.
 
 ## Gỡ
 
@@ -174,7 +191,7 @@ Chạy Disconnect, bấm "Tắt ứng dụng" trên trang, rồi đưa người 
 
 ## Giới hạn
 
-- Đã thử trên Windows Server 2025 của GitHub Actions, trong hồ sơ người dùng tạm, không đăng nhập client. Chưa có ai chạy trên Windows 10 hoặc 11 thật.
+- Đã thử trên Windows Server 2025 của GitHub Actions, trong hồ sơ người dùng tạm, không đăng nhập client. Chủ dự án báo đã mở được ứng dụng trên máy của mình; chưa có báo cáo nào ghi rõ commit, client và phiên bản Windows của lần đó.
 - Đã thử với Claude Code 2.1.358 và Codex CLI 0.180.0. Bản khác thì Doctor ghi chú.
 - Claude Desktop: đã mở bản `.msix` chính thức trên máy thử và thấy nó giữ nguyên hai mục sau khi tắt và mở lại. Máy thử không đăng nhập nên **chưa ai thấy nó nạp và gọi hai máy chủ**. Chưa thử tab Code và Cowork.
 - Ứng dụng không gọi mạng ngoài và không gọi AI. Khi bạn đưa ảnh bản vẽ cho Claude hay Codex thì chính client đó gửi ảnh cho nhà cung cấp của nó.
