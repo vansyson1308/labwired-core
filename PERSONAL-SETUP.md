@@ -152,7 +152,7 @@ Có đặt `HARDWARE_STUDIO_DATA` thì dữ liệu theo biến đó, và bộ c�
 | Thấy gì | Làm gì |
 |---|---|
 | "running scripts is disabled", "is not digitally signed" | PowerShell trên máy này chặn script. Dừng và làm theo [mục đầu](#trước-hết-máy-có-cho-chạy-script-powershell-không): người dùng quyết định |
-| "PowerShell ... bi khoa o che do ConstrainedLanguage" | Chỉ là ghi chú. Bộ cài chạy tiếp được, đừng mở khóa |
+| "PowerShell ... bi khoa o che do ConstrainedLanguage" | Chỉ là ghi chú. Bộ cài chạy tiếp được, đừng mở khóa. Trước khi có Node, Doctor có thể in sai dấu tiếng Việt trong đường dẫn; đường dẫn thật không sai |
 | "dang chay ben trong goi cua Claude Desktop" | Mở PowerShell từ menu Start, chạy lại đúng lệnh đó |
 | "Claude Desktop đã cài nhưng chưa mở lần nào" | Mở nó một lần, đăng nhập, rồi chạy lại |
 | Claude Desktop không thấy hai máy chủ | Chạy Verify. Mục đã mất thì thoát hẳn Claude Desktop rồi Connect. Mục còn thì xem Settings, Developer; nhật ký ở `%LOCALAPPDATA%\Claude\logs\mcp.log`. Máy do cơ quan quản lý có thể đã tắt MCP cục bộ |

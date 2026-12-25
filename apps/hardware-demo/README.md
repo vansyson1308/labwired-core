@@ -1,14 +1,14 @@
 # Hardware Studio AI
 
-**Muốn dùng trên máy mình:** [PERSONAL-SETUP.md](../../PERSONAL-SETUP.md). Claude Code hoặc Codex CLI đọc tệp đó, tự dựng, cài và nối. Trang này dành cho người sửa mã.
+**Muốn dùng trên máy mình:** [PERSONAL-SETUP.md](../../PERSONAL-SETUP.md). Agent trên máy đọc tệp đó, tự dựng, cài và nối với Claude Desktop, Claude Code hoặc Codex CLI. Trang này dành cho người sửa mã.
 
-Một ứng dụng trên máy của bạn: đưa ảnh bản vẽ vào, tự nhập số hoặc nhờ Claude Code hay Codex CLI đọc, duyệt trên trang CAD3D, lưu mốc và xuất hồ sơ STEP. Chỉ cần một trong ba cách. Kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired: chữ số lật và đèn tự bật.
+Một ứng dụng trên máy của bạn: đưa ảnh bản vẽ vào, tự nhập số hoặc nhờ Claude Desktop, Claude Code hay Codex CLI đọc, duyệt trên trang CAD3D, lưu mốc và xuất hồ sơ STEP. Chỉ cần một trong các cách đó. Kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired: chữ số lật và đèn tự bật.
 
-Ứng dụng không gọi mạng ngoài, không có tài khoản, không gọi AI. Claude Code và Codex là hai client MCP riêng do người dùng cài; ứng dụng chỉ đưa ra lệnh để họ tự dán. Bộ cài cá nhân thì chạy các lệnh đó khi được yêu cầu.
+Ứng dụng không gọi mạng ngoài, không có tài khoản, không gọi AI. Claude Desktop, Claude Code và Codex là các client MCP riêng do người dùng cài; ứng dụng chỉ đưa ra lệnh hoặc khối cấu hình để họ tự dán. Bộ cài cá nhân thì làm việc đó khi được yêu cầu.
 
 | Kho | Chỗ | Ai dùng |
 |---|---|---|
-| Thiết kế | `%LOCALAPPDATA%\HardwareStudioAI\workspaces\v1\cad` | Ứng dụng, trang CAD3D, Claude Code, Codex, qua cùng một `cad3d-mcp --data-dir` |
+| Thiết kế | `%LOCALAPPDATA%\HardwareStudioAI\workspaces\v1\cad` | Ứng dụng, trang CAD3D, Claude Desktop, Claude Code, Codex, qua cùng một `cad3d-mcp --data-dir` |
 | Bài mẫu, nhật ký, tự kiểm | `…\phien-<giờ mở>` | Chỉ ứng dụng |
 
 Đường dẫn và hai lệnh chỉ định nghĩa một lần, trong [`layout.mjs`](layout.mjs).
@@ -30,7 +30,8 @@ Giới hạn, theo hợp đồng của CAD3D: AI đi qua MCP không duyệt đư
 | `personal/main.mjs` | Trình tự của từng lệnh, năm tầng kết quả |
 | `personal/source.mjs` | Khóa cặp commit, checkout riêng, Rust GNU riêng, gọi `package/build.mjs --personal` |
 | `personal/app.mjs` | Nhận hay từ chối một thư mục ứng dụng, mở, tắt, thử |
-| `personal/client.mjs` | Thêm, gỡ hai mục MCP bằng lệnh của chính client |
+| `personal/client.mjs` | Thêm, gỡ hai mục MCP: bằng lệnh của chính client, hoặc trong tệp cấu hình của Claude Desktop |
+| `desktop.mjs` | Claude Desktop để cấu hình ở đâu, và đọc hai mục trong đó |
 | `personal/place.mjs` | Thư mục, trạng thái, khóa, sao lưu |
 | `personal-check.mjs` | Phép kiểm chạy bằng Node và mã của chính bản đã cài |
 | `e2e/personal.mjs` | Cả đường, trong hồ sơ tạm. CI: [`hardware-studio-personal.yml`](../../.github/workflows/hardware-studio-personal.yml) |

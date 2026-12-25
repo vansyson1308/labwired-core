@@ -24,7 +24,8 @@ Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility
 # Tep nay chi dung lenh ma che do do cho phep. No khong doi che do, khong tim cach thoat khoi che do.
 $mode = "$($ExecutionContext.SessionState.LanguageMode)"
 $full = $mode -eq 'FullLanguage'
-# In duoc duong dan co dau. Bi khoa, hoac khong co cua so dong lenh, thi khong doi duoc bang ma: van chay tiep.
+# In duoc duong dan co dau. Bi khoa, hoac khong co cua so dong lenh, thi khong doi duoc bang ma: van chay tiep,
+# chi co chu co dau do chinh tep nay in ra la sai. Phan Node in ra van dung.
 $encoding = $null
 if ($full) { try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { $encoding = $null } }
 function Exit-With([int]$Code) {

@@ -1,10 +1,10 @@
 > ## Hardware Studio AI Personal
 >
-> Bản fork này thêm **Hardware Studio AI**, một ứng dụng cá nhân cho Windows x64: đưa ảnh bản vẽ, nhờ Claude Code hoặc Codex CLI đọc số, tự duyệt, rồi xuất hồ sơ STEP; kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired. Phần còn lại của README là của dự án gốc [w1ne/labwired-core](https://github.com/w1ne/labwired-core), giấy phép MIT.
+> Bản fork này thêm **Hardware Studio AI**, một ứng dụng cá nhân cho Windows x64: đưa ảnh bản vẽ, nhờ Claude Desktop, Claude Code hoặc Codex CLI đọc số, tự duyệt, rồi xuất hồ sơ STEP; kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired. Phần còn lại của README là của dự án gốc [w1ne/labwired-core](https://github.com/w1ne/labwired-core), giấy phép MIT.
 >
-> ### Tôi đang dùng Claude Code hoặc Codex CLI, bắt đầu từ đây
+> ### Tôi đang dùng Claude Desktop, Claude Code hoặc Codex CLI, bắt đầu từ đây
 >
-> Bảo agent trên máy bạn: *"Đọc PERSONAL-SETUP.md của repo này ở commit `<SHA>` rồi cài Hardware Studio AI và nối với chính bạn."* Hướng dẫn: **[PERSONAL-SETUP.md](PERSONAL-SETUP.md)**. Chưa có ứng dụng thì agent dựng từ mã nguồn; có rồi thì chỉ kiểm và nối.
+> Bảo agent trên máy bạn: *"Đọc PERSONAL-SETUP.md của repo này ở commit `<SHA>` rồi cài Hardware Studio AI và nối với client tôi đang dùng."* Dùng Claude Desktop thì có thể tự chạy các lệnh trong đó từ PowerShell mở ở menu Start. Hướng dẫn: **[PERSONAL-SETUP.md](PERSONAL-SETUP.md)**. Chưa có ứng dụng thì agent dựng từ mã nguồn; có rồi thì chỉ kiểm và nối.
 >
 > | | |
 > |---|---|

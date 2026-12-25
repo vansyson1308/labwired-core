@@ -85,7 +85,7 @@ function ask(...args) {
 }
 const desktop = client === 'desktop';
 const scope = client === 'claude' ? ['--scope', 'user'] : [];
-// Chỗ của bản .msix trên máy mới, đo bằng hardware-studio-desktop.yml.
+// Chỗ của bản .msix trên máy mới: xem desktop.mjs.
 const configFile = { claude: join(user, '.claude.json'), codex: join(user, '.codex', 'config.toml'), desktop: windows ? join(local, 'Claude-Data', 'claude_pzs8sxrjxfjjc', 'claude_desktop_config.json') : join(env.APPDATA, 'Claude', 'claude_desktop_config.json') }[client];
 const mcpPart = () => { const text = readFileSync(configFile, 'utf8'); return client === 'codex' ? text : JSON.stringify(JSON.parse(text).mcpServers); };
 const change = (work) => { const all = JSON.parse(readFileSync(configFile, 'utf8')); all.mcpServers ??= {}; work(all.mcpServers); writeFileSync(configFile, JSON.stringify(all)); };
@@ -131,12 +131,13 @@ try {
 
   // 1. Máy sạch, Doctor không để lại gì.
   const doctor = await expect(0, 'Doctor');
-  assert.ok(doctor.said.includes(base), 'Đường dẫn có dấu bị in hỏng');
+  // Bị khóa thì PowerShell không đổi được bảng mã, nên riêng bản Doctor rút gọn in sai dấu.
+  const locked = process.env.KHOA_POWERSHELL === '1';
+  assert.ok(doctor.said.includes(locked ? 'HardwareStudioAI\\tools' : base), 'Đường dẫn có dấu bị in hỏng');
   assert.ok(!existsSync(base), 'Doctor đã ghi vào máy');
   await expect(3, 'Doctor', { who: other });
   if (!desktop) await expect(3, 'Doctor', { who: 'desktop' });
   // Windows đang khóa PowerShell, như máy của chủ dự án, thì mọi lệnh ở đây chạy trong chế độ đó.
-  const locked = process.env.KHOA_POWERSHELL === '1';
   assert.equal(/bi khoa o che do ConstrainedLanguage/.test(doctor.said), locked, 'Doctor nói sai về khóa PowerShell');
   report.locked = locked;
   await expect(3, 'Verify');
