@@ -95,7 +95,7 @@ const FILES = [
   'apps/machlab/tools/lab-files.mjs', 'apps/machlab/tools/node-engine.mjs', 'apps/machlab/tools/node-worker.mjs',
   'apps/machlab/firmware/prebuilt', 'apps/machlab/firmware/bo_dieu_khien_nguong.c',
   'apps/machlab/morph-one/digit-bench.js', 'apps/machlab/morph-one/segment-trace.js', 'apps/machlab/morph-one/worker.mjs', 'apps/machlab/morph-one/files.mjs', 'apps/machlab/morph-one/firmware/prebuilt', 'apps/machlab/morph-one/firmware/chu_so_bay_doan.c',
-  'apps/machlab/truc/truc-bench.js', 'apps/machlab/truc/drive-trace.js', 'apps/machlab/truc/bao-cao.js', 'apps/machlab/truc/hsa-trace.js', 'apps/machlab/truc/worker.mjs', 'apps/machlab/truc/files.mjs', 'apps/machlab/truc/bo-truc.yaml', 'apps/machlab/truc/firmware/prebuilt', 'apps/machlab/truc/firmware/truc_co_goc.c',
+  'apps/machlab/truc/truc-bench.js', 'apps/machlab/truc/drive-trace.js', 'apps/machlab/truc/bao-cao.js', 'apps/machlab/truc/theo-gio.js', 'apps/machlab/truc/hsa-trace.js', 'apps/machlab/truc/worker.mjs', 'apps/machlab/truc/files.mjs', 'apps/machlab/truc/bo-truc.yaml', 'apps/machlab/truc/firmware/prebuilt', 'apps/machlab/truc/firmware/truc_co_goc.c',
   'apps/machlab/mcp/server.mjs', 'apps/machlab/mcp/pool.mjs', 'apps/machlab/mcp/truc.mjs', 'apps/machlab/mcp/package.json', 'apps/machlab/mcp/integration/session.mjs',
   'apps/hardware-demo/package.json', 'apps/hardware-demo/web', 'apps/hardware-demo/ho-so-mau',
 ];

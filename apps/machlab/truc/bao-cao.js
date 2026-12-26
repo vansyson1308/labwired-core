@@ -9,12 +9,13 @@
 // tính lại độc lập với CAD) và total (tổng mọi sai số theo thời gian). Mỗi tầng là PASS, FAIL, INCONCLUSIVE hoặc
 // BLOCKED; thiếu bằng chứng không bao giờ là PASS, và số chưa có là null chứ không phải 0.
 import { BenchError } from '../src/core/bench.js';
+import { TIMED, timed, unjudged } from './theo-gio.js';
 import { mod360 } from './truc-bench.js';
 
 export const TARGET_SCHEMA = 'hsa.path-target/v1';
 export const INTEGRATION_SCHEMA = 'hsa.path-integration/v1';
 /** Ngưỡng của bài vẽ, chốt trước trong apps/hardware-demo/ve-duong/tieu-chi.json; phép thử so hai nơi. */
-export const LIMITS_MM = Object.freeze({ xyMax: 0.10, xyRms: 0.05, zDraw: 0.05, zTravel: 2.0, zSchedule: 0.10, xyLift: 0.05, lostStep: 0.10, gridUs: 1000 });
+export const LIMITS_MM = Object.freeze({ xyMax: TIMED.xyMax, xyRms: TIMED.xyRms, zDraw: TIMED.zDrawing, zTravel: TIMED.zClear, zSchedule: TIMED.zMax, xyLift: TIMED.xyLifting, closing: TIMED.closing, lostStep: 0.10 });
 const key = (deg) => Math.round(mod360(deg) * 1e6) % 360e6;
 const ease = (u) => u * u * u * (10 + u * (-15 + 6 * u));
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -45,8 +46,10 @@ export function readTarget(t) {
   });
   if (Math.abs(from.to - t.start.angle - 360) > 1e-9 || from.at.some((v, i) => v !== t.start.at[i])) no('không khép đúng một vòng');
   const tol = t.tolerance ?? {};
-  const limits = { ...LIMITS_MM, xyMax: tol.xyMax ?? LIMITS_MM.xyMax, xyRms: tol.xyRms ?? LIMITS_MM.xyRms, zSchedule: tol.zMax ?? LIMITS_MM.zSchedule, zDraw: tol.zDrawing ?? LIMITS_MM.zDraw, xyLift: tol.xyLifting ?? LIMITS_MM.xyLift, zTravel: t.levels?.clear ?? LIMITS_MM.zTravel, lostStep: tol.xyMax ?? LIMITS_MM.lostStep };
-  const wider = Object.keys(LIMITS_MM).filter((k) => (k === 'zTravel' ? limits[k] < LIMITS_MM[k] : limits[k] > LIMITS_MM[k]));
+  const asked = { xyMax: tol.xyMax, xyRms: tol.xyRms, zSchedule: tol.zMax, zDraw: tol.zDrawing, xyLift: tol.xyLifting, closing: tol.closing, zTravel: t.levels?.clear, lostStep: tol.xyMax };
+  // Đề chỉ được chặt hơn mức thường. Đề khai rộng hơn thì vẫn chấm theo mức thường, và nêu tên chỗ đã khai rộng.
+  const [limits, wider] = [{ ...LIMITS_MM }, []];
+  for (const [k, v] of Object.entries(asked)) { if (!Number.isFinite(v)) continue; const looser = k === 'zTravel' ? v < limits[k] : v > limits[k]; if (looser) wider.push(k); else limits[k] = v; }
   return { segments, drawing: t.levels?.drawing ?? 0, limits, wider, frame: t.frame, tool: t.tool };
 }
 
@@ -129,6 +132,7 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
   /** Một tầng so hai góc cùng lúc: có tư thế thì so tư thế, không thì dùng cận. */
   const between = (pairs, limit, what) => {
     let worst = null;
+    let high = null; // Z lệch nhất: trễ lúc đang nâng hạ thì XY không đổi, chỉ Z thấy
     let bound = 0;
     let lacking = false;
     for (const { a, b, tUs, commandDeg, ...when } of pairs) {
@@ -138,9 +142,12 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
       bound = Math.max(bound, Math.min(off, 360 - off));
       if (!p || !q) { lacking = true; continue; }
       const d = flat(p, q);
-      if (!worst || d > worst.mm) worst = { mm: d, zMm: Math.abs(p[2] - q[2]), tUs, commandDeg, modelDeg: b, ...when };
+      const z = Math.abs(p[2] - q[2]);
+      if (!worst || d > worst.mm) worst = { mm: d, zMm: z, tUs, commandDeg, modelDeg: b, ...when };
+      if (!high || z > high.mm) high = { mm: z, tUs, commandDeg, modelDeg: b, ...when };
     }
-    if (worst?.mm > limit) return layer('FAIL', [`${what} ${mm(worst.mm)}, quá ${so(limit)}`], { worst, limitMm: limit });
+    if (worst?.mm > limit) return layer('FAIL', [`${what} ${beside(worst.mm, limit)}, quá ${so(limit)}`], { worst, limitMm: limit, z: high });
+    if (high?.mm > limits.zSchedule) return layer('FAIL', [`${what}, riêng Z ${beside(high.mm, limits.zSchedule)}, quá ${so(limits.zSchedule)}`], { worst: high, limitMm: limits.zSchedule, z: high });
     if (!lacking) return layer('PASS', [], { worst, limitMm: limit });
     const most = reach(bound);
     if (most !== null && most <= limit) return layer('PASS', [], { worst: { mm: most, tUs: null, commandDeg: null, bound: true }, limitMm: limit });
@@ -150,13 +157,16 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
 
   // Theo thời gian: lịch lý tưởng đi đều; bước đáng lẽ phải tới là bước gần góc lý tưởng nhất.
   const moves = plan(run, c, step);
-  layers.timing = !moves.length ? layer('INCONCLUSIVE', ['Không có lượt quay nào chạy trọn'])
+  layers.timing = !moves.length ? layer('INCONCLUSIVE', ['Không có lượt quay nào'])
     : between(moves.flatMap(({ rows: list, from, way, beatUs, t0 }) => list.flatMap((r, i) => {
       const due = from + way * Math.min(list.length, Math.max(0, Math.round((r[c.tUs] - t0) / beatUs))) * step;
       return [i, i + 1].map((n) => ({ a: mod360(due), b: mod360(from + way * n * step), tUs: r[c.tUs], commandDeg: due, ...(n === i && { before: true }) }));
     })), limits.xyMax, 'Đầu công tác trễ so với bước đáng lẽ đã tới');
 
-  if (!goal) for (const name of ['geometry', 'total']) layers[name] = layer('BLOCKED', ['Chưa có đường mục tiêu để so']);
+  if (!goal) {
+    layers.geometry = layer('BLOCKED', ['Chưa có đường mục tiêu để so']);
+    layers.total = layer('BLOCKED', layers.geometry.why, { checks: unjudged(checkLimits(limits), layers.geometry.why[0]) });
+  }
   else {
     const g = new Tally(goal.drawing);
     rows.forEach((r, i) => { if (poses[i][0]) g.add(poses[i][0], targetAt(goal, r[c.commandDeg]), { tUs: r[c.tUs], commandDeg: r[c.commandDeg] }); });
@@ -164,44 +174,52 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
       ...over('XY lệch', g.xy, limits.xyMax), ...(g.rms > limits.xyRms ? [`RMS của XY ${mm(g.rms)}, quá ${so(limits.xyRms)}`] : []), ...over('Z lệch lịch', g.z, limits.zSchedule), ...over('Z khi vẽ', g.draw, limits.zDraw), ...over('XY khi nhấc hạ', g.lift, limits.xyLift),
       ...(g.travel && g.travel.mm < limits.zTravel ? [`Khi chuyển, Z chỉ còn ${beside(g.travel.mm, limits.zTravel)}, phải từ ${so(limits.zTravel)} trở lên`] : [])],
     { worst: g.xy, limitMm: limits.xyMax, rmsMm: g.rms, z: g.z, zDraw: g.draw, zTravelLowest: g.travel, xyLift: g.lift });
-    layers.total = total(run, c, poseAt, goal, limits, moves, judge);
+    layers.total = total(run, c, poseAt, goal, limits, moves);
   }
   // `before` ở chỗ lệch nhất nghĩa là ngay TRƯỚC sườn ở tUs, lúc trục còn đứng ở bước cũ.
   const ideal = moves.map((m) => ({ fromUs: m.t0, toUs: m.t0 + m.rows.length * m.beatUs, fromDeg: m.from, toDeg: m.from + m.way * m.rows.length * step }));
-  return { overall: worstOf(Object.values(layers).map((x) => x.state)), layers, ideal, wider: goal?.wider ?? [], angles: { asked: need.length, missing: missing.length }, schedule: moves.length === 1 && moves[0].way === 1 && Math.abs(moves[0].from) < 1e-9, physicallyMeasured: false };
+  return { overall: worstOf(Object.values(layers).map((x) => x.state)), layers, ideal, wider: goal?.wider ?? [], angles: { asked: need.length, missing: missing.length }, schedule: standard(moves), physicallyMeasured: false };
 }
 
-/** Các lượt quay đã chạy trọn, với lịch lý tưởng của từng lượt: rời chỗ cũ trước xung đầu đúng một nhịp. */
+/** Các lượt quay, kể cả lượt bị ngắt, với lịch lý tưởng của từng lượt: rời chỗ cũ trước xung đầu đúng một nhịp. */
 function plan(run, c, step) {
   const beatUs = run.config.ticks / 2;
-  return run.results.filter((op) => ['turn', 'move'].includes(op.op.do) && op.outcome === 'done').flatMap((op) => {
+  return run.results.filter((op) => ['turn', 'move'].includes(op.op.do) && ['done', 'stopped', 'failed'].includes(op.outcome)).flatMap((op) => {
     const rows = run.rows.filter((r) => r[c.tUs] >= op.fromUs && r[c.tUs] <= op.toUs && r[c.commandDeg] !== null);
     if (!rows.length) return [];
-    const way = Math.sign(op.steps);
+    const wanted = op.op.steps ?? Math.round((op.op.degrees * run.config.stepsPerTurn) / 360);
+    const way = Math.sign(wanted);
     const before = run.rows.findLast((r) => r[c.tUs] < rows[0][c.tUs]);
-    return [{ rows, way, beatUs, from: rows[0][c.commandDeg] - way * step, t0: rows[0][c.tUs] - beatUs, held: before ? before[c.modelDegMod360] : mod360(run.config.startDeg) }];
+    return [{ rows, way, beatUs, asked: Math.abs(wanted), whole: op.outcome === 'done', from: rows[0][c.commandDeg] - way * step, t0: rows[0][c.tUs] - beatUs, held: before ? before[c.modelDegMod360] : mod360(run.config.startDeg) }];
   });
 }
+/** Lịch chuẩn: đúng một lượt quay đều, chiều dương, rời 0°. Chương trình khác không có góc lý tưởng nào để so. */
+const standard = (moves) => moves.length === 1 && moves[0].way === 1 && Math.abs(moves[0].from) < 1e-9;
+const checkLimits = (l) => ({ xyMax: l.xyMax, xyRms: l.xyRms, zMax: l.zSchedule, zDrawing: l.zDraw, zClear: l.zTravel, xyLifting: l.xyLift, closing: l.closing, turns: TIMED.turns });
 
-/** Tổng mọi sai số theo thời gian. Giữa hai xung trục giữ nguyên chỗ, nên lệch nhất là ngay trước và ngay sau một sườn. */
-function total(run, c, poseOf, goal, limits, moves, judge) {
-  const t = new Tally(goal.drawing);
-  const step = 360 / run.config.stepsPerTurn;
-  for (const { rows, way, beatUs, from, t0, held: first } of moves) {
-    const ideal = (us) => from + way * Math.min(rows.length, Math.max(0, (us - t0) / beatUs)) * step;
-    const at = (model, us, more, when) => { const p = poseOf(model); if (p) t.add(p, targetAt(goal, ideal(us)), { tUs: us, commandDeg: ideal(us), modelDeg: model, ...when }, more); };
-    let held = first;
-    let next = Math.ceil(t0 / limits.gridUs) * limits.gridUs;
-    for (const r of rows) {
-      for (; next < r[c.tUs]; next += limits.gridUs) at(held, next);
-      at(held, r[c.tUs], { grid: false }, { before: true });
-      held = r[c.modelDegMod360];
-      at(held, r[c.tUs], { grid: false });
-    }
+const SAY = {
+  xyMax: (c) => `Theo thời gian, XY lệch ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
+  xyRms: (c) => `RMS theo thời gian ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
+  zMax: (c) => `Theo thời gian, Z lệch lịch ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
+  zDrawing: (c) => `Theo thời gian, Z khi vẽ lệch ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
+  zClear: (c) => `Theo thời gian, khi chuyển Z chỉ còn ${beside(c.value, c.limit)}, phải từ ${so(c.limit)} trở lên`,
+  xyLifting: (c) => `Theo thời gian, XY khi nhấc hạ lệch ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
+  closing: (c) => `Hết vòng ${Math.round(c.angleDeg / 360)}, đầu công tác cách chỗ xuất phát ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
+  turns: (c) => c.why, order: (c) => c.why,
+};
+/** Tổng mọi sai số theo thời gian: cả bảng điều kiện phải đạt, không mục nào bù cho mục nào. */
+function total(run, c, poseOf, goal, limits, moves) {
+  const known = checkLimits(limits);
+  const checks = !moves.length ? unjudged(known, 'Không có lượt quay nào', 'INCONCLUSIVE') : !standard(moves) ? unjudged(known, 'Không phải một lượt quay đều theo chiều dương từ 0°, nên không có lịch lý tưởng để so')
+    : timed(moves[0], c, { stepsPerTurn: run.config.stepsPerTurn, first: moves[0].held, poseOf, goal, limits: known });
+  const why = [];
+  for (const [name, x] of Object.entries(checks)) {
+    if (x.status === 'FAIL') x.why = SAY[name](x);
+    if (x.status !== 'PASS' && !why.includes(x.why)) why.push(x.why);
   }
-  if (!moves.length) return layer('INCONCLUSIVE', ['Không có lượt quay nào chạy trọn']);
-  return judge([...over('Theo thời gian, XY lệch', t.xy, limits.xyMax), ...(t.rms > limits.xyRms ? [`RMS theo thời gian ${beside(t.rms, limits.xyRms)}, quá ${so(limits.xyRms)}`] : []), ...(t.travel && t.travel.mm < limits.zTravel ? [`Khi chuyển, Z chỉ còn ${beside(t.travel.mm, limits.zTravel)}, phải từ ${so(limits.zTravel)} trở lên`] : [])],
-    { worst: t.xy, limitMm: limits.xyMax, rmsMm: t.rms, gridUs: limits.gridUs, moves: moves.length, z: t.z, zTravelLowest: t.travel });
+  const old = (x) => (Number.isFinite(x.value) && x.atUs !== null ? { mm: x.value, tUs: x.atUs, commandDeg: x.angleDeg, ...(x.side === 'before' && { before: true }) } : null);
+  const bad = ['xyMax', 'zMax', 'zDrawing', 'zClear', 'xyLifting', 'closing'].find((n) => checks[n].status === 'FAIL') ?? 'xyMax';
+  return layer(worstOf(Object.values(checks).map((x) => x.status)), why, { worst: old(checks[bad]), of: bad, limitMm: checks[bad].limit, rmsMm: checks.xyRms.value, moves: moves.length, z: old(checks.zMax), zTravelLowest: old(checks.zClear), checks });
 }
 
 /**
