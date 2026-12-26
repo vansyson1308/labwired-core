@@ -89,6 +89,9 @@ const WHO = { user: ['', 'người dùng'], agent: ['', 'AI tự chọn'], deriv
 const DRAWN = { draw: 'vẽ', travel: 'chuyển', lift: 'nhấc', lower: 'hạ', dwell: 'dừng' };
 const LEVEL = { 'levels.drawing': 'Cao khi vẽ', 'levels.clear': 'Cao ít nhất khi chuyển', law: 'Luật chuyển động', turn: 'Chiều quay', 'tolerance.xyMax': 'XY lệch nhiều nhất', 'tolerance.xyRms': 'XY RMS', 'tolerance.zMax': 'Z lệch lịch', 'tolerance.zDrawing': 'Z khi vẽ', 'tolerance.xyLifting': 'XY khi nhấc hạ', 'tolerance.closing': 'Khép vòng' };
 const spot = (p) => p.slice('target.'.length);
+const FIELD = { kind: 'loại', to: 'góc', angle: 'góc', xy: 'XY', z: 'độ cao' };
+/** Tên cho người đọc: "đoạn net_1, XY". Bảng vẫn giữ mã trong data-place. */
+const called = (p) => { const [a, ...rest] = spot(p).split('.'); const f = FIELD[rest.at(-1)]; return LEVEL[spot(p)] ?? (a === 'start' ? `điểm đầu, ${f}` : a === 'segments' ? `đoạn ${rest.slice(0, -1).join('.')}, ${f}` : spot(p)); };
 /** Một trị và ai cho nó. Ai cho là lời khai có kèm chứng cứ, không phải điều đã xác minh. */
 const placed = (c, say) => h('td', { data: { place: spot(c.place), by: c.by, evidence: c.kind ?? '' } }, say, ' ', h('small', { className: WHO[c.by][0] || 'hint', textContent: c.by === 'user' ? (c.kind === 'page' ? 'gõ trên trang' : 'AI khai: người dùng') : WHO[c.by][1] }));
 const at2 = (c) => placed(c, `(${c.value.map(mm).join('; ')})`);
@@ -100,14 +103,14 @@ function goal({ sources: s, tool, frame }) {
     : `Mô hình này lưu từ bản cũ: ${s.whole ? `chỉ có một lời cho cả đường (${s.whole.by === 'user' ? 'AI khai là do người dùng đưa' : 'AI khai là tự chọn'})` : 'không ghi nguồn của đường'}, không có chi tiết từng đoạn. Không biết điểm, góc hay đoạn nào do ai cho.` })];
   const cells = s.rows.flatMap((r) => [r.angle, r.kind, r.to, r.xy, r.z].filter(Boolean)).concat(s.rest);
   const said = new Map();
-  for (const c of cells) if (c.words) { const k = JSON.stringify([c.by, c.words, c.from]); said.set(k, [...(said.get(k) ?? []), spot(c.place)]); }
+  for (const c of cells) if (c.words) { const k = JSON.stringify([c.by, c.words, c.from]); said.set(k, [...(said.get(k) ?? []), called(c.place)]); }
   return [...head,
-    s.unknown.length > 0 && h('p', { id: 'pm-target-unknown', className: 'notice', textContent: `Chưa rõ ai cho ${s.unknown.length} chỗ: ${s.unknown.slice(0, 12).map(spot).join(', ')}${s.unknown.length > 12 ? ', …' : ''}.` }),
+    s.unknown.length > 0 && h('p', { id: 'pm-target-unknown', className: 'notice', textContent: `Chưa rõ ai cho ${s.unknown.length} chỗ: ${s.unknown.slice(0, 12).map(called).join('; ')}${s.unknown.length > 12 ? '; …' : ''}.` }),
     grid('pm-target-segments', ['Đoạn', 'Loại', 'Tới góc', 'Tới điểm X; Y, mm', 'Tới độ cao, mm'], s.rows.map((r) => (r.id === null
       ? h('tr', { data: { segment: '' } }, h('td', { textContent: 'Điểm đầu' }), h('td', {}), placed(r.angle, `${mm(r.angle.value)}°`), at2(r.xy), placed(r.z, mm(r.z.value)))
       : h('tr', { data: { segment: r.id } }, h('td', {}, h('code', { textContent: r.id })), placed(r.kind, DRAWN[r.kind.value] ?? r.kind.value), placed(r.to, `${mm(r.to.value)}°`), at2(r.xy), placed(r.z, mm(r.z.value)))))),
     h('details', {}, h('summary', { textContent: 'Mức cao, giới hạn và luật chuyển động' }), grid('pm-target-rest', ['Tên', 'Trị'], s.rest.map((c) => h('tr', {}, h('td', { textContent: LEVEL[spot(c.place)] ?? spot(c.place) }), placed(c, typeof c.value === 'number' ? mm(c.value) : c.value))))),
-    said.size > 0 && h('details', { open: true }, h('summary', { textContent: 'Lời kèm theo, chép nguyên văn' }), h('ul', { id: 'pm-target-words', className: 'log' }, ...[...said].map(([k, places]) => { const [by, words, from] = JSON.parse(k); return h('li', {}, h('b', { textContent: `${WHO[by][1]}: ` }), `“${words}”${from ? `, theo ${from.map(spot).join(', ')}` : ''}. `, h('small', { className: 'hint', textContent: places.join(', ') })); }))),
+    said.size > 0 && h('details', { open: true }, h('summary', { textContent: 'Lời kèm theo, chép nguyên văn' }), h('ul', { id: 'pm-target-words', className: 'log' }, ...[...said].map(([k, places]) => { const [by, words, from] = JSON.parse(k); return h('li', {}, h('b', { textContent: `${by === 'user' ? 'AI khai là người dùng cho' : WHO[by][1]}: ` }), `“${words}”${from ? `, theo ${from.map((x) => (x.startsWith('target.') ? called(x) : x)).join('; ')}` : ''}. `, h('small', { className: 'hint', textContent: places.join('; ') })); }))),
     h('p', { className: 'hint', textContent: 'Đây là lời khai, chưa ai xác minh danh tính. Chỉ “gõ trên trang” là CAD3D tự thấy.' }),
   ];
 }

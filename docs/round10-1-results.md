@@ -70,7 +70,7 @@ Công tắc gốc chỉ biết đóng hay mở. Trace không còn ghi góc thậ
 
 ## Ai cho từng đoạn
 
-Người dùng cho điểm và nét, agent chia góc và tự thêm nhấc, hạ, quay về: nay khai được từng chỗ, và đi cùng lời duyệt, mốc, hồ sơ, trang và lệnh kiểm. Đổi người cho mà không đổi hình thì lời duyệt cũ hết hiệu lực. Sửa `sources.json` rồi tính lại mã băm thì cả CAD3D lẫn Lab đều bắt. Hồ sơ vòng 10 chỉ có một lời cho cả đường: trang nói đúng như vậy, không tự chia ra. Cách khai: [từ đường vẽ tới cơ cấu](tu-duong-ve.md#ai-cho-đoạn-nào).
+Người dùng cho điểm và nét, agent chia góc và tự thêm nhấc, hạ, quay về: nay khai được từng chỗ, và đi cùng lời duyệt, mốc, hồ sơ, trang và lệnh kiểm. Đổi người cho mà không đổi hình thì lời duyệt cũ hết hiệu lực. Sửa `sources.json` trong gói rồi tính lại mã băm của tệp thì bốn cách đã thử đều bị `plate-studio verify` bắt: đổi người cho, giả là gõ trên trang, sửa trị, bỏ một chỗ. **Không phải cách nào cũng bắt được**: phía CAD3D cho biết ai đổi người cho của một góc rồi viết lại mọi mã trong gói thì chỉ đọc gói không thấy; phải so với lời duyệt trong kho. Hồ sơ vòng 10 chỉ có một lời cho cả đường: trang nói đúng như vậy, không tự chia ra. Cách khai: [từ đường vẽ tới cơ cấu](tu-duong-ve.md#ai-cho-đoạn-nào).
 
 Đây là lời khai. Không ai xác minh danh tính của "người dùng".
 
@@ -81,7 +81,7 @@ Phép thăm dò, không phải điều kiện của vòng này. Chỉ dùng MCP:
 - **Làm được:** thêm trong một đề xuất, quét cả vòng, lưu, tắt, mở lại, quét lại. Đường chính vẫn đạt. Vị trí đầu ra phụ khớp công thức tay ở 7 góc. Hai lỗi trong thiết kế thử (đặt sai điểm neo, thanh trượt đè lên cam) đều bị CAD3D báo đúng chỗ.
 - **Vướng:** cam phụ phải tự khai bằng tay, không có bước tổng hợp cho nó. Không gắn được đường mục tiêu cho nó, nên **không có kết luận nào về đầu ra phụ**; "đạt" chỉ nói về đầu ra chính. Con trượt phụ không có ray đỡ mà không tầng nào phản đối: CAD3D chỉ xét hình đỡ của khớp gắn cứng.
 
-Lượt này dùng cad3d `8d7caf1f`, kho tạm, và lời duyệt do chương trình thử bấm.
+Lượt này dùng bản dở cad3d `8d7caf1f`, trước commit đã ghim, kho tạm, và lời duyệt do chương trình thử bấm.
 
 ## Lượt thử với một AI mới
 
@@ -121,6 +121,8 @@ Tệp `HUONG-DAN.md` trong artifact có đúng các lệnh để chấm lại, c
 | Dừng sớm chỉ là "chưa kết luận" | Cả hai bộ chấm | `FAIL`: lịch đi tiếp mà trục đứng |
 | Trace gán góc thật cho công tắc gốc | `hsa-trace.js` | Bỏ trống |
 | Lệnh trong báo cáo vòng 10 thiếu `--ghi` nên không chạy | Tài liệu | Sửa, và CI chạy đúng lệnh in trong tài liệu |
+| Từ chối gói đúng khi CAD3D ghi "trị thường dùng" cho một tham số, hoặc gom các chỗ theo luật vào một hàng | `sources.mjs`, chỉ lộ khi ghép với cad3d thật | Đọc đúng hợp đồng; có bài thử |
+| Thử quyền ghi để lại tệp rỗng trong kho khi thư mục cho tạo mà cấm xóa | Bộ cài, lộ trên CI Windows | Lần chạy được kế tiếp tự dọn; phép nâng cấp soát lại |
 | Một tên khai trùng làm trắng cả trang, trong lúc làm vòng này | Trang mô hình | Sửa trước khi đẩy; thêm phép thử nạp mọi tệp của trang |
 
 ## Giới hạn

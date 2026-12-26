@@ -361,7 +361,10 @@ try {
     for (const p of Object.keys(have)) { mkdirSync(dirname(join(copy, p)), { recursive: true }); copyFileSync(join(kho, p), join(copy, p)); }
     copyFileSync(join(copy, keptAt), join(copy, name));
     assert.equal(design(copy)[name], files[name]);
-    for (const [p, sha] of Object.entries(files)) assert.equal(design(copy)[p], sha, `phục hồi: ${p}`);
+    // Sổ đề xuất đang chờ không phải thiết kế: chính lời đề xuất ở trên vừa ghi vào nó. Mọi tệp khác phải như cũ.
+    const restored = design(copy);
+    const changed = Object.entries(files).filter(([p, sha]) => restored[p] !== sha).map(([p]) => p);
+    assert.deepEqual(changed, made.drawn ? ['v1/cad/proposals/models.json'] : [], 'Phục hồi: có tệp khác bản cũ');
     step('Duyệt lại một dự án cũ: tệp dạng cũ được giữ nguyên trong kho trước lần ghi đầu; chép về chỗ cũ trên một bản sao thì đủ từng byte', keptAt);
   }
   await browser.close();
