@@ -7,7 +7,7 @@ export const h = (tag, props = {}, ...kids) => {
   node.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
   return node;
 };
-const fixed = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
+const fixed = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3, signDisplay: 'negative' });
 export const number = (v) => fixed.format(v);
 export const short = (hash) => hash.slice(0, 12);
 export const when = (iso) => new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
