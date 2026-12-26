@@ -146,6 +146,12 @@ def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nhanh=False, c
     def bang_chung():
         p = doc(tep["path-proof.json"])
         sai = noi_cum.bang_chung_mau_thuan(p)
+        # Khớp cố định là điều được coi là đúng: chưa vẽ then hay chốt nào. Gói phải tự nói ra, ở cả hai tệp.
+        cung = {tuple(sorted(k["between"])) for k in doc(tep["assembly.json"])["joints"] if k["type"] == "fixed"}
+        for ten, giu in (("path-proof.json", [a["of"] for a in p.get("assumptions", []) if a["id"] == "held_fixed"]), ("sources.json", [a["between"] for a in doc(tep["sources.json"]).get("assumptions", []) if a["code"] == "held_fixed"])):
+            chua = cung - {tuple(sorted(x)) for x in giu}
+            if chua:
+                sai.append(f"{ten} không nói thứ giữ cứng {', '.join(' và '.join(c) for c in sorted(chua))} chưa được vẽ")
         ghi("bang_chung", F if sai else p["status"], f"tự nói ngược: {'; '.join(sai)}" if sai else "chép lời CAD3D: " + ", ".join(f"{n} {p['layers'][n]['status']}" for n in noi_cum.CO), chep_tu="path-proof.json", chua_chung_minh=p.get("unproved"))
 
     for ten, viec in (("ma_bam", ma_bam), ("dung_mau", dung_mau), ("dung_ban", dung_ban), ("dung_de", dung_de), ("bang_chung", bang_chung)):

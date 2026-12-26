@@ -48,11 +48,12 @@ def goi_gia(de, goc=(0.0, 45.0), moi_do=2):
     }).encode()
     tep["target.json"] = json.dumps(muc_tieu(de)).encode()
     tep["samples.csv"] = ("angle.deg,x.mm,y.mm,z.mm,of\n" + "".join(f"{g!r},{','.join(map(repr, ket[g][0]))},grid\n" for g in luoi)).encode()
-    tep["sources.json"], tep["scan.json"] = b"{}", b'{"gia": true}'
+    cung = [[b["on"] for b in v["ben"]] for v in noi["khop"].values() if v["loai"] == "fixed"]
+    tep["sources.json"], tep["scan.json"] = json.dumps({"assumptions": [{"code": "held_fixed", "between": c} for c in cung]}).encode(), b'{"gia": true}'
     ok = {"status": "PASS", "worstMm": 0.001, "limitMm": 0.05}
     tep["path-proof.json"] = json.dumps({
         "schema": "hsa.path-proof/v1", "physicallyMeasured": False, "contentHash": "c" * 64, "status": "PASS", "target": {"sha256": ""}, "samples": {"file": "samples.csv", "sha256": ""}, "sources": {"file": "sources.json", "sha256": ""},
-        "geometry": {"files": [{"name": n, "sha256": ""} for n in tep if n.startswith("part_")]}, "layers": {n: {"status": "PASS", "why": "giả", "codes": []} for n in noi_cum.CO},
+        "geometry": {"files": [{"name": n, "sha256": ""} for n in tep if n.startswith("part_")]}, "assumptions": [{"id": "held_fixed", "of": c} for c in cung], "layers": {n: {"status": "PASS", "why": "giả", "codes": []} for n in noi_cum.CO},
         "checks": {**{n: ok for n in ("xyMax", "xyRms", "zMax", "zDrawing", "xyLifting", "closing", "turns")}, "zClear": {**ok, "worstMm": 2.5, "limitMm": 2}}, "unproved": {"intervals": [], "degrees": 0},
     }).encode()
     tep["manifest.json"] = json.dumps({"contentHash": "c" * 64, "revision": "R1", "files": [{"path": n} for n in tep], "poses": [{"angle": g, "file": f"pose_{g:g}.step"} for g in goc]}).encode()
@@ -99,6 +100,18 @@ class ThuKiemDuong(unittest.TestCase):
         k = kd.pha(kd.dong(tep), db.CHUAN, self.hoi[:1], chi=["xoa-mot-doan-muc-tieu"])
         self.assertFalse(k["dat"])
         self.assertTrue(all("ma_bam" not in h["cau_truc"] for h in k["hang"]))
+
+    def test_khop_co_dinh_phai_noi_ra(self):
+        """Chưa vẽ then thì cả bằng chứng lẫn sources.json phải nói; thiếu ở một nơi là sai."""
+        for ten in ("path-proof.json", "sources.json"):
+            tep = kd.mo(self.goi)
+            o = json.loads(tep[ten])
+            o["assumptions"] = []
+            tep[ten] = json.dumps(o).encode()
+            kd.bam_lai(tep)
+            t = kd.kiem(kd.dong(tep), db.CHUAN, self.hoi[:1], nhanh=True, chi_vo=True)["tang"]["bang_chung"]
+            self.assertEqual(t["trang_thai"], "FAIL", t)
+            self.assertIn(ten, t["vi_sao"])
 
     def test_bang_chung_tu_noi_nguoc(self):
         tep = kd.mo(self.goi)
