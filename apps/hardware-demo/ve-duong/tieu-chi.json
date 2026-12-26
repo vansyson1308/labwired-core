@@ -1,0 +1,20 @@
+{
+  "schema": "hardware-studio.tieu-chi-ve-duong",
+  "version": 1,
+  "chot": "Viết và đẩy lên nhánh trước khi Lab thấy cơ cấu hay kết quả vòng 10 nào của CAD3D. Không nới theo kết quả.",
+  "nguon": "đề vòng 10, mục 10B",
+  "luoi_do": 0.1,
+  "xy_max_mm": 0.10,
+  "xy_rms_mm": 0.05,
+  "z_ve_mm": 0.05,
+  "z_chuyen_it_nhat_mm": 2.0,
+  "z_theo_lich_mm": 0.10,
+  "xy_khi_nhac_ha_mm": 0.05,
+  "khep_kin_mm": 0.01,
+  "so_vong": 3,
+  "sat_bien_do": 0.001,
+  "goc_le_it_nhat": 100,
+  "goc_trung_nhau_do": 1e-9,
+  "step_so_replay_mm": 0.01,
+  "truc_quay_do": 1e-6
+}
