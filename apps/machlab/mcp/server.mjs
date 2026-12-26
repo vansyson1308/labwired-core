@@ -82,7 +82,7 @@ const identityOf = ({ trace: t }) => ({ engineSha256: t.engineSha256, boardSha25
 // ------------------------------------------------------------------ công cụ
 const server = new McpServer(
   { name: 'machlab-light', version: '0.1.0' },
-  { instructions: 'Chạy bài đèn tự động của Mạch Lab bằng firmware ATmega328P thật trong engine LabWired. Kết quả là mô phỏng, chưa đối chiếu với bo thật. Mốc thời gian là số thứ tự mẫu, không phải giây.' },
+  { instructions: 'Chạy firmware ATmega328P thật trong engine LabWired. Mọi kết quả là mô phỏng, chưa đối chiếu với bo hay động cơ thật.\n\nBài đèn: lab_run_light và các công cụ cùng nhóm. Mốc thời gian ở đó là số thứ tự mẫu, không phải giây.\n\nTrục động cơ bước: lab_run_axis chạy một chương trình và trả mã run; lab_read_axis_run với what "angles" cho các góc cần tư thế; hỏi CAD đúng các góc đó, rồi lab_report_axis_run nhận [độ, x, y, z] cùng đường mục tiêu và bằng chứng của CAD để tách sai số từng tầng. Mạch Lab không tự tính đầu công tác. Mức cao khi chuyển (levels.clear) là ngưỡng dưới cứng, không có dung sai: đặt bằng đúng độ cao đi chuyển thì chỉ lệch một phần nghìn mm cũng không đạt.' },
 );
 
 function tool(name, description, input, output, run) {

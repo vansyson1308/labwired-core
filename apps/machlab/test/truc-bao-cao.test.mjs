@@ -45,6 +45,14 @@ test('đề không đọc được cho chắc thì từ chối; ngưỡng rộng
 });
 
 describe('tách sai số', { concurrency: 3 }, () => {
+  test('mức cao đặt đúng bằng độ cao đi chuyển: hụt vài phần triệu mm vẫn là hụt, và lời báo đọc ra được', async () => {
+    const t = await run(0, { stepsPerTurn: 3200, program: [HOME, { do: 'turn', degrees: 360 }] });
+    const low = (d) => { const [x, y, z] = onTarget(d); return [x, y, z - 4e-6]; };
+    const a = report(t, { target: { ...TARGET, levels: { clear: 2.5 } }, poseOf: poseTable(anglesOf(t).map((d) => [d, ...low(d)])), proof: PROOF });
+    assert.equal(a.layers.geometry.state, 'FAIL');
+    assert.match(a.layers.geometry.why.join(' '), /Z chỉ còn 2,499996 mm, phải từ 2,5 trở lên/);
+  });
+
   test('mất một bước: 0,09425 mm ở 90°, dưới ngưỡng; mất nhiều bước thì quá', async () => {
     const [one, many] = await Promise.all([1, 5].map((count, i) => run(i, { program: [HOME, { do: 'move', steps: 200 }], fault: { kind: 'lost_steps', afterPulse: 50, count } })));
     const table = (t) => poseTable(anglesOf(t).map((d) => [d, ...crank(d)]));

@@ -20,6 +20,8 @@ const ease = (u) => u * u * u * (10 + u * (-15 + 6 * u));
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const so = (v, n = 4) => String(Number(v.toFixed(n))).replace('.', ',');
 const mm = (v) => `${so(v)} mm`;
+/** Số đo đặt cạnh ngưỡng của nó: thêm chữ số cho tới khi đọc lên thấy khác, để không báo "2,5 mà phải từ 2,5". */
+const beside = (v, limit) => { let n = 4; while (n < 12 && so(v, n) === so(limit, n)) n += 1; return `${so(v, n)} mm`; };
 
 /** Bảng tư thế theo góc trong vòng. Góc nào chưa hỏi hoặc CAD không giải được thì tra ra null, không nội suy. */
 export function poseTable(poses) {
@@ -82,7 +84,7 @@ class Tally {
 /** Lời PASS của CAD3D không nói gì về then, chốt hay vít, nên câu này đi cùng nó tới mọi nơi. */
 export const RIGID = 'Với khớp lý tưởng. Hai chi tiết khai là gắn cứng được coi là không trượt trên nhau; chưa kiểm then, chốt hay lực kẹp nào';
 const layer = (state, why, more = {}) => ({ state, why, worst: null, limitMm: null, ...more });
-const over = (what, x, limit) => (x && x.mm > limit ? [`${what} ${mm(x.mm)}, quá ${so(limit)}`] : []);
+const over = (what, x, limit) => (x && x.mm > limit ? [`${what} ${beside(x.mm, limit)}, quá ${so(limit)}`] : []);
 const ORDER = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'];
 export const worstOf = (states) => ORDER.find((s) => states.includes(s)) ?? 'PASS';
 
@@ -160,7 +162,7 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
     rows.forEach((r, i) => { if (poses[i][0]) g.add(poses[i][0], targetAt(goal, r[c.commandDeg]), { tUs: r[c.tUs], commandDeg: r[c.commandDeg] }); });
     layers.geometry = judge([
       ...over('XY lệch', g.xy, limits.xyMax), ...(g.rms > limits.xyRms ? [`RMS của XY ${mm(g.rms)}, quá ${so(limits.xyRms)}`] : []), ...over('Z lệch lịch', g.z, limits.zSchedule), ...over('Z khi vẽ', g.draw, limits.zDraw), ...over('XY khi nhấc hạ', g.lift, limits.xyLift),
-      ...(g.travel && g.travel.mm < limits.zTravel ? [`Khi chuyển, Z chỉ còn ${mm(g.travel.mm)}`] : [])],
+      ...(g.travel && g.travel.mm < limits.zTravel ? [`Khi chuyển, Z chỉ còn ${beside(g.travel.mm, limits.zTravel)}, phải từ ${so(limits.zTravel)} trở lên`] : [])],
     { worst: g.xy, limitMm: limits.xyMax, rmsMm: g.rms, z: g.z, zDraw: g.draw, zTravelLowest: g.travel, xyLift: g.lift });
     layers.total = total(run, c, poseAt, goal, limits, moves, judge);
   }
@@ -198,7 +200,7 @@ function total(run, c, poseOf, goal, limits, moves, judge) {
     }
   }
   if (!moves.length) return layer('INCONCLUSIVE', ['Không có lượt quay nào chạy trọn']);
-  return judge([...over('Theo thời gian, XY lệch', t.xy, limits.xyMax), ...(t.rms > limits.xyRms ? [`RMS theo thời gian ${mm(t.rms)}, quá ${so(limits.xyRms)}`] : []), ...(t.travel && t.travel.mm < limits.zTravel ? [`Khi chuyển, Z chỉ còn ${mm(t.travel.mm)}`] : [])],
+  return judge([...over('Theo thời gian, XY lệch', t.xy, limits.xyMax), ...(t.rms > limits.xyRms ? [`RMS theo thời gian ${beside(t.rms, limits.xyRms)}, quá ${so(limits.xyRms)}`] : []), ...(t.travel && t.travel.mm < limits.zTravel ? [`Khi chuyển, Z chỉ còn ${beside(t.travel.mm, limits.zTravel)}, phải từ ${so(limits.zTravel)} trở lên`] : [])],
     { worst: t.xy, limitMm: limits.xyMax, rmsMm: t.rms, gridUs: limits.gridUs, moves: moves.length, z: t.z, zTravelLowest: t.travel });
 }
 
