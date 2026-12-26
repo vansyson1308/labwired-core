@@ -179,6 +179,8 @@ Không bắt buộc. Bản đang chạy tốt thì cứ dùng. Muốn cập nh�
 
 Setup dựng bản mới cạnh bản cũ, thử nó trong một kho tạm, sao lưu kho thật, rồi mới chuyển. Hỏng ở bước nào thì trả về bản cũ. Hồ sơ đã xuất và mốc đã lưu không bị ghi lại.
 
+**Lên bản vòng 10, bản nháp có tham số đã duyệt từ trước sẽ được hỏi duyệt lại một lần.** Lời duyệt nay đi kèm nguồn của từng số và các giả định, mà lời duyệt cũ chưa có hai thứ đó. Mốc đã lưu vẫn là đã duyệt và xuất ra đúng từng byte như cũ. Trước lần ghi đầu ở dạng mới, tệp dự án cũ được chép nguyên vào `backup/models` trong kho CAD3D.
+
 **Rollback mở lại bản cũ cùng kho đã sao lưu lúc cập nhật**, không cho phần mềm cũ mở kho mà bản mới đã ghi. Việc làm sau lần cập nhật không mất: kho đó được đổi tên thành `workspaces-<giờ>`, và chạy Rollback lần nữa là quay về nó. Chạy Rollback bằng `personal.ps1` của commit mới, đừng checkout commit cũ rồi mới chạy. Đóng hẳn Claude và Codex trước: Windows không cho đổi tên kho đang mở.
 
 ## Bản đang chạy

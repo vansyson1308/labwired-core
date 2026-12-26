@@ -183,12 +183,16 @@ function tool() {
   const x = (p) => cx + (p[0] - mid[0]) * k;
   const y = (p) => cy - (p[1] - mid[1]) * k;
   const line = (points, cls) => { let [d, on] = ['', false]; for (const p of points) { if (!p) { on = false; continue; } d += `${on ? 'L' : 'M'}${x(p).toFixed(2)},${y(p).toFixed(2)}`; on = true; } return s('path', { class: cls, d }); };
+  // Có đường mục tiêu thì biết bút cao bao nhiêu là đang nhấc; phần nhấc vẽ mảnh và đứt để không trông như một nét.
+  const heights = goal.flatMap((g) => [g.from[2], g.to[2]]);
+  const up = goal.length ? (Math.min(...heights) + Math.max(...heights)) / 2 : Infinity;
+  const both = (points, cls) => [line(points.map((p) => (p && p[2] <= up ? p : null)), cls), ...(goal.length ? [line(points.map((p) => (p && p[2] > up ? p : null)), `${cls} dr-lift`)] : [])];
   const dots = ['cv-0', 'cv-1'].map((c) => s('circle', { class: `dr-dot ${c}`, r: c === 'cv-0' ? 8 : 5 }));
   marks.push(() => { const i = rowAt(cursor); [cmd[i], own[i]].forEach((p, n) => { dots[n].setAttribute('visibility', p ? 'visible' : 'hidden'); if (p) { dots[n].setAttribute('cx', x(p)); dots[n].setAttribute('cy', y(p)); } }); });
   const unit = ticks(0, (W - L - R) / k / 4).at(-1) || 1;
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H + 60}`, role: 'img', 'aria-label': 'Đường đầu công tác nhìn từ +Z' }, ...goal.map((g) => s('path', { class: g.kind === 'draw' ? 'dr-goal' : 'dr-goal dr-up', d: `M${x(g.from)},${y(g.from)}L${x(g.to)},${y(g.to)}` })), line(cmd, 'cv-line cv-0 dr-wide'), line(own, 'cv-line cv-1'), dots,
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H + 60}`, role: 'img', 'aria-label': 'Đường đầu công tác nhìn từ +Z' }, ...goal.map((g) => s('path', { class: g.kind === 'draw' ? 'dr-goal' : 'dr-goal dr-up', d: `M${x(g.from)},${y(g.from)}L${x(g.to)},${y(g.to)}` })), ...both(cmd, 'cv-line cv-0 dr-wide'), ...both(own, 'cv-line cv-1'), dots,
     s('line', { class: 'dr-scale', x1: L, x2: L + unit * k, y1: H + 46, y2: H + 46 }), s('text', { x: L, y: H + 40 }, `${number(unit)} mm`));
-  return figure('dr-tool', 'Đầu công tác, nhìn từ +Z', [...(goal.length ? [['dr-want', 'mục tiêu, nét liền là lúc vẽ']] : []), ['cv-0', 'ở góc đã lệnh'], ['cv-1', 'ở góc thật của mô hình']], svg, 'Mỗi điểm là một góc CAD3D đã giải. Đoạn nối giữa hai điểm chỉ để dễ nhìn.');
+  return figure('dr-tool', 'Đầu công tác, nhìn từ +Z', [...(goal.length ? [['dr-want', 'mục tiêu, nét đứt là lúc nhấc']] : []), ['cv-0', 'ở góc đã lệnh'], ['cv-1', 'ở góc thật của mô hình']], svg, 'Mỗi điểm là một góc CAD3D đã giải. Đoạn nối giữa hai điểm chỉ để dễ nhìn.');
 }
 
 /** Bốn chân quanh con trỏ. */
