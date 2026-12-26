@@ -87,14 +87,18 @@ test('chính sách ngưỡng ở đây đúng bằng tệp của CAD3D, và nêu
   for (const [name, limit] of Object.entries(TIMED)) assert.equal(checks[name].limit, limit, name);
 });
 
-test('chín lịch chạy có đáp số của CAD3D, và một lịch lệch pha tính bằng công thức: từng điều kiện đúng số, đúng chỗ, đúng trạng thái', { skip: NONE }, () => {
-  const { cases, unusable } = fixture('timed-cases.json');
+test('mọi lịch chạy có đáp số của CAD3D: từng điều kiện đúng số, đúng chỗ, đúng trạng thái', { skip: NONE }, () => {
+  const { cases, since9, unusable } = fixture('timed-cases.json');
   const base = fixture('two-strokes.target.json');
-  assert.ok(cases.length >= 10);
-  for (const c of cases) {
+  assert.ok(cases.length >= 10 && since9.length >= 5);
+  const other = [];
+  for (const c of [...cases, ...since9]) {
     const { stepsPerTurn: spt, turns, cycleUs, startUs, moved = [], missing = 0, lost } = c.run;
-    const target = structuredClone(base);
+    const target = structuredClone(c.target.whole ?? base);
     const { phase = 0, xyMax } = c.target;
+    // Trục của Mạch Lab luôn về gốc ở 0°. Ca cho trục rời gốc ở chỗ khác thì ở đây không chạy được; ca cùng đề ấy
+    // với trục rời gốc ở 0° nằm trong since9 và được chấm đủ.
+    if (phase && c.run.zeroDeg !== 0) { other.push(c.name); continue; }
     if (phase) { target.start.angle += phase; for (const s of target.segments) s.to += phase; }
     if (xyMax !== undefined) target.tolerance.xyMax = xyMax;
     const goal = readTarget(target);
@@ -108,14 +112,6 @@ test('chín lịch chạy có đáp số của CAD3D, và một lịch lệch ph
     const run = { columns: ['tUs', 'commandStep', 'commandDeg', 'commandDegMod360', 'modelDeg', 'modelDegMod360'], rows, events: [], refused: null, config: { stepsPerTurn: spt, ticks: (2 * cycleUs) / spt, startDeg: 0, program: [{ do: 'home' }, op] }, results: [{ op: { do: 'home' }, outcome: 'homed', fromUs: 0, toUs: startUs }, { op, outcome: missing ? 'failed' : 'done', fromUs: startUs, toUs: Math.max(rows.at(-1)[0], startUs + turns * cycleUs) }] };
     const got = report(run, { poseOf: (d) => targetAt(goal, d).at, target }).layers.total;
     assert.equal(got.state, c.timed, c.name);
-    if (phase) {
-      // Ca này của CAD3D cho cả trục cũng rời gốc ở 340°. Trục của Mạch Lab luôn về gốc ở 0°, nên đáp số của họ
-      // không áp dụng được; tính lại bằng công thức: lệch lớn nhất trên nét AB, nay nằm từ 10° tới 40°.
-      const s = (u) => u ** 3 * (10 - 15 * u + 6 * u * u);
-      const most = Math.max(...Array.from({ length: 266 }, (_, i) => Math.sqrt(20) * Math.abs(s((deg(i + 90) - 10) / 30) - s((deg(i + 89) - 10) / 30))));
-      assert.ok(phase === 340 && Math.abs(got.checks.xyMax.value - most) <= 1e-9, `${got.checks.xyMax.value} chờ ${most}`);
-      continue;
-    }
     for (const [name, due] of Object.entries(c.checks)) {
       const g = got.checks[name];
       const where = `${c.name}, ${name}: ${JSON.stringify(g)} chờ ${JSON.stringify(due)}`;
@@ -124,14 +120,18 @@ test('chín lịch chạy có đáp số của CAD3D, và một lịch lệch ph
       if (due.angleDeg !== null && due.value > 1e-9) { const off = Math.abs(g.angleDeg - due.angleDeg) % 360; assert.ok(Math.min(off, 360 - off) <= 1e-6, where); assert.equal(g.side, due.side, where); }
     }
   }
+  assert.deepEqual(other, ['anotherPhase']);
   assert.deepEqual(unusable.map((u) => u.name), ['twoStepsAtOneTime', 'noSchedule']);
 });
 
 test('báo cáo tích hợp: ví dụ đúng của CAD3D qua, mọi ví dụ hỏng bị bắt', { skip: NONE }, () => {
-  const { good, bad } = fixture('integration.shape.json');
+  const { good, bad, since9 } = fixture('integration.shape.json');
   const Ajv = createRequire(import.meta.url)('ajv/dist/2020').default;
   const shape = new Ajv({ strict: false }).compile(JSON.parse(readFileSync(join(src, files10().schemas['hsa.path-integration/v2']), 'utf8')));
   assert.deepEqual([shape(good), contradictsWhole(good)], [true, null], JSON.stringify(shape.errors));
   assert.ok(bad.length >= 21);
   for (const b of bad) { const v = change(good, b); assert.ok(b.due === 'shape' ? !shape(v) : contradictsWhole(v), b.name); }
+  // Điều kiện không áp dụng chỉ đúng khi mục tiêu thật sự không có đoạn loại đó, nên phải biết mục tiêu mới nói được.
+  assert.ok(since9.length >= 5);
+  for (const b of since9) { const v = change(good, b); assert.deepEqual([shape(v), contradictsWhole(v, b.kinds) === null], [true, b.due === null], `${b.name}: ${contradictsWhole(v, b.kinds)}`); }
 });

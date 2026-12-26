@@ -9,7 +9,7 @@
 // tính lại độc lập với CAD) và total (tổng mọi sai số theo thời gian). Mỗi tầng là PASS, FAIL, INCONCLUSIVE hoặc
 // BLOCKED; thiếu bằng chứng không bao giờ là PASS, và số chưa có là null chứ không phải 0.
 import { BenchError } from '../src/core/bench.js';
-import { CHECKS, POLICY, POLICY_SHA256, TIMED, timed, unjudged } from './theo-gio.js';
+import { CHECKS, KINDS, POLICY, POLICY_SHA256, TIMED, timed, unjudged } from './theo-gio.js';
 import { mod360 } from './truc-bench.js';
 
 export const TARGET_SCHEMA = 'hsa.path-target/v1';
@@ -181,7 +181,7 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
   }
   // `before` ở chỗ lệch nhất nghĩa là ngay TRƯỚC sườn ở tUs, lúc trục còn đứng ở bước cũ.
   const ideal = moves.map((m) => ({ fromUs: m.t0, toUs: m.t0 + m.asked * m.beatUs, fromDeg: m.from, toDeg: m.from + m.way * m.asked * step, cycleUs: m.beatUs * run.config.stepsPerTurn, stepsPerTurn: run.config.stepsPerTurn }));
-  return { overall: worstOf(Object.values(layers).map((x) => x.state)), layers, ideal, wider: goal?.wider ?? [], angles: { asked: need.length, missing: missing.length }, schedule: standard(moves), physicallyMeasured: false };
+  return { overall: worstOf(Object.values(layers).map((x) => x.state)), layers, ideal, kinds: goal && [...new Set(goal.segments.map((x) => x.kind))], wider: goal?.wider ?? [], angles: { asked: need.length, missing: missing.length }, schedule: standard(moves), physicallyMeasured: false };
 }
 
 /** Các lượt quay, kể cả lượt bị ngắt, với lịch lý tưởng của từng lượt: rời chỗ cũ trước xung đầu đúng một nhịp. */
@@ -246,7 +246,7 @@ export function integration(told, { proof, programs, traces }) {
   const [i] = told.schedule ? told.ideal : [];
   const schedule = i && traces.length ? { startUs: i.fromUs, cycleUs: i.cycleUs, turns: Math.floor((i.toDeg - i.fromDeg) / 360 + 1e-9), stepsPerTurn: i.stepsPerTurn } : null;
   const doc = { schema: INTEGRATION_SCHEMA, physicallyMeasured: false, policy: { id: POLICY, sha256: POLICY_SHA256 }, proof, programs, schedule, traces, layers, checks, overall: worstOf([...Object.values(layers), ...Object.values(checks)].map((l) => l.status)) };
-  const wrong = contradictsWhole(doc);
+  const wrong = contradictsWhole(doc, told.kinds);
   if (wrong) throw new BenchError('integration-rule', `Báo cáo tích hợp tự mâu thuẫn ở ${wrong}`);
   return { doc, text: `${JSON.stringify(doc, null, 1)}\n` };
 }
@@ -256,8 +256,10 @@ const LAYERS = { mechanical: 'mechanical', drive: 'drive', geometry: 'geometry',
 /**
  * Chỗ đầu tiên một báo cáo tích hợp nói quá những gì nó có, hoặc null. Bản 1 luôn là 'schema': đọc được,
  * nhưng không kết luận được theo chính sách hiện nay.
+ * @param kinds loại đoạn có trong đường mục tiêu mà báo cáo nêu mã. Riêng báo cáo thì không phân biệt được điều kiện
+ *   không áp dụng với điều kiện bị bỏ sót; không có `kinds` thì chỗ đó chưa được kiểm.
  */
-export function contradictsWhole(d) {
+export function contradictsWhole(d, kinds = null) {
   if (d?.schema !== INTEGRATION_SCHEMA) return 'schema';
   if (d.physicallyMeasured !== false) return 'physicallyMeasured';
   if (d.policy?.id !== POLICY || d.policy.sha256 !== POLICY_SHA256) return 'policy';
@@ -270,7 +272,9 @@ export function contradictsWhole(d) {
       const base = TIMED[name];
       const least = c.bound === 'least';
       if (!Number.isFinite(c.limit) || least !== ['zClear', 'turns'].includes(name) || (least ? c.limit < base : c.limit > base)) return `checks.${name}`;
-      const kept = c.value === null ? Boolean(c.why) && ['zDrawing', 'zClear', 'xyLifting'].includes(name) : Number.isFinite(c.value) && (least ? c.value >= c.limit : c.value <= c.limit);
+      const none = kinds && KINDS[name] && !KINDS[name].some((k) => kinds.includes(k));
+      if (none ? c.value !== null : kinds && c.status === 'PASS' && c.value === null) return `checks.${name}`;
+      const kept = c.value === null ? Boolean(c.why) && name in KINDS : Number.isFinite(c.value) && (least ? c.value >= c.limit : c.value <= c.limit);
       if ((c.status === 'PASS' && !kept) || (c.status === 'FAIL' && (kept || c.value === null))) return `checks.${name}`;
     }
     states.push(c.status);

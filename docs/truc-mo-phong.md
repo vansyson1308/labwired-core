@@ -19,7 +19,7 @@ Bộ điều khiển chỉ thấy công tắc. Mất bước giữa vòng thì n
 
 1. Mở cơ cấu ở màn **Chuyển động**, bấm **Chạy với trục và firmware mô phỏng**.
 2. Chọn số bước mỗi vòng, tốc độ, chiều, số vòng, góc lúc bật nguồn. Muốn thử lỗi thì chọn mất một bước, mất nhiều bước, công tắc kẹt đóng hay hở.
-3. Bấm **Chạy**. Trục luôn về gốc trước.
+3. Bấm **Chạy**. Trục luôn về gốc trước. Về gốc cũng kéo đầu công tác đi theo, nên trên vật thật bút có thể vạch lên giấy: mô phỏng không cảnh báo chuyện này.
 4. Kéo thanh thời gian, hoặc bấm **Xung trước**, **Xung sau**. Chân, góc đã lệnh, góc của mô hình, công tắc và đầu công tác cùng đi theo một con trỏ. **Tới chỗ lệch nhất** đưa tới đúng xung đó.
 5. Tải bảng từng xung. Có đường mục tiêu và mốc đã duyệt thì tải thêm trace `hsa.drive-trace/v1` và báo cáo `hsa.path-integration/v2`.
 

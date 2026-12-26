@@ -175,22 +175,35 @@ class ThuChamTruc(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("CAD3D_SRC"), "chưa đặt CAD3D_SRC tới checkout đã ghim")
     def test_dap_so_cua_cad3d(self):
-        """Mười lịch chạy mà CAD3D tính đáp số bằng công thức kín. Đầu bút trùng mục tiêu, nên mọi sai số là của giờ."""
+        """Các lịch chạy mà CAD3D tính đáp số bằng công thức kín. Đầu bút trùng mục tiêu, nên mọi sai số là của giờ."""
         mau = Path(os.environ["CAD3D_SRC"]) / "apps/parametric/tests/fixtures"
         bo = json.loads((mau / "round10-1/timed-cases.json").read_text(encoding="utf-8"))
-        self.assertGreaterEqual(len(bo["cases"]), 10)
-        for c in bo["cases"]:
-            r = c["run"]
-            if "phase" in c["target"]:  # đề của Lab luôn bắt đầu ở 0°; ca này do phép thử của Mạch Lab kiểm
+        self.assertTrue(len(bo["cases"]) >= 10 and len(bo["since9"]) >= 5)
+        bo_qua = []
+        for c in [*bo["cases"], *bo["since9"]]:
+            r, pha = c["run"], c["target"].get("phase", 0)
+            if pha and r.get("zeroDeg") != 0:  # trục của Lab luôn rời gốc ở 0°
+                bo_qua.append(c["name"])
                 continue
+            de, tai, cac_doan = db.CHUAN, HOAN_HAO, None
+            if "whole" in c["target"]:
+                w = c["target"]["whole"]
+                diem = [w["start"], *w["segments"]]
+                de = {"diem": {str(i): x["at"][:2] for i, x in enumerate(diem)}, "moc": [[x.get("to", 0), str(i), x["at"][2]] for i, x in enumerate(diem)]}
+                tai = lambda goc, ds=db.doan(de): db.tai(ds, goc)[0]
+            if pha:  # vòng của đề bắt đầu ở 340°, nên lúc 0° đang ở giữa một đoạn: đoạn đó nằm ở cả hai đầu vòng
+                doi = [{**d, "tu": d["tu"] + k + pha, "den": d["den"] + k + pha} for k in (-360, 0) for d in DS]
+                cac_doan = [d for d in doi if d["den"] > 0 and d["tu"] < 360]
+                tai = lambda goc: HOAN_HAO((goc - pha) % 360)
             spt, xung = r["stepsPerTurn"], []
             for n in range(1, spt * r["turns"] - r.get("missing", 0) + 1):
                 mat = r["lost"]["steps"] if "lost" in r and n >= r["lost"]["after"] else 0
                 tre = next((x["byUs"] for x in r.get("moved", []) if x["from"] <= n <= x["to"]), 0)
                 xung.append((r["startUs"] + n * r["cycleUs"] / spt + tre, n, n - mat))
             dich = {"tolerance": {"xyMax": c["target"].get("xyMax", 0.1)}}
-            with unittest.mock.patch.dict(ct.TC, do_moi_giay=360e6 / r["cycleUs"]):
-                k = ct.cham(db.CHUAN, xung, spt, HOAN_HAO, dich=dich)
+            with unittest.mock.patch.dict(ct.TC, do_moi_giay=360e6 / r["cycleUs"]), unittest.mock.patch.object(db, "doan", (lambda _: cac_doan) if cac_doan else db.doan):
+                k = ct.cham(de, xung, spt, tai, dich=dich, so_vong=r["turns"])
+            self.assertEqual(k["ket_luan"], c["timed"], c["name"])
             for ten, khoa in {**bai.DOI, "thu_tu": "order"}.items():
                 d, can = k["dong"][ten], c["checks"][khoa]
                 with self.subTest(f"{c['name']} {khoa}"):
@@ -200,6 +213,7 @@ class ThuChamTruc(unittest.TestCase):
                     if can["angleDeg"] is not None and can["value"] > 1e-9:
                         xa = abs(d["goc"] - can["angleDeg"]) % 360
                         self.assertLess(min(xa, 360 - xa), 1e-6, d)
+        self.assertEqual(bo_qua, ["anotherPhase"])
 
     def test_nguong_cua_de(self):
         rong = {"tolerance": {"zMax": 0.5, "xyMax": 0.5}, "levels": {"clear": 1}}

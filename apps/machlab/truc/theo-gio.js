@@ -13,6 +13,8 @@ export const POLICY_SHA256 = '74733a828ad28086456caa94315cf8d0d1e07c30f3cbee4772
 /** Mức của chính sách. Đề chỉ được chặt hơn; phép thử so bảng này với tieu-chi.json của bài vẽ. */
 export const TIMED = Object.freeze({ xyMax: 0.10, xyRms: 0.05, zMax: 0.10, zDrawing: 0.05, zClear: 2.0, xyLifting: 0.05, closing: 0.01, turns: 3 });
 export const CHECKS = ['order', ...Object.keys(TIMED)];
+/** Điều kiện chỉ nói về một loại đoạn. Đề không có loại đó thì nó không áp dụng: PASS, không có số, và nói vì sao. */
+export const KINDS = Object.freeze({ zDrawing: ['draw'], zClear: ['travel'], xyLifting: ['lift', 'lower'] });
 const LEAST = ['zClear', 'turns'];
 const ease = (u) => u * u * u * (10 + u * (-15 + 6 * u));
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -111,8 +113,7 @@ export function timed(move, c, { stepsPerTurn, first, poseOf, goal, limits }) {
   for (const name of ['xyMax', 'xyRms', 'zMax', 'zDrawing', 'zClear', 'xyLifting', 'closing']) {
     const w = worst[name];
     const o = checks[name];
-    // Đề không có đoạn vẽ hay đoạn chuyển nào thì điều kiện đó không áp dụng, và phải nói vậy chứ không im lặng.
-    const kinds = { zDrawing: ['draw'], zClear: ['travel'], xyLifting: ['lift', 'lower'] }[name];
+    const kinds = KINDS[name];
     if (kinds && !segments.some((s) => kinds.includes(s.kind))) { Object.assign(o, { status: 'PASS', why: 'Đề không có đoạn nào thuộc loại này' }); continue; }
     if (w) Object.assign(o, { value: w.value, ...w.at });
     const bad = w && (LEAST.includes(name) ? w.value < o.limit : w.value > o.limit);
