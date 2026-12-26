@@ -17,6 +17,7 @@ import { MAX_DIGITS, SEGMENT_SCHEMA, SEGMENT_VERSION, captureSegmentTrace, parse
 import { PINS, SEGMENTS } from '../morph-one/digit-bench.js';
 import { digitEngine, readDigitLab } from '../morph-one/files.mjs';
 import { EnginePool } from './pool.mjs';
+import { AXIS_TOOLS, axisTools } from './truc.mjs';
 
 console.log = console.info = console.debug = console.error;
 
@@ -101,20 +102,23 @@ function tool(name, description, input, output, run) {
   });
 }
 
-const TOOLS = ['lab_capabilities', 'lab_list_presets', 'lab_run_light', 'lab_compare_light', 'lab_export_trace', 'lab_verify_trace', 'lab_run_digit', 'lab_export_segment_trace', 'lab_verify_segment_trace'];
+const TOOLS = ['lab_capabilities', 'lab_list_presets', 'lab_run_light', 'lab_compare_light', 'lab_export_trace', 'lab_verify_trace', 'lab_run_digit', 'lab_export_segment_trace', 'lab_verify_segment_trace', ...AXIS_TOOLS];
+const axis = axisTools(tool, lab);
 
 tool('lab_capabilities', 'Bo, firmware, giới hạn và phiên bản hợp đồng mà máy chủ này hỗ trợ.', {}, {
   board: z.literal('arduino-nano'), signal: z.literal('PB5'), input: z.literal('ADC0'), tools: z.array(z.string()),
   contracts: z.array(z.strictObject({ schema: z.string(), version: z.number().int(), produces: z.boolean() })),
   limits: z.strictObject({ maxSamples: z.number(), maxParallelRuns: z.number(), maxWaitingRuns: z.number(), timeoutSeconds: z.number() }),
   engine: z.strictObject({ commit: z.string(), sha256: hash }), boardSha256: hash, scale: z.string(),
-  digit: z.strictObject({ status: z.string(), order: z.string(), pins: z.array(z.string()), activeHigh: z.boolean(), maxDigits: z.number().int(), elfSha256: hash }), notSupported: z.array(z.string()),
+  digit: z.strictObject({ status: z.string(), order: z.string(), pins: z.array(z.string()), activeHigh: z.boolean(), maxDigits: z.number().int(), elfSha256: hash }),
+  axis: z.strictObject({ status: z.string(), contract: z.string(), stepsPerTurn: z.array(z.number()), maxStepsPerSecond: z.number(), maxSimulatedSeconds: z.number(), timeoutSeconds: z.number(), keptRuns: z.number(), elfSha256: hash, boardSha256: hash }), notSupported: z.array(z.string()),
 }, async () => ({
   board: 'arduino-nano', signal: 'PB5', input: 'ADC0', tools: TOOLS,
-  contracts: [{ schema: TRACE_SCHEMA, version: TRACE_VERSION, produces: true }, { schema: SEGMENT_SCHEMA, version: SEGMENT_VERSION, produces: true }],
+  contracts: [{ schema: TRACE_SCHEMA, version: TRACE_VERSION, produces: true }, { schema: SEGMENT_SCHEMA, version: SEGMENT_VERSION, produces: true }, axis.contract],
+  axis: axis.about,
   digit: { status: DIGIT_STATUS, order: SEGMENTS, pins: [...PINS], activeHigh: true, maxDigits: MAX_DIGITS, elfSha256: digitLab.release.elfSha256 },
   limits: LIMITS, engine: { commit: release.engine.commit, sha256: release.engine.wasmSha256 }, boardSha256: release.boardSha256, scale: SCALE,
-  notSupported: ['Nạp mã hoặc firmware từ ngoài', 'Thời gian thực, độ trễ, nhấp nháy theo nhịp', 'Đối chiếu với bo thật'],
+  notSupported: ['Nạp mã hoặc firmware từ ngoài', 'Cổng nối tiếp, động cơ hay driver thật', 'Thời gian thực, độ trễ, nhấp nháy theo nhịp', 'Đối chiếu với bo thật'],
 }));
 
 tool('lab_list_presets', 'Các cặp ngưỡng có firmware biên dịch sẵn cho bài đèn: bật khi mức nhỏ hơn onBelow, tắt khi mức từ offAtOrAbove trở lên, ở giữa thì giữ nguyên.', {}, { presets: z.array(preset) },
@@ -181,7 +185,7 @@ tool('lab_verify_segment_trace', 'Thử nghiệm: chạy lại firmware chữ s�
 });
 
 // ------------------------------------------------------------------- vòng đời
-const stop = () => { pool.dispose(); digitPool.dispose(); process.exit(0); };
+const stop = () => { pool.dispose(); digitPool.dispose(); axis.dispose(); process.exit(0); };
 process.stdin.on('end', stop);
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

@@ -16,5 +16,18 @@
   "goc_le_it_nhat": 100,
   "goc_trung_nhau_do": 1e-9,
   "step_so_replay_mm": 0.01,
-  "truc_quay_do": 1e-6
+  "truc_quay_do": 1e-6,
+  "chay_theo_thoi_gian": {
+    "chot": "Thêm khi chưa có hợp đồng, cơ cấu hay kết quả vòng 10 nào của CAD3D. Ngưỡng bằng đúng ngưỡng hình học, không cộng thêm phần của bước.",
+    "do_moi_giay": 360,
+    "buoc_moi_vong": [800, 3200],
+    "so_vong": 3,
+    "giua_hai_xung": "giữ nguyên vị trí của xung trước",
+    "goc_thoi_gian": "xung đầu của lượt trừ một nhịp",
+    "luoi_us": 1000,
+    "xy_max_mm": 0.10,
+    "xy_rms_mm": 0.05,
+    "z_chuyen_it_nhat_mm": 2.0,
+    "mat_buoc_xy_mm": 0.10
+  }
 }

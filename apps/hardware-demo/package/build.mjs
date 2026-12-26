@@ -95,7 +95,8 @@ const FILES = [
   'apps/machlab/tools/lab-files.mjs', 'apps/machlab/tools/node-engine.mjs', 'apps/machlab/tools/node-worker.mjs',
   'apps/machlab/firmware/prebuilt', 'apps/machlab/firmware/bo_dieu_khien_nguong.c',
   'apps/machlab/morph-one/digit-bench.js', 'apps/machlab/morph-one/segment-trace.js', 'apps/machlab/morph-one/worker.mjs', 'apps/machlab/morph-one/files.mjs', 'apps/machlab/morph-one/firmware/prebuilt', 'apps/machlab/morph-one/firmware/chu_so_bay_doan.c',
-  'apps/machlab/mcp/server.mjs', 'apps/machlab/mcp/pool.mjs', 'apps/machlab/mcp/package.json', 'apps/machlab/mcp/integration/session.mjs',
+  'apps/machlab/truc/truc-bench.js', 'apps/machlab/truc/drive-trace.js', 'apps/machlab/truc/worker.mjs', 'apps/machlab/truc/files.mjs', 'apps/machlab/truc/bo-truc.yaml', 'apps/machlab/truc/firmware/prebuilt', 'apps/machlab/truc/firmware/truc_co_goc.c',
+  'apps/machlab/mcp/server.mjs', 'apps/machlab/mcp/pool.mjs', 'apps/machlab/mcp/truc.mjs', 'apps/machlab/mcp/package.json', 'apps/machlab/mcp/integration/session.mjs',
   'apps/hardware-demo/package.json', 'apps/hardware-demo/web', 'apps/hardware-demo/ho-so-mau',
 ];
 const tracked = (...paths) => run('git', ['-C', REPO, 'ls-files', '-z', '--', ...paths]).split('\0').filter(Boolean);
@@ -190,6 +191,7 @@ for (const [dir, to] of [['Ban-ve-mau', join(root, 'Ban-ve-mau')], ['thu-ai', jo
 const inLab = (path) => join(lab, 'apps/machlab', path);
 const lightElfs = JSON.parse(readFileSync(inLab('firmware/prebuilt/manifest.json'), 'utf8'));
 const digitElf = JSON.parse(readFileSync(inLab('morph-one/firmware/prebuilt/manifest.json'), 'utf8'));
+const axisElf = JSON.parse(readFileSync(inLab('truc/firmware/prebuilt/manifest.json'), 'utf8'));
 const engine = JSON.parse(readFileSync(inLab('engine/engine.json'), 'utf8'));
 // Hỏi chính tệp vừa dựng nó giữ được gì. Thiếu khả năng của vòng 7 thì gói vẫn dựng được để
 // thử, nhưng manifest ghi rõ và cổng giao từ chối.
@@ -213,6 +215,7 @@ const manifest = {
     ...Object.fromEntries(programs.map((p) => [relative(root, p).replaceAll('\\', '/'), sha256(p)])),
     wasm: sha256(inLab('engine/labwired_wasm_bg.wasm')),
     'chu-so.elf': sha256(inLab(`morph-one/firmware/prebuilt/${digitElf.file}`)),
+    [axisElf.file]: sha256(inLab(`truc/firmware/prebuilt/${axisElf.file}`)),
     ...Object.fromEntries(['bat50-tat50', 'bat40-tat60'].map((id) => { const p = lightElfs.presets.find((x) => x.id === id); return [p.file, sha256(inLab(`firmware/prebuilt/${p.file}`))]; })),
   },
   engineCommit: engine.commit,
