@@ -84,4 +84,4 @@ Câu trả lời có `project`, `version`, `contentHash`, `status` và `evaluati
 
 ## Kết quả nói được gì
 
-"Đạt" là hình danh nghĩa trong STEP trùng mô hình. Nó không nói về độ bền, dung sai, lắp vừa, gia công được hay chuyển động. Bản này chỉ có cụm tĩnh ở một vị trí. CAD3D không ghi ai đã cho từng số, nên người dùng phải tự đọc bảng tham số trước khi duyệt.
+"Đạt" là hình danh nghĩa trong STEP trùng mô hình. Nó không nói về độ bền, dung sai, lắp vừa, hay gia công được. Cụm có trục quay thì khai thêm khớp: [chuyển động](chuyen-dong.md). CAD3D không ghi ai đã cho từng số, nên người dùng phải tự đọc bảng tham số trước khi duyệt.

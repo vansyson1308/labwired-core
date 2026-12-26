@@ -31,6 +31,18 @@ Màn **Thiết kế tham số** hiện mô hình khai bằng tham số và công
 | `e2e/tham-so.mjs` | Gói đã dựng, CAD3D thật, chỉ MCP và trình duyệt, kho trống, biến thể theo seed. CAD3D chưa có khả năng này thì mã thoát 3 |
 | `cham-hinh/cham.py bai` | Đọc STEP, manifest và BOM do phép thử trên xuất ra bằng Open CASCADE, so với công thức riêng |
 
+## Chuyển động
+
+Màn **Chuyển động** hỏi CAD3D từng góc của trục dẫn và hiện tọa độ đầu đo, giới hạn, va chạm và mức đã kiểm, theo hợp đồng `hsa.motion/v1` (`docs/round9-contract.json` trong repo `cad3d`). Chỗ duy nhất đọc hợp đồng là [`motion.mjs`](motion.mjs): câu trả lời sai góc, sai mô hình hay sai dạng thì bỏ, kèm tên trường bị lệch. Ứng dụng không giải khớp, không nội suy tư thế. CAD3D chưa có khả năng này thì không phải lỗi, và cụm đứng yên dùng như cũ. Hướng dẫn: [`docs/chuyen-dong.md`](../../docs/chuyen-dong.md).
+
+| Tệp | Việc |
+|---|---|
+| `web/ask-pose.js` | Mỗi lúc một câu hỏi, luôn hỏi góc mới nhất; câu trả lời muộn hay của mô hình cũ thì bỏ |
+| `angle-source.mjs` | Lịch bước thử cho một trục, tải về và tính lại SHA-256 được. Là lệnh, không phải phép đo |
+| `test/chuyen-dong.test.mjs` | Ứng dụng với máy chủ CAD **giả**, và dạng câu trả lời đối với hợp đồng thật của CAD3D |
+| `e2e/chuyen-dong.mjs` | Gói đã dựng, CAD3D thật, MCP và trình duyệt, biến thể theo seed. Tự nó không nói tư thế nào đúng. CAD3D thiếu công cụ thì mã thoát 3 |
+| [`dong-hoc/`](dong-hoc/README.md) | Bộ kiểm độc lập: công thức riêng và Open CASCADE, chấm những gì phép thử trên ghi ra |
+
 ## Kiểm hồ sơ và trace gốc
 
 Trang **Kiểm hồ sơ** nhận ZIP đã xuất, kể cả ZIP do trang CAD3D tải về, và nói riêng từng tầng. Không tầng nào suy ra tầng khác.
