@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { NAMES } from '../clients.mjs';
-import { inspect } from '../personal/app.mjs';
+import { inspect, needWritable } from '../personal/app.mjs';
 import { clientOf, conflicts, lineOf } from '../personal/client.mjs';
 import { installHome } from '../layout.mjs';
 import { storeHash } from '../layout.mjs';
@@ -169,4 +169,15 @@ test('Defender: mã 2 vì dịch vụ không chạy khác với mã 2 vì có ph
   assert.equal(verdict(2, 'found 1 threats.\nCmdTool: Failed with hr = 0x80508023.'), 'found');
   assert.equal(verdict(2, ''), 'found');
   assert.equal(verdict(null, ''), 'idle');
+});
+
+test('thử quyền ghi không để lại tệp nào, và dọn tệp rỗng mà lần thử bị cấm xóa đã để lại', () => {
+  const data = mkdtempSync(join(dir, 'kho '));
+  const at = join(data, 'workspaces', 'v1');
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, '.thu-ghi-6544'), '');
+  writeFileSync(join(at, '.thu-ghi-77'), 'chữ của ai đó');
+  writeFileSync(join(at, '.thu-ghi-cua-an'), '');
+  needWritable(data);
+  assert.deepEqual(readdirSync(at).sort(), ['.thu-ghi-77', '.thu-ghi-cua-an']);
 });

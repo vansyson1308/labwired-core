@@ -290,6 +290,7 @@ try {
   } else log('BỎ QUA  Kho chỉ đọc: phép này đổi quyền bằng icacls, chỉ chạy trên Windows');
   await timed('reopen', 0, 'Start', { who: null });
   await same('Sau khi tắt ngang và mở lại');
+  assert.deepEqual(readdirSync(join(kho, 'v1')).filter((n) => n.startsWith('.thu-ghi')), [], 'Phép thử quyền ghi để lại tệp trong kho');
   step(`Mất tệp thì Verify nói đúng tên; tắt ngang rồi mở lại dữ liệu còn nguyên${windows ? '; kho chỉ đọc thì mọi lệnh dừng trước khi đổi gì' : ''}`);
 
   // 7. Việc làm sau nâng cấp, rồi quay lại: bản cũ chỉ mở kho sao lưu, không mở kho mới.
