@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { LIMITS_MM, anglesOf, integration, poseTable, readTarget, report, targetAt } from '../truc/bao-cao.js';
+import { RIGID, LIMITS_MM, anglesOf, integration, poseTable, readTarget, report, targetAt } from '../truc/bao-cao.js';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 
 const lab = readAxisLab();
@@ -59,6 +59,7 @@ describe('tách sai số', { concurrency: 3 }, () => {
     assert.deepEqual([c.angles.missing, c.layers.stepLoss.state, c.layers.stepLoss.worst?.bound], [1, 'INCONCLUSIVE', undefined]);
     const d = report(one, { poseOf: holey, proof: { status: 'PASS', fastest: { xyMmPerDeg: (12 * Math.PI) / 180 } } });
     assert.deepEqual([d.layers.stepLoss.state, d.layers.stepLoss.worst.bound], ['PASS', true]);
+    assert.deepEqual([d.layers.mechanical.state, d.layers.mechanical.why], ['PASS', [RIGID]], 'cơ khí đạt thì phải nói luôn phần chưa kiểm');
     assert.deepEqual(Object.values(report(one).layers).map((l) => l.state).filter((x) => x === 'PASS').length, 1, 'không có tư thế nào thì chỉ firmware được đạt');
   });
 

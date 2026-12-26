@@ -225,6 +225,7 @@ const ASSUME = [
   'Giữa hai xung mô hình đứng yên đúng ở bước đó. Vi bước của động cơ thật không chính xác như vậy.',
   'Công tắc gốc chỉ nói được khi trục đi qua gốc. Mất bước giữa vòng thì bộ điều khiển không biết cho tới lúc đó, và lệch dưới ngưỡng thì không bao giờ báo.',
   'Đầu công tác do CAD3D giải trên khớp lý tưởng, theo hình danh nghĩa.',
+  'Hai chi tiết khai là gắn cứng thì được coi là một khối. Ứng dụng này chưa kiểm giữa chúng có then, chốt hay vít thật nối lại không.',
 ];
 
 function assume() {

@@ -157,6 +157,7 @@ await trial(async () => {
   await page.fill('#dr-spt', String(truc.buoc_moi_vong.at(-1)));
   await page.click('#dr-run');
   await page.locator('#dr-overall').waitFor({ timeout: 120000 });
+  assert.match(await page.locator('#dr-layer-list [data-layer=mechanical]').innerText(), /Chưa kiểm hai chi tiết khai là gắn cứng/, 'Trang gọi cơ khí là đạt mà không nói phần chưa kiểm');
   await page.screenshot({ path: join(out, 'truc-bai-ve.png'), fullPage: true });
   step('Firmware mô phỏng chạy ba vòng trên cơ cấu vừa dựng', bai.truc.map(({ ten, chung, tang }) => ({ ten, chung, tang })));
 

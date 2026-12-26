@@ -79,6 +79,8 @@ class Tally {
   }
   get rms() { return this.n ? Math.sqrt(this.sum / this.n) : null; }
 }
+/** Lời PASS của CAD3D không nói gì về then, chốt hay vít, nên câu này đi cùng nó tới mọi nơi. */
+export const RIGID = 'Với khớp lý tưởng. Chưa kiểm hai chi tiết khai là gắn cứng có hình nối thật';
 const layer = (state, why, more = {}) => ({ state, why, worst: null, limitMm: null, ...more });
 const over = (what, x, limit) => (x && x.mm > limit ? [`${what} ${mm(x.mm)}, quá ${so(limit)}`] : []);
 const ORDER = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'];
@@ -111,7 +113,7 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
   const fastest = Number.isFinite(proof?.fastest?.xyMmPerDeg) ? proof.fastest.xyMmPerDeg : null;
   const reach = (deg) => (fastest === null ? null : Math.abs(deg) * fastest);
 
-  layers.mechanical = !proof ? layer('BLOCKED', ['Chưa có hsa.path-proof/v1 của cơ cấu này']) : layer(ORDER.includes(proof.status) || proof.status === 'PASS' ? proof.status : 'INCONCLUSIVE', proof.why ? [proof.why] : proof.status === 'PASS' ? [] : ['Bằng chứng cơ khí của CAD3D chưa đạt'], proof.worst ? { worst: { mm: proof.worst.mm, commandDeg: proof.worst.angle, tUs: null }, limitMm: proof.worst.limitMm } : {});
+  layers.mechanical = !proof ? layer('BLOCKED', ['Chưa có hsa.path-proof/v1 của cơ cấu này']) : layer(ORDER.includes(proof.status) || proof.status === 'PASS' ? proof.status : 'INCONCLUSIVE', proof.why ? [proof.why] : proof.status === 'PASS' ? [RIGID] : ['Bằng chứng cơ khí của CAD3D chưa đạt'], proof.worst ? { worst: { mm: proof.worst.mm, commandDeg: proof.worst.angle, tUs: null }, limitMm: proof.worst.limitMm } : {});
 
   // Lượng tử: góc lý tưởng cách bước gần nhất nhiều nhất nửa bước.
   const half = reach(step / 2);

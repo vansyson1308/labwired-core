@@ -32,6 +32,7 @@ Bản này là ứng viên để thử, chưa phải commit cuối của CAD3D. 
 - Hai đề không thể bị từ chối đúng đoạn. Xoay một cam 10° mà giữ đề cũ thì CAD3D báo sai, nêu đúng cam và không cho lưu.
 - **Chỗ chặn: chuỗi truyền động chưa có hình đủ.** Ba cam cách trục 0,1 mm và ba con lăn cách bàn trượt 0,1 mm, không có then hay chốt nối. Bộ chấm đòi hai khối của khớp cố định cách nhau không quá 0,01 mm, nên ghi BLOCKED cho tầng này. Ngưỡng không nới. Đã báo CAD3D.
 - **Giả định còn thiếu trong gói.** Câu "Then, chốt hay vít kẹp chưa vẽ" chỉ có trong câu trả lời lúc tổng hợp, không đi cùng lời duyệt và gói.
+- Trong lúc đó, tầng cơ khí trên trang, trong MCP và trong báo cáo tích hợp luôn ghi kèm: chưa kiểm hai chi tiết khai là gắn cứng có hình nối thật.
 
 ## Điều đã biết trước về số bước
 
