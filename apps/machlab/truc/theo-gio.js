@@ -9,7 +9,7 @@ import { mod360 } from './truc-bench.js';
 
 export const POLICY = 'hsa.timed-policy/v1';
 /** Mã của docs/timed-policy.v1.json ở commit CAD3D đã ghim; lúc đóng gói và lúc thử đều đối lại với tệp đó. */
-export const POLICY_SHA256 = '0000000000000000000000000000000000000000000000000000000000000000';
+export const POLICY_SHA256 = '74733a828ad28086456caa94315cf8d0d1e07c30f3cbee477249f0f2e5980a14';
 /** Mức của chính sách. Đề chỉ được chặt hơn; phép thử so bảng này với tieu-chi.json của bài vẽ. */
 export const TIMED = Object.freeze({ xyMax: 0.10, xyRms: 0.05, zMax: 0.10, zDrawing: 0.05, zClear: 2.0, xyLifting: 0.05, closing: 0.01, turns: 3 });
 export const CHECKS = ['order', ...Object.keys(TIMED)];
@@ -38,22 +38,26 @@ export function timed(move, c, { stepsPerTurn, first, poseOf, goal, limits }) {
     const why = rows[broken][c.commandStep] !== broken + 1 ? `Thiếu xung: sau bước ${broken} là bước ${rows[broken][c.commandStep]}` : `Giờ của xung ${broken + 1} không sau xung trước nó`;
     return unjudged(limits, why);
   }
-  checks.order.status = 'PASS';
   const cycle = beatUs * stepsPerTurn;
   const turns = Math.floor(asked / stepsPerTurn);
-  // Bị ngắt thì chỉ xét tới một nhịp sau xung cuối: phía sau đó không còn lịch nào được chạy.
-  const cut = rows.length < asked;
-  const end = Math.min(t0 + (asked * beatUs), cut ? rows.at(-1)[c.tUs] + beatUs : Infinity);
+  // Khoảng xét là trọn lịch đã bảo, kể cả khi firmware dừng sớm: trục đứng lại mà mục tiêu đi tiếp là lệch thật.
+  const end = t0 + asked * beatUs;
   const angleAt = (us) => ((us - t0) / cycle) * 360;
 
   const worst = {};
-  const put = (name, value, at) => { const w = worst[name]; if (!w || (LEAST.includes(name) ? value < w.value : value > w.value)) worst[name] = { value, ...at }; };
+  // Số là giá trị xấu nhất đúng từng bit. Chỗ thì là chỗ đầu tiên: các vòng lặp lại nhau, chỉ khác ở chữ số cuối.
+  const put = (name, value, at) => {
+    const w = worst[name];
+    const way = LEAST.includes(name) ? -1 : 1;
+    if (!w || (value - w.first) * way > 1e-9) worst[name] = { first: value, value: w ? Math[way > 0 ? 'max' : 'min'](value, w.value) : value, at };
+    else if ((value - w.value) * way > 0) w.value = value;
+  };
   let square = 0;
   let known = 0; // micro giây có tư thế
-  const piece = (a, b, pose, s, turn, before) => {
+  const piece = (a, b, pose, s, turn) => {
     const u = (us) => Math.min(1, Math.max(0, (angleAt(us) - turn - s.fromDeg) / (s.toDeg - s.fromDeg)));
     const want = (us) => { const k = ease(u(us)); return s.from.map((v, i) => v + (s.to[i] - v) * k); };
-    for (const [us, side] of [[a, 'after'], [b, before]]) {
+    for (const [us, side] of [[a, 'after'], [b, 'before']]) {
       const w = want(us);
       const at = { atUs: us, angleDeg: angleAt(us), side };
       put('xyMax', flat(pose, w), at);
@@ -79,7 +83,7 @@ export function timed(move, c, { stepsPerTurn, first, poseOf, goal, limits }) {
     const pulse = k < rows.length ? Math.max(at, rows[k][c.tUs]) : Infinity;
     const phase = closesAt();
     const to = Math.min(end, pulse, phase);
-    if (to > at) { const pose = poseOf(held); if (pose) piece(at, to, pose, segments[n], turn, to === pulse ? 'before' : null); }
+    if (to > at) { const pose = poseOf(held); if (pose) piece(at, to, pose, segments[n], turn); }
     if (to === phase) { n += 1; if (n === segments.length) { n = 0; turn += 360; } }
     if (to === pulse) { held = rows[k][c.modelDegMod360]; k += 1; }
     at = to;
@@ -96,21 +100,21 @@ export function timed(move, c, { stepsPerTurn, first, poseOf, goal, limits }) {
     const i = done(us);
     const model = i ? rows[i - 1][c.modelDeg] : 0;
     const pose = i ? poseOf(rows[i - 1][c.modelDegMod360]) : start;
-    if (Math.abs(i - v * stepsPerTurn) > 1) sent.push({ us, v, why: `Hết vòng ${v} mới phát ${i} bước, phải là ${v * stepsPerTurn}` });
-    else if (Math.abs(model - v * 360) > 180) sent.push({ us, v, why: `Hết vòng ${v} mô hình ở ${Math.round(model)}°, không phải quanh ${v * 360}°` });
+    if (Math.abs(i - v * stepsPerTurn) > 1) sent.push({ why: `Hết vòng ${v} đã phát ${i} bước, phải là ${v * stepsPerTurn}` });
+    else if (Math.abs(model - v * 360) > 180) sent.push({ why: `Hết vòng ${v} mô hình ở ${Math.round(model)}°, không phải quanh ${v * 360}°` });
     if (start && pose) put('closing', Math.hypot(...pose.map((p, j) => p - start[j])), { atUs: us, angleDeg: v * 360, side: 'after' }); else lame = true;
     closed = v;
   }
 
   const hole = known < end - t0 - 1e-6;
-  worst.xyRms = known ? { value: Math.sqrt(square / known), atUs: null, angleDeg: null, side: null } : null;
+  worst.xyRms = known ? { value: Math.sqrt(square / known), at: {} } : null;
   for (const name of ['xyMax', 'xyRms', 'zMax', 'zDrawing', 'zClear', 'xyLifting', 'closing']) {
     const w = worst[name];
     const o = checks[name];
     // Đề không có đoạn vẽ hay đoạn chuyển nào thì điều kiện đó không áp dụng, và phải nói vậy chứ không im lặng.
     const kinds = { zDrawing: ['draw'], zClear: ['travel'], xyLifting: ['lift', 'lower'] }[name];
     if (kinds && !segments.some((s) => kinds.includes(s.kind))) { Object.assign(o, { status: 'PASS', why: 'Đề không có đoạn nào thuộc loại này' }); continue; }
-    if (w) Object.assign(o, w);
+    if (w) Object.assign(o, { value: w.value, ...w.at });
     const bad = w && (LEAST.includes(name) ? w.value < o.limit : w.value > o.limit);
     const lacking = name === 'closing' ? !closed || lame : hole;
     // RMS của phần thấy được không phải phản ví dụ khi còn lỗ: phần thiếu có thể kéo nó xuống.
@@ -118,10 +122,13 @@ export function timed(move, c, { stepsPerTurn, first, poseOf, goal, limits }) {
     o.status = counts ? 'FAIL' : !w || lacking ? 'INCONCLUSIVE' : 'PASS';
     if (o.status === 'INCONCLUSIVE') o.why = name === 'closing' && !closed ? 'Chưa hết vòng nào' : 'Có góc trong lịch chưa có tư thế';
   }
-  const o = checks.turns;
-  Object.assign(o, { value: closed, atUs: sent[0]?.us ?? (closed ? t0 + closed * cycle : null), angleDeg: closed ? closed * 360 : null, side: closed ? 'after' : null });
-  if (sent.length) Object.assign(o, { status: 'FAIL', value: sent[0].v - 1, angleDeg: sent[0].v * 360, why: sent[0].why });
-  else if (closed < o.limit) Object.assign(o, { status: 'INCONCLUSIVE', why: `Mới hết ${closed} vòng, phải đủ ${o.limit} vòng liền` });
-  else o.status = 'PASS';
+  // Thiếu xung, hoặc hết một vòng mà số bước hay góc của mô hình không phải của vòng đó: lịch đã không được chạy như
+  // đã bảo. Góc trong vòng có khớp cũng không cứu được, vì 0° và 360° là hai chỗ khác nhau của lịch.
+  const short = rows.length < asked ? `Mới phát ${rows.length} trên ${asked} bước` : '';
+  Object.assign(checks.order, short || sent.length ? { status: 'FAIL', why: [short, sent[0]?.why].filter(Boolean).join('. ') } : { status: 'PASS' });
+  const whole = Math.floor(rows.length / stepsPerTurn);
+  const few = whole < checks.turns.limit;
+  // Bị ngắt giữa chừng là trượt. Chỉ được bảo quay ít vòng thì chưa đủ để kết luận, không phải phản ví dụ.
+  Object.assign(checks.turns, { value: whole, status: !few ? 'PASS' : short ? 'FAIL' : 'INCONCLUSIVE', why: few ? `Mới hết ${whole} vòng, phải đủ ${checks.turns.limit} vòng liền` : '' });
   return checks;
 }

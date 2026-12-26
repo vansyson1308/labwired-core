@@ -83,7 +83,7 @@ def so_ung_dung(t, k, bao):
     """Ứng dụng tự nói gì về lần chạy này, có đúng với số vừa tính không, từng dòng một. @returns [câu lỗi]"""
     tang = bao["layers"]
     ra = _so_bang(tang["total"]["checks"], k)
-    tat = [d["trang_thai"] for ten, d in k["dong"].items() if ten in DOI]
+    tat = [d["trang_thai"] for ten, d in k["dong"].items() if ten != "mat_buoc"]
     can = F if F in tat else cham_truc.I if cham_truc.I in tat else P
     if tang["total"]["state"] != can:
         ra.append(f"total: ứng dụng {tang['total']['state']}, tính lại {can}")
@@ -99,7 +99,8 @@ def so_ung_dung(t, k, bao):
 
 def _so_bang(bang, k):
     """Bảng của ứng dụng đặt cạnh bảng tính lại: cùng ngưỡng, cùng số, cùng trạng thái ở từng dòng."""
-    ra = [] if (bang.get("order") or {}).get("status") == P else ["order: ứng dụng không xác nhận xung nối tiếp"]
+    thu_tu = (bang.get("order") or {}).get("status")
+    ra = [] if thu_tu == k["dong"]["thu_tu"]["trang_thai"] else [f"order: ứng dụng {thu_tu}, tính lại {k['dong']['thu_tu']['trang_thai']}"]
     for ten, khoa in DOI.items():
         d, c = k["dong"][ten], bang.get(khoa)
         if not c:
@@ -148,7 +149,7 @@ def so_tich_hop(t, chuan, ban, chu, trace, cau_hinh, bao, k, goi):
     if k:
         ra += [f"tích hợp: {x}" for x in _so_bang(d["checks"], k)]
         lich = d["schedule"]
-        can(lich and lich["stepsPerTurn"] == t["buoc"] and lich["turns"] * lich["stepsPerTurn"] == k["so_xung"] and abs(lich["startUs"] - k["khoang_xet_us"][0]) <= 1, f"lịch {lich}")
+        can(lich and lich["stepsPerTurn"] == t["buoc"] and lich["turns"] == cham.TC["chay_theo_thoi_gian"]["so_vong"] and abs(lich["startUs"] - k["khoang_xet_us"][0]) <= 1, f"lịch {lich}")
     thay = {x["status"] for x in tang.values()} | {x["status"] for x in d["checks"].values()}
     thap = next((s for s in (F, B, cham_truc.I) if s in thay), P)
     can(d["overall"] == thap, f"kết luận {d['overall']}, phần thấp nhất là {thap}")
@@ -229,14 +230,14 @@ def main(argv):
         try:
             xung, n, _ = cham_truc.doc_trace(doc(t["tep"]["trace"]), doc(t["tep"]["config"]), chuan["moc"], dich, nguon)
             dung = cham_truc.dung_giua_chung(xung, n, cham_truc.tra(duong))
+            k = cham_truc.cham(de, xung, n, cham_truc.tra(duong), json.loads(doc(t["tep"]["trace"]))["events"][0]["model"]["steps"], json.loads(goi["target.json"]))
             if dung:
-                loi = so_lan_dung(t, dung, bao) + them_tich(None)
+                loi = so_lan_dung(t, dung, bao) + ([] if cu_qua else _so_bang(bao["layers"]["total"]["checks"], k)) + them_tich(k)
                 if cu_qua and not loi:
                     viec(f"trục {t['ten']}", "", f"firmware dừng ở xung {dung['so_xung']} đúng như ứng dụng nói; {cu_qua}", {"dung": dung}, chua=True)
                     continue
-                viec(f"trục {t['ten']}", f"mất {dung['buoc_mat']} bước, lệch tới {dung['mat_buoc_mm']:.4f} mm; firmware dừng ở xung {dung['so_xung']}, ứng dụng nói đúng như vậy", "; ".join(loi) or None, {"dung": dung})
+                viec(f"trục {t['ten']}", f"mất {dung['buoc_mat']} bước, lệch tới {dung['mat_buoc_mm']:.4f} mm; firmware dừng ở xung {dung['so_xung']}, ứng dụng nói đúng như vậy", "; ".join(loi) or None, {"dung": dung, "cham": k})
                 continue
-            k = cham_truc.cham(de, xung, n, cham_truc.tra(duong), json.loads(doc(t["tep"]["trace"]))["events"][0]["model"]["steps"], json.loads(goi["target.json"]))
         except cham_truc.TraceSai as e:
             viec(f"trục {t['ten']}", "", str(e))
             continue

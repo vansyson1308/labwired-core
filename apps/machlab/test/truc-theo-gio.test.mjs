@@ -124,19 +124,18 @@ test('khép vòng đo ở đúng lúc hết vòng, theo góc thật của mô h�
   assert.ok(Math.abs(bad.checks.closing.atUs - 1100000) < 1, bad.checks.closing.atUs);
   // Mô hình quay thừa trọn một vòng: tư thế trùng, nhưng số vòng thật thì không.
   const extra = judge(fake({ off: (k) => (k >= 9000 ? -3200 : 0) }));
-  assert.equal(extra.checks.turns.status, 'FAIL');
+  assert.equal(extra.checks.order.status, 'FAIL');
 });
 
-test('chưa đủ vòng, dừng giữa chừng: chưa kết luận, không bao giờ đạt', () => {
+test('chỉ được bảo quay một vòng: chưa kết luận; dừng sớm hay phát trễ: trượt', () => {
   const one = judge(fake({ turns: 1 }));
   assert.deepEqual([states(one.checks), one.overall], [{ turns: 'INCONCLUSIVE' }, 'INCONCLUSIVE']);
   const cut = judge(fake({ stopAt: 9000 }));
-  assert.equal(cut.checks.turns.status, 'INCONCLUSIVE');
-  assert.equal(cut.checks.turns.value, 2);
-  assert.notEqual(cut.overall, 'PASS');
+  assert.deepEqual([cut.checks.order.status, cut.checks.turns.status, cut.checks.turns.value, cut.overall], ['FAIL', 'FAIL', 2, 'FAIL'], 'được bảo quay ba vòng mà dừng sớm là trượt');
+  assert.ok(cut.checks.xyMax.value > 1, 'trục đứng lại trong khi mục tiêu đi tiếp là lệch thật');
   // Chạy chậm dần: xung cuối vẫn là bước 9600 nhưng hết giờ rồi mới tới.
   const late = judge(fake({ late: (k) => (k > 9400 ? (k - 9400) * 400 : 0) }));
-  assert.equal(late.checks.turns.status, 'FAIL', 'đủ số bước ở sự kiện cuối không phải là đủ bước lúc hết vòng');
+  assert.equal(late.checks.order.status, 'FAIL', 'đủ số bước ở sự kiện cuối không phải là đủ bước lúc hết vòng');
 });
 
 test('thiếu dữ liệu không thành đạt, và cũng không thành phản ví dụ', () => {

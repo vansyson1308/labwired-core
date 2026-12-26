@@ -182,13 +182,13 @@ await trial(async () => {
   await page.locator('#dr-overall').waitFor({ timeout: 120000 });
   assert.match(await page.locator('#dr-layer-list [data-layer=mechanical]').innerText(), /chưa kiểm then, chốt hay lực kẹp/, 'Trang gọi cơ khí là đạt mà không nói phần chưa kiểm');
   // Người đọc phải thấy từng điều kiện, không chỉ một chữ đạt: bước mịn đạt cả bảng, bước thô trượt đúng ở XY.
-  const table = () => page.locator('#dr-checks tbody tr').evaluateAll((rows) => rows.filter((r) => r.dataset.state !== 'PASS').map((r) => r.dataset.check));
-  assert.deepEqual([await page.locator('#dr-checks tbody tr').count(), await table()], [9, []], 'Trang không nói đạt đủ chín điều kiện ở bước mịn');
+  const missed = () => page.locator('#dr-checks tbody tr').evaluateAll((rows) => rows.filter((r) => r.dataset.state !== 'PASS').map((r) => r.dataset.check));
+  assert.deepEqual([await page.locator('#dr-checks tbody tr').count(), await missed()], [9, []], 'Trang không nói đạt đủ chín điều kiện ở bước mịn');
   await page.screenshot({ path: join(out, 'truc-bai-ve.png'), fullPage: true });
   await page.fill('#dr-spt', String(oneTurn));
   await page.click('#dr-run');
   await page.locator('#dr-checks [data-check=xyMax][data-state=FAIL]').waitFor({ timeout: 120000 });
-  assert.deepEqual(await table(), ['xyMax'], 'Trang phải nói bước thô trượt đúng vì XY');
+  assert.deepEqual(await missed(), ['xyMax'], 'Trang phải nói bước thô trượt đúng vì XY');
   await page.screenshot({ path: join(out, 'truc-bai-ve-800.png'), fullPage: true });
   step('Firmware mô phỏng chạy ba vòng trên cơ cấu vừa dựng', bai.truc.map(({ ten, chung, tang }) => ({ ten, chung, tang })));
 

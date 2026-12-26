@@ -7,9 +7,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { anglesOf, integration, report } from '../truc/bao-cao.js';
+import { anglesOf, contradictsWhole, integration, readTarget, report, targetAt } from '../truc/bao-cao.js';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 import { breaks, driveTrace, named } from '../truc/hsa-trace.js';
+import { CHECKS, POLICY_SHA256, TIMED } from '../truc/theo-gio.js';
 
 const sha = (x) => createHash('sha256').update(x).digest('hex');
 const engine = axisEngine({ lab: readAxisLab(), watchdogMs: 60000 });
@@ -64,4 +65,73 @@ test('đúng lược đồ và luật của CAD3D, và bắt được mọi ví 
   const told = integration(report(r, { target }), { proof: { sha256: 'c'.repeat(64), packageSha256: 'd'.repeat(64), contentHash: mechanism.contentHash, targetSha256: mechanism.targetSha256, revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: sha(readFileSync(contract)) }, traces: [named(trace, 'trace.json', sha(text))] });
   assert.ok(reportOk(told.doc), JSON.stringify(reportOk.errors));
   assert.deepEqual([told.doc.overall, told.doc.layers.mechanical.status], ['BLOCKED', 'BLOCKED']);
+});
+
+const NONE = !(contract && existsSync(contract)) && 'chưa đặt CAD3D_SRC tới checkout đã ghim';
+const files10 = () => JSON.parse(readFileSync(contract, 'utf8')).files;
+const fixture = (n) => { const { fixtures } = files10(); const f = Object.keys(fixtures).find((x) => x.endsWith(n)); return f && JSON.parse(readFileSync(join(src, f), 'utf8')); };
+/** Đặt `v` vào chỗ `path` của một bản sao; `drop` là bỏ hẳn trường đó. */
+const change = (good, { set = {}, nulls = [] }) => {
+  const v = structuredClone(good);
+  const put = (path, x, drop) => { const k = path.split('.'); const last = k.pop(); const o = k.reduce((a, b) => a[b], v); if (drop) delete o[last]; else o[last] = x; };
+  for (const [path, x] of Object.entries(set)) put(path, x, x === null);
+  for (const path of nulls) put(path, null);
+  return v;
+};
+
+test('chính sách ngưỡng ở đây đúng bằng tệp của CAD3D, và nêu đúng mã của tệp đó', { skip: NONE }, () => {
+  const bytes = readFileSync(join(src, 'docs/timed-policy.v1.json'));
+  const { checks } = JSON.parse(bytes);
+  assert.equal(sha(bytes), POLICY_SHA256);
+  assert.deepEqual(Object.keys(checks).toSorted(), CHECKS.toSorted());
+  for (const [name, limit] of Object.entries(TIMED)) assert.equal(checks[name].limit, limit, name);
+});
+
+test('chín lịch chạy có đáp số của CAD3D, và một lịch lệch pha tính bằng công thức: từng điều kiện đúng số, đúng chỗ, đúng trạng thái', { skip: NONE }, () => {
+  const { cases, unusable } = fixture('timed-cases.json');
+  const base = fixture('two-strokes.target.json');
+  assert.ok(cases.length >= 10);
+  for (const c of cases) {
+    const { stepsPerTurn: spt, turns, cycleUs, startUs, moved = [], missing = 0, lost } = c.run;
+    const target = structuredClone(base);
+    const { phase = 0, xyMax } = c.target;
+    if (phase) { target.start.angle += phase; for (const s of target.segments) s.to += phase; }
+    if (xyMax !== undefined) target.tolerance.xyMax = xyMax;
+    const goal = readTarget(target);
+    const deg = (n) => (n * 360) / spt;
+    const rows = Array.from({ length: spt * turns - missing }, (_, i) => {
+      const n = i + 1;
+      const m = lost && n >= lost.after ? n - lost.steps : n;
+      return [startUs + (n * cycleUs) / spt + (moved.find((x) => n >= x.from && n <= x.to)?.byUs ?? 0), n, deg(n), deg(n % spt), deg(m), deg(m % spt)];
+    });
+    const op = { do: 'turn', degrees: 360 * turns };
+    const run = { columns: ['tUs', 'commandStep', 'commandDeg', 'commandDegMod360', 'modelDeg', 'modelDegMod360'], rows, events: [], refused: null, config: { stepsPerTurn: spt, ticks: (2 * cycleUs) / spt, startDeg: 0, program: [{ do: 'home' }, op] }, results: [{ op: { do: 'home' }, outcome: 'homed', fromUs: 0, toUs: startUs }, { op, outcome: missing ? 'failed' : 'done', fromUs: startUs, toUs: Math.max(rows.at(-1)[0], startUs + turns * cycleUs) }] };
+    const got = report(run, { poseOf: (d) => targetAt(goal, d).at, target }).layers.total;
+    assert.equal(got.state, c.timed, c.name);
+    if (phase) {
+      // Ca này của CAD3D cho cả trục cũng rời gốc ở 340°. Trục của Mạch Lab luôn về gốc ở 0°, nên đáp số của họ
+      // không áp dụng được; tính lại bằng công thức: lệch lớn nhất trên nét AB, nay nằm từ 10° tới 40°.
+      const s = (u) => u ** 3 * (10 - 15 * u + 6 * u * u);
+      const most = Math.max(...Array.from({ length: 266 }, (_, i) => Math.sqrt(20) * Math.abs(s((deg(i + 90) - 10) / 30) - s((deg(i + 89) - 10) / 30))));
+      assert.ok(phase === 340 && Math.abs(got.checks.xyMax.value - most) <= 1e-9, `${got.checks.xyMax.value} chờ ${most}`);
+      continue;
+    }
+    for (const [name, due] of Object.entries(c.checks)) {
+      const g = got.checks[name];
+      const where = `${c.name}, ${name}: ${JSON.stringify(g)} chờ ${JSON.stringify(due)}`;
+      assert.deepEqual([g.status, g.limit], [due.status, due.limit], where);
+      assert.ok(due.value === null ? g.value === null : Math.abs(g.value - due.value) <= 1e-9, where);
+      if (due.angleDeg !== null && due.value > 1e-9) { const off = Math.abs(g.angleDeg - due.angleDeg) % 360; assert.ok(Math.min(off, 360 - off) <= 1e-6, where); assert.equal(g.side, due.side, where); }
+    }
+  }
+  assert.deepEqual(unusable.map((u) => u.name), ['twoStepsAtOneTime', 'noSchedule']);
+});
+
+test('báo cáo tích hợp: ví dụ đúng của CAD3D qua, mọi ví dụ hỏng bị bắt', { skip: NONE }, () => {
+  const { good, bad } = fixture('integration.shape.json');
+  const Ajv = createRequire(import.meta.url)('ajv/dist/2020').default;
+  const shape = new Ajv({ strict: false }).compile(JSON.parse(readFileSync(join(src, files10().schemas['hsa.path-integration/v2']), 'utf8')));
+  assert.deepEqual([shape(good), contradictsWhole(good)], [true, null], JSON.stringify(shape.errors));
+  assert.ok(bad.length >= 21);
+  for (const b of bad) { const v = change(good, b); assert.ok(b.due === 'shape' ? !shape(v) : contradictsWhole(v), b.name); }
 });

@@ -48,7 +48,8 @@ export function readTarget(t) {
   const tol = t.tolerance ?? {};
   const asked = { xyMax: tol.xyMax, xyRms: tol.xyRms, zSchedule: tol.zMax, zDraw: tol.zDrawing, xyLift: tol.xyLifting, closing: tol.closing, zTravel: t.levels?.clear, lostStep: tol.xyMax };
   // Đề chỉ được chặt hơn mức thường. Đề khai rộng hơn thì vẫn chấm theo mức thường, và nêu tên chỗ đã khai rộng.
-  const [limits, wider] = [{ ...LIMITS_MM }, []];
+  // Mức cao khi chuyển đếm từ mặt vẽ.
+  const [limits, wider] = [{ ...LIMITS_MM, zTravel: LIMITS_MM.zTravel + (t.levels?.drawing ?? 0) }, []];
   for (const [k, v] of Object.entries(asked)) { if (!Number.isFinite(v)) continue; const looser = k === 'zTravel' ? v < limits[k] : v > limits[k]; if (looser) wider.push(k); else limits[k] = v; }
   return { segments, drawing: t.levels?.drawing ?? 0, limits, wider, frame: t.frame, tool: t.tool };
 }
@@ -270,11 +271,13 @@ export function contradictsWhole(d) {
       const least = c.bound === 'least';
       if (!Number.isFinite(c.limit) || least !== ['zClear', 'turns'].includes(name) || (least ? c.limit < base : c.limit > base)) return `checks.${name}`;
       const kept = c.value === null ? Boolean(c.why) && ['zDrawing', 'zClear', 'xyLifting'].includes(name) : Number.isFinite(c.value) && (least ? c.value >= c.limit : c.value <= c.limit);
-      if (c.status === 'PASS' && !kept) return `checks.${name}`;
+      if ((c.status === 'PASS' && !kept) || (c.status === 'FAIL' && (kept || c.value === null))) return `checks.${name}`;
     }
     states.push(c.status);
   }
   const all = CHECKS.map((n) => d.checks[n].status);
+  if (!d.schedule && all.includes('PASS')) return 'schedule';
+  if (d.traces?.some((t) => (t.commands === 'firmware_simulated') !== Boolean(t.firmwareSha256))) return 'traces';
   if (d.layers.timed.status !== worstOf(all)) return 'layers.timed';
   if (d.layers.drive.status === 'PASS' && !(d.traces?.length && d.traces.every((t) => t.commands === 'firmware_simulated' && t.firmwareSha256))) return 'layers.drive';
   return d.overall === worstOf(states) ? null : 'overall';

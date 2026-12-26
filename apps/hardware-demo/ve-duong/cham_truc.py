@@ -51,6 +51,8 @@ def nguong(dich=None):
     for ten, (khoa, it_nhat, _, cho) in BANG.items():
         v = TC[khoa]
         cua_de = ((dich or {}).get(cho[0]) or {}).get(cho[1]) if cho else None
+        if ten == "z_chuyen":  # đếm từ mặt vẽ
+            v += ((dich or {}).get("levels") or {}).get("drawing", 0)
         ra[ten] = v if cua_de is None else (max if it_nhat else min)(v, cua_de)
     return ra
 
@@ -113,14 +115,14 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
     """`tai_goc(độ trong [0, 360))` là đầu bút tính lại từ STEP. `lech_dau` là số bước mô hình lệch lúc vừa về gốc.
 
     `dich` là target.json của hồ sơ, để lấy mức đề tự khai. `so_vong` là số vòng lịch bảo quay, thường là số vòng
-    của đề; trace có ít xung hơn thế thì dùng dung_giua_chung.
+    của đề. Trace có ít xung hơn thì vẫn xét trọn lịch: trục đứng lại mà mục tiêu đi tiếp là lệch thật.
     """
     ds = de_bai.doan(de)
     vong = so_vong or TC["so_vong"]
     muc = nguong(dich)
     _nhip(xung)
-    if len(xung) != spt * vong:
-        raise TraceSai(f"cần đúng {spt * vong} xung tiến, trace có {len(xung)}, dừng ở bước {xung[-1][1] if xung else 0}")
+    if not xung:
+        raise TraceSai("trace không có xung tiến nào")
     chu_ky = 1e6 * 360 / TC["do_moi_giay"]
     nhip = chu_ky / spt
     dau = xung[0][0] - nhip
@@ -130,8 +132,13 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
     xau = {}
 
     def ghi(ten, v, us, phia, it_nhat=False):
-        if ten not in xau or (v < xau[ten][0] if it_nhat else v > xau[ten][0]):
-            xau[ten] = (v, us, phia)
+        """Số là giá trị xấu nhất đúng từng bit; chỗ là chỗ đầu tiên, vì các vòng chỉ khác nhau ở chữ số cuối."""
+        cu = xau.get(ten)
+        dau_ = -1 if it_nhat else 1
+        if cu is None or (v - cu[3]) * dau_ > 1e-9:
+            xau[ten] = (v if cu is None else (min if it_nhat else max)(v, cu[0]), us, phia, v)
+        elif (v - cu[0]) * dau_ > 0:
+            xau[ten] = (v, *cu[1:])
 
     # Mọi chỗ cắt trong một vòng, theo góc; lặp lại cho từng vòng.
     cat = [(v * 360 + d["tu"], v * 360 + d["den"], d) for v in range(vong) for d in ds]
@@ -146,7 +153,7 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
                 c += 1
             b = min(sau[0], bien[c])
             tu, den, d = cat[c]
-            for us, phia in ((a, "sau"), (b, "trước" if b == sau[0] else None)):
+            for us, phia in ((a, "sau"), (b, "trước")):
                 # Tính thẳng trong đoạn đang xét, nên ở ranh giới vẫn là đoạn sắp hết chứ không phải đoạn kế.
                 goc = (us - dau) / chu_ky * 360
                 k = de_bai.s(min(1.0, max(0.0, (goc - tu) / (den - tu))))
@@ -167,7 +174,7 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
             a = b
     # Hết từng vòng: theo giờ của lịch, trạng thái sau mọi xung có giờ không quá lúc đó, ở đúng số bước thật.
     luc = [x[0] for x in xung]
-    goc_dau, tron, lech_buoc = cho(lech_dau), 0, None
+    goc_dau, lech_buoc = cho(lech_dau), None
     for v in range(1, vong + 1):
         us = dau + v * chu_ky
         n = bisect_right(luc, us)
@@ -175,10 +182,8 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
         ghi("khep", math.dist(cho(that), goc_dau), us, "sau")
         if abs(n - v * spt) > 1 or abs(that - lech_dau - v * spt) > spt / 2:
             lech_buoc = lech_buoc or f"hết vòng {v} đã phát {n} bước, mô hình đi {that - lech_dau}, phải là {v * spt}"
-        elif lech_buoc is None:
-            tron = v
     xau["xy_rms"] = (math.sqrt(tich / (het - dau)), None, None)
-    xau["so_vong"] = (tron, dau + tron * chu_ky, "sau")
+    xau["so_vong"] = (len(xung) // spt, None, None)
     ten_viet = {"xy_max": "XY theo thời gian, lớn nhất", "xy_rms": "XY theo thời gian, trung bình bình phương", "z_theo_lich": "Z lệch lịch, kể cả khi nhấc hạ", "z_ve": "Z khi vẽ", "z_chuyen": "Z ít nhất khi chuyển trên cao", "xy_nhac_ha": "XY khi nhấc hạ", "khep": "Khép XYZ hết từng vòng", "so_vong": "Số vòng liền chạy trọn", "mat_buoc": "Mất bước, XY lớn nhất"}
     dong = {}
     for ten, (_, it_nhat, don_vi, _) in BANG.items():
@@ -186,13 +191,14 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
         if ten not in xau:  # đề không có đoạn nào thuộc loại đó
             dong[ten] = {**o, "lech": None, "us": None, "goc": None, "phia": None, "dat": True, "ap_dung": False}
             continue
-        v, us, phia = xau[ten]
+        v, us, phia = xau[ten][:3]
         dong[ten] = {**o, "lech": v, "us": us, "goc": None if us is None else (us - dau) / chu_ky * 360, "phia": phia, "dat": v >= muc[ten] if it_nhat else v <= muc[ten], "ap_dung": True}
-    if lech_buoc:
-        dong["so_vong"].update(dat=False, vi_sao=lech_buoc)
+    if len(xung) != spt * vong:
+        lech_buoc = f"phát {len(xung)} bước, phải là {spt * vong}"
+    dong["thu_tu"] = {"viec": "Xung nối tiếp, đủ và đúng vòng", "don_vi": None, "nguong": None, "it_nhat": False, "lech": None, "us": None, "goc": None, "phia": None, "dat": lech_buoc is None, "ap_dung": True, "vi_sao": lech_buoc}
     for ten, d in dong.items():
         # Phát đúng mà chưa đủ số vòng của đề là chưa kết luận được, không phải phản ví dụ.
-        d["trang_thai"] = P if d["dat"] else I if ten == "so_vong" and not lech_buoc else F
+        d["trang_thai"] = P if d["dat"] else I if ten == "so_vong" and len(xung) == spt * vong else F
     tre = max((abs(t - (dau + nhip * k)), t) for k, t in enumerate(luc, 1))
     het_thay = {d["trang_thai"] for d in dong.values()}
     return {"dat": het_thay == {P}, "ket_luan": F if F in het_thay else I if I in het_thay else P, "dong": dong, "rieng_mm": {k: {"mm": xau[k][0], "us": xau[k][1]} for k in ("luong_tu", "dinh_thoi", "mat_buoc")}, "nhip_lech_nhat_us": tre[0], "khoang_xet_us": [dau, het], "so_xung": len(xung)}

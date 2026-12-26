@@ -22,6 +22,7 @@ def lam():
     so = {"xy_max": 0.03, "xy_rms": 0.01, "z_theo_lich": 0.02, "z_ve": 0.0, "z_chuyen": 2.5, "xy_nhac_ha": 0.01, "khep": 0.0, "so_vong": 3, "mat_buoc": 0.0}
     muc = ct.nguong()
     dong = {ten: {"lech": v, "nguong": muc[ten], "dat": True, "trang_thai": "PASS"} for ten, v in so.items()}
+    dong["thu_tu"] = {"lech": None, "nguong": None, "dat": True, "trang_thai": "PASS"}
     k = {"dat": True, "ket_luan": "PASS", "dong": dong, "so_xung": 9600, "khoang_xet_us": [5000.0, 3005000.0]}
     bang = {"order": {"status": "PASS"}, **{khoa: {"status": "PASS", "value": so[ten], "limit": muc[ten]} for ten, khoa in bai.DOI.items()}}
     bao = {"overall": "PASS", "layers": {n: {"state": "PASS", "worst": {"mm": 0.0}} for n in LOP}}

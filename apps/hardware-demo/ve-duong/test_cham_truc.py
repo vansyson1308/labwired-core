@@ -4,11 +4,14 @@ import copy
 import hashlib
 import json
 import math
+import os
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
+import bai  # noqa: E402
 import cham_truc as ct  # noqa: E402
 import de_bai as db  # noqa: E402
 
@@ -160,16 +163,43 @@ class ThuChamTruc(unittest.TestCase):
         ch = lam(800, vong=1)
         self.assertEqual(xau(cham(*lam(3200, vong=1), so_vong=1)), {"so_vong": ct.I})
         self.assertEqual(cham(*lam(3200, vong=1), so_vong=1)["ket_luan"], ct.I)
-        with self.assertRaises(ct.TraceSai):
-            cham(*ch)
+        self.assertEqual(xau(cham(*ch))["thu_tu"], ct.F)
         # Đủ xung ở sự kiện cuối, nhưng hết giờ rồi mới phát xong.
-        self.assertEqual(cham(*lam(3200, tre=lambda k: max(0, k - 9400) * 400))["dong"]["so_vong"]["trang_thai"], ct.F)
+        self.assertEqual(cham(*lam(3200, tre=lambda k: max(0, k - 9400) * 400))["dong"]["thu_tu"]["trang_thai"], ct.F)
         thua = lam(3200)
         for e in thua[0]["events"]:
             if e["steps"] >= 9000:
                 m = e["steps"] + 3200
                 e["model"] = {"steps": m, "angleDeg": m * 360 / 3200}
-        self.assertEqual(cham(*thua)["dong"]["so_vong"]["trang_thai"], ct.F)
+        self.assertEqual(cham(*thua)["dong"]["thu_tu"]["trang_thai"], ct.F)
+
+    @unittest.skipUnless(os.environ.get("CAD3D_SRC"), "chưa đặt CAD3D_SRC tới checkout đã ghim")
+    def test_dap_so_cua_cad3d(self):
+        """Mười lịch chạy mà CAD3D tính đáp số bằng công thức kín. Đầu bút trùng mục tiêu, nên mọi sai số là của giờ."""
+        mau = Path(os.environ["CAD3D_SRC"]) / "apps/parametric/tests/fixtures"
+        bo = json.loads((mau / "round10-1/timed-cases.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(bo["cases"]), 10)
+        for c in bo["cases"]:
+            r = c["run"]
+            if "phase" in c["target"]:  # đề của Lab luôn bắt đầu ở 0°; ca này do phép thử của Mạch Lab kiểm
+                continue
+            spt, xung = r["stepsPerTurn"], []
+            for n in range(1, spt * r["turns"] - r.get("missing", 0) + 1):
+                mat = r["lost"]["steps"] if "lost" in r and n >= r["lost"]["after"] else 0
+                tre = next((x["byUs"] for x in r.get("moved", []) if x["from"] <= n <= x["to"]), 0)
+                xung.append((r["startUs"] + n * r["cycleUs"] / spt + tre, n, n - mat))
+            dich = {"tolerance": {"xyMax": c["target"].get("xyMax", 0.1)}}
+            with unittest.mock.patch.dict(ct.TC, do_moi_giay=360e6 / r["cycleUs"]):
+                k = ct.cham(db.CHUAN, xung, spt, HOAN_HAO, dich=dich)
+            for ten, khoa in {**bai.DOI, "thu_tu": "order"}.items():
+                d, can = k["dong"][ten], c["checks"][khoa]
+                with self.subTest(f"{c['name']} {khoa}"):
+                    self.assertEqual((d["trang_thai"], d["nguong"]), (can["status"], can["limit"]), d)
+                    if can["value"] is not None:
+                        self.assertAlmostEqual(d["lech"], can["value"], delta=1e-9)
+                    if can["angleDeg"] is not None and can["value"] > 1e-9:
+                        xa = abs(d["goc"] - can["angleDeg"]) % 360
+                        self.assertLess(min(xa, 360 - xa), 1e-6, d)
 
     def test_nguong_cua_de(self):
         rong = {"tolerance": {"zMax": 0.5, "xyMax": 0.5}, "levels": {"clear": 1}}
@@ -200,8 +230,8 @@ class ThuChamTruc(unittest.TestCase):
                 sua(x)
                 with self.assertRaises(ct.TraceSai):
                     cham(x, ch)
-        with self.assertRaises(ct.TraceSai):
-            cham(*lam(800, vong=2))
+        ngan = xau(cham(*lam(800, vong=2)))
+        self.assertEqual((ngan["thu_tu"], ngan["so_vong"]), (ct.F, ct.F))
 
 
 if __name__ == "__main__":
