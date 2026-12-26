@@ -189,6 +189,8 @@ jobs:
         run: |
           "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_ve_duong.py
           "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_tai_lap.py
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_kiem_duong.py > "$RUNNER_TEMP/kiem-duong.txt" 2>&1 || { tail -80 "$RUNNER_TEMP/kiem-duong.txt"; exit 1; }
+          tail -3 "$RUNNER_TEMP/kiem-duong.txt"
 
   package:
     name: đóng gói (Windows)

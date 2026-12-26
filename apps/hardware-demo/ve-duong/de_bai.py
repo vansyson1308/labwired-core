@@ -150,3 +150,14 @@ def bien_the(seed):
         "lam_duoc": [v1, v2, v3],
         "khong_the": [{"de": x1, "doan": 7, "goc": [180, round(180 + ep, 6)], "vi_sao": "quá dốc"}, {"de": x2, "doan": 10, "goc": [330, 360], "vi_sao": "không khép kín"}],
     }
+
+
+def sua_mot_diem(de, seed):
+    """R2 của người dùng: chỉ dời điểm C, mọi góc và mọi điểm khác giữ nguyên."""
+    r = random.Random(f"sua mot diem {seed}")
+    ra = json.loads(json.dumps(de))
+    x, y = ra["diem"]["C"]
+    while ra["diem"]["C"] == [x, y]:
+        ra["diem"]["C"] = [round(x + r.choice((-1, 1)) * r.uniform(0.2, 0.5), 2), round(y + r.uniform(0.1, 0.4), 2)]
+    ra["ten"] = f"{de['ten']}, dời điểm C"
+    return ra

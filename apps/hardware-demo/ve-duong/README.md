@@ -8,9 +8,12 @@ không gọi hay chép mã của CAD3D. Không nằm trong ứng dụng hay bộ
 | `tieu-chi.json` | Ngưỡng của đề. Chốt trước khi thấy cơ cấu nào của CAD3D |
 | `de_bai.py` | Lịch bài chuẩn 10B, bộ sinh biến thể theo seed, hai bài không thể làm được |
 | `cham.py` | Sinh các góc phải trả lời, rồi chấm CSV `goc,x,y,z` |
+| `kiem_duong.py` | Chấm một hồ sơ hành trình từng tầng: mã băm, đúng đề, bằng chứng tự nói ngược, đường tính lại từ STEP, bảng tọa độ, STEP từng góc. Lệnh `pha` làm hỏng hồ sơ từng chỗ, có và không băm lại, rồi nói tầng nào thấy |
+| `noi_cum.py` | Chỗ duy nhất biết tên trường trong gói của CAD3D |
 | `tai_lap.py` | Tính lại đường chỉ từ STEP từng chi tiết, khớp và góc. Vách cam lấy từ mặt cắt của khối, bán kính con lăn đo trên khối. Chạy trong tiến trình riêng, không nhận đề hay bảng tọa độ |
 | `mau_may.py` | Chỉ để thử `tai_lap.py`: một máy ba cam tự dựng, đúng hoặc cố ý sai |
 | `test_tai_lap.py` | Máy đúng phải ra lại đúng đường; lệch pha, tráo trục, mất đoạn, sai đơn vị, thiếu khớp phải bị thấy |
+| `test_kiem_duong.py` | Thử `kiem_duong.py` bằng một hồ sơ giả dựng từ máy của `mau_may.py` |
 | `test_ve_duong.py` | Thử chính bộ chấm bằng đường sinh từ lịch rồi làm hỏng từng chỗ |
 
 ```bash

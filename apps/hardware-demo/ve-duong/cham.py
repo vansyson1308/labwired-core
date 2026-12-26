@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Chấm một đường đầu công tác so với lịch của đề. Chỉ dùng thư viện chuẩn của Python.
 
+    python -I cham.py sinh SEED THƯ_MỤC                    mọi đề của một seed, kèm các góc phải trả lời
     python -I cham.py goc DE.json SEED > goc.csv          các góc phải trả lời, không kèm tọa độ mục tiêu
     python -I cham.py bai DE.json DUONG.csv GOC.csv [--ghi KQ.json]
 
@@ -47,6 +48,21 @@ def cac_goc(de, seed):
     moc = sorted({float(d["tu"]) for d in ds} | set(sorted(le)[::10]))
     ra += [(round(g + 360 * v, 6), VONG) for v in range(1, TC["so_vong"]) for g in moc]
     return ra
+
+
+def sinh(seed, thu_muc):
+    """Bài chuẩn, bản sửa một điểm của nó, và các biến thể; mỗi bài một đề và một bảng góc. Thư mục phải trống."""
+    ra = Path(thu_muc)
+    ra.mkdir(parents=True, exist_ok=True)
+    if any(ra.iterdir()):
+        raise ChuaCham(f"{ra} không trống")
+    v = de_bai.bien_the(seed)
+    bai = {"chuan": de_bai.CHUAN, "chuan-r2": de_bai.sua_mot_diem(de_bai.CHUAN, seed), **{f"bien-the-{i}": d for i, d in enumerate(v["lam_duoc"], 1)}}
+    for ten, de in bai.items():
+        (ra / f"{ten}.json").write_text(json.dumps(de, ensure_ascii=False) + "\n", encoding="utf-8")
+        (ra / f"{ten}.goc.csv").write_text("goc,loai\n" + "".join(f"{g!r},{loai}\n" for g, loai in cac_goc(de, seed)), encoding="utf-8")
+    muc = {"seed": seed, "lam_duoc": list(bai), "khong_the": v["khong_the"]}
+    (ra / "muc-luc.json").write_text(json.dumps(muc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 def doc_goc(path):
@@ -161,12 +177,18 @@ def main(argv):
     g = viec.add_parser("goc")
     g.add_argument("de")
     g.add_argument("seed")
+    t = viec.add_parser("sinh")
+    t.add_argument("seed")
+    t.add_argument("thu_muc")
     b = viec.add_parser("bai")
     for x in ("de", "duong", "goc"):
         b.add_argument(x)
     b.add_argument("--ghi")
     a = p.parse_args(argv)
     try:
+        if a.viec == "sinh":
+            sinh(a.seed, a.thu_muc)
+            return 0
         de = json.loads(Path(a.de).read_text(encoding="utf-8"))
         if a.viec == "goc":
             print("goc,loai")
