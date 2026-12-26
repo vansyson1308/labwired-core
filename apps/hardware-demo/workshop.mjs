@@ -14,7 +14,7 @@ import { Drawings } from './drawings.mjs';
 import { Evidence, conclude, levels, sampleStores, verdict } from './evidence.mjs';
 import { ask } from './old-data.mjs';
 import { KIND as PARAMETRIC, NEEDED as NEEDED_PARAMETRIC, readAbility, readDifference, readModel } from './parametric.mjs';
-import { BATCH, NEEDED as NEEDED_MOTION, TOOL, anglesOf, csvOf, pathOf, readMotion, readMotionAbility, readPoses, readSweep } from './motion.mjs';
+import { BATCH, NEEDED as NEEDED_MOTION, TOOL, anglesOf, csvOf, pathOf, readMotion, readMotionAbility, readPoses, readSeenOf, readSweep } from './motion.mjs';
 import { Problem } from './problem.mjs';
 
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
@@ -152,7 +152,7 @@ export class Workshop extends EventEmitter {
     return {
       id: o.project, kind: o.kind, name: o.name, version: o.version, contentHash: o.contentHash, savedAt: o.savedAt, status: o.status ?? null,
       sample: this.#samples.get(o.project) ?? false,
-      revisions: o.revisions.map(({ id, name, contentHash, createdAt, passes, status }) => ({ id, name, contentHash, createdAt, passes: passes ?? (o.kind === PARAMETRIC ? status === 'ready' : null), approval: approval.revisions[id] })),
+      revisions: o.revisions.map(({ id, name, contentHash, createdAt, passes, status, approval: signed }) => ({ ...(readMotion(o) && { seen: readSeenOf({ contentHash, approval: signed }) }), id, name, contentHash, createdAt, passes: passes ?? (o.kind === PARAMETRIC ? status === 'ready' : null), approval: approval.revisions[id] })),
       exports: (o.exports ?? []).map(({ revision, fileName, packageSha256, exportedAt }) => ({ revision, fileName, packageSha256, exportedAt })),
       changes: o.recentChanges.slice(-12).reverse(),
       ...(parametric?.there && o.kind === PARAMETRIC && { approval: approval.draft, parametric: { ...readModel(o, parametric.units), notChecked: parametric.notChecked }, motion: readMotion(o) }),
@@ -393,12 +393,12 @@ export class Workshop extends EventEmitter {
   async sweep({ project, contentHash, from, to, scan, cancel }) {
     need(scan === undefined || (typeof scan === 'string' && /^[\w-]{1,64}$/.test(scan)), 'Không có phép quét này.');
     if (cancel === true) { need(scan, 'Không có phép quét này.'); this.#card(project); await this.#call(TOOL.scan, { project, scan, cancel: true, waitSeconds: 0, limit: 0 }); return { sweep: null }; }
-    const { motion: { driver } } = this.#moving(project, contentHash);
+    const { motion: { driver }, parametric } = this.#moving(project, contentHash);
     if (!this.motion.canSweep) throw new Problem('outdated', 'Bản CAD3D này chưa kiểm được va chạm giữa hai góc.');
     need([from, to].every((v) => Number.isFinite(v) && v >= driver.min && v <= driver.max) && from < to, `Hai đầu phải nằm trong ${driver.min}° tới ${driver.max}°, đầu nhỏ trước.`);
     const said = await this.#solve(TOOL.scan, project, contentHash, { ...(scan ? { scan } : { from, to }), waitSeconds: 2, limit: 100 });
     this.#moving(project, contentHash);
-    return { sweep: readSweep(said, { from, to, model: contentHash, scan }) };
+    return { sweep: readSweep(said, { from, to, model: contentHash, scan, bodies: parametric?.occurrences?.length || null }) };
   }
 
   /**

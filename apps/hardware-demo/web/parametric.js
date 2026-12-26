@@ -3,6 +3,7 @@
 // hình đều của nó. Duyệt chỉ có trên trang CAD3D; ở đây chỉ dẫn tới đó rồi đọc lại.
 import { $, copyable, h, number, paint, send, short, when } from './dom.js';
 import { APPROVAL, CLIENTS, cadLink, consent, homeOf, link } from './design.js';
+import { WAY, wayVerdict } from './way.js';
 
 let state;
 const shop = () => state.workshop;
@@ -129,6 +130,12 @@ function differs({ values, parts, same: kept, places, solids, places3d, moreMove
     same(...solids) && h('li', { textContent: `Số lần đặt trong cụm ${same(...solids)}.` }));
 }
 
+/** Mốc của mô hình có chuyển động: đã duyệt và đã chứng minh cả hành trình là hai chuyện, nên hai ô. */
+function way(r) {
+  const { state: found, why } = wayVerdict(r.seen, Boolean(shop().motion?.canSweep));
+  return h('td', { className: WAY[found][0], data: { way: found }, textContent: `hành trình: ${WAY[found][1]}${why.length ? ` (${why.join('; ')})` : ''}` });
+}
+
 function revisions(p) {
   const open = shop().parametric?.ok;
   const approved = open && p.approval.status === 'approved';
@@ -142,6 +149,7 @@ function revisions(p) {
       const signed = open && r.approval.status === 'approved';
       return h('tr', { data: { revision: r.id, approval: r.approval.status } }, h('td', {}, h('b', { textContent: r.id }), ` ${r.name}`), h('td', { textContent: when(r.createdAt) }), h('td', {}, h('code', { textContent: short(r.contentHash), title: r.contentHash })),
         h('td', { className: signed ? 'good' : 'bad', textContent: signed ? 'đã duyệt' : 'không có bằng chứng duyệt' }),
+        p.motion && way(r),
         h('td', {}, h('div', { className: 'row' },
           signed && !made && h('button', { type: 'button', textContent: 'Xuất hồ sơ', data: { export: r.id }, onclick: () => send('/api/export', { project: p.id, revision: r.id }) }),
           made && signed && link(`/ho-so/${p.id}/${r.id}`, `Tải ${made.fileName}`),

@@ -5,6 +5,7 @@ import { $, h, number, paint, request, seen, send, short } from './dom.js';
 import { Poses, Walk } from './ask-pose.js';
 import { AXES, curve, moving } from './curve.js';
 import { cadLink } from './design.js';
+import { WAY, wayVerdict } from './way.js';
 
 let state;
 let card = null;
@@ -81,31 +82,40 @@ function pose() {
     p.contacts?.length > 0 && h('ul', { id: 'mo-contacts', className: 'log' }, ...p.contacts.map((c) => h('li', { className: PAIR[c.state][0], data: { state: c.state } }, `${c.between.join(' và ')}: ${PAIR[c.state][1]} ở góc này`))),
     p.warnings.map((w) => h('p', { className: 'bad', textContent: w })),
   ] : [h('h2', { textContent: 'Đầu đo' }), h('p', { textContent: 'Chưa có tư thế nào.' })]));
-  paint($('mo-levels'), [p?.states, p?.angle, sweep, card?.motion.seen, p?.notChecked], () => levels(p));
+  paint($('mo-levels'), [p?.states, p?.angle, sweep, card?.motion.seen, card?.approval.status, p?.notChecked], () => levels(p));
   for (const c of curves) c.mark(p && p.model === path?.model ? p.angle : null, p?.probes.find((x) => x.id === c.id)?.at ?? null);
 }
 
-/** Năm việc khác nhau. Việc trên đạt không kéo việc dưới đạt theo. */
 /** Xét hết mọi góc là một chuyện, sạch hay không là chuyện khác: đã xét hết mà có lấn thì phải nói là có lấn. */
 function covered(r) {
   if (!r) return COVER.none;
-  const clean = r.pairs ? r.over.length === 0 && r.pairs.every((p) => ['apart', 'declared'].includes(p.state)) : ['apart', 'declared'].includes(r.verdict);
-  if (r.coverage === 'continuous') return clean ? COVER.continuous : ['bad', 'Đã xét hết mọi góc, CÓ CHỖ KHÔNG ĐẠT'];
-  return COVER[r.coverage];
+  const { state: found, why } = wayVerdict({ ...r, wholeRange: true }); // chỉ nói về đoạn đã quét; cả hành trình là dòng riêng
+  if (found === 'PASS') return COVER.continuous;
+  return found === 'FAIL' ? ['bad', `${r.coverage === 'continuous' ? 'Đã xét hết mọi góc, ' : ''}CÓ CHỖ KHÔNG ĐẠT: ${why.join('; ')}`] : ['bad', `${COVER.inconclusive[1]}: ${why.join('; ')}`];
 }
+/** Kết luận kỹ thuật về cả hành trình. Không xét việc duyệt: duyệt rồi mà chưa chứng minh thì vẫn là chưa kết luận. */
+function wholeWay(r) {
+  const { state: found, why } = wayVerdict(r, Boolean(state.workshop.motion?.canSweep));
+  return [found, WAY[found][0], `${WAY[found][1]}${why.length ? `: ${why.join('; ')}` : ''}`];
+}
+/** Năm việc khác nhau. Việc trên đạt không kéo việc dưới đạt theo. */
 function levels(p) {
   const s = p?.states ?? {};
   const r = done() ?? card.motion.seen; // vừa quét ở đây, hoặc phép quét mà người duyệt đã thấy
   const cover = covered(r);
+  const way = wholeWay(sweep && !done() ? sweep : r);
+  const signed = card.approval.status === 'approved';
   const rows = [
     ['kinematicSolved', 'Giải khớp', ...(p ? say(s.kinematicSolved, `Đã giải ở ${deg(p.angle)}, và cả khoảng của trục dẫn`, p.solved ? 'Góc này có tư thế, nhưng cả khoảng của trục dẫn thì CHƯA giải được' : `CHƯA giải được ở ${deg(p.angle)}`) : ['', 'Chưa hỏi góc nào'])],
     ['geometryVerified', 'Khối ở góc này', ...(p ? !p.contacts ? ['', 'Chưa thử khối ở góc này'] : s.geometryVerified ? ['good', `Đã thử khối ở ${deg(p.angle)}, không cặp nào lấn vào nhau`] : ['bad', `Đã thử khối ở ${deg(p.angle)}, KHÔNG đạt`] : ['', 'Chưa hỏi góc nào'])],
     ['pathCoverage', 'Cả đoạn', cover[0], r ? `${cover[1]}, từ ${deg(r.from)} tới ${deg(r.to)}${r.unverified ? `. Còn ${r.unverified} khoảng chưa xác minh` : ''}${done() ? '' : ' (phép quét ghi cùng lời duyệt)'}` : cover[1]],
+    ['wayVerdict', 'Cả hành trình của trục dẫn', way[1], way[2]],
+    ['approval', 'Người duyệt', signed ? 'good' : '', signed ? 'Đã duyệt nội dung này. Duyệt là lời của người, không thay cho kết luận kỹ thuật ở dòng trên' : 'Chưa duyệt nội dung này'],
     ['commandSource', 'Góc lấy từ đâu', '', p ? SOURCE[s.commandSource] : 'Chưa hỏi góc nào'],
     ['physicallyMeasured', 'Đo trên vật thật', '', s.physicallyMeasured === true ? 'CAD3D khai là có; ứng dụng này không có phép đo nào' : 'Không. Chưa có phép đo thật nào'],
   ];
   return [h('h2', { textContent: 'Đã kiểm tới đâu' }),
-    grid('mo-level-list', ['Việc', 'Kết quả'], rows.map(([id, name, tone, text]) => h('tr', { data: { level: id, value: String(id === 'pathCoverage' ? r?.coverage ?? 'none' : s[id] ?? null) } }, h('td', { textContent: name }), h('td', { className: tone, textContent: text })))),
+    grid('mo-level-list', ['Việc', 'Kết quả'], rows.map(([id, name, tone, text]) => h('tr', { data: { level: id, value: String({ pathCoverage: r?.coverage ?? 'none', wayVerdict: way[0], approval: signed ? 'approved' : 'none' }[id] ?? s[id] ?? null) } }, h('td', { textContent: name }), h('td', { className: tone, textContent: text })))),
     p?.notChecked.length > 0 && h('details', {}, h('summary', { textContent: 'CAD3D nói rõ là chưa kiểm' }), h('ul', { id: 'mo-not-checked' }, ...p.notChecked.map((t) => h('li', { textContent: t }))))];
 }
 
@@ -228,6 +238,7 @@ function collision(canSweep) {
   const names = new Map(card.motion.joints.map((j) => [j.id, j.name]));
   return [
     h('p', { id: 'mo-coverage', data: { coverage: sweep.coverage, unverified: String(sweep.unverified), model: sweep.model }, className: covered(sweep)[0], textContent: `${covered(sweep)[1]}, từ ${deg(sweep.from)} tới ${deg(sweep.to)}.${sweep.unverified ? ` Còn ${sweep.unverified} khoảng chưa xác minh, tổng ${number(sweep.unverifiedDegrees)}°.` : ''}${sweep.wholeRange ? '' : ' Đây chưa phải cả hành trình của trục dẫn.'}` }),
+    h('p', { id: 'mo-way', data: { way: wholeWay(sweep)[0] }, className: wholeWay(sweep)[1], textContent: `Cả hành trình: ${wholeWay(sweep)[2]}.` }),
     sweep.withoutSolid.length > 0 && h('p', { className: 'bad', textContent: `Không có khối để thử: ${sweep.withoutSolid.join(', ')}.` }),
     sweep.gaps > 0 && h('p', { className: 'bad', textContent: `Có ${sweep.gaps} đoạn cơ cấu không có tư thế, nên không thử được khối ở đó.` }),
     ...sweep.over.map((j) => h('p', { className: 'bad', data: { over: j.joint } }, `${names.get(j.joint) ?? j.joint} vượt giới hạn`, j.at !== null && [`, từ ${deg(j.at)} `, toAngle(j.at)])),

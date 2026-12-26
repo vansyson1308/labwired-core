@@ -16,7 +16,7 @@ name: hardware-studio-demo
 
 on:
   push:
-    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9]
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10]
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json" # đổi bằng chứng không phải là đổi gói

@@ -10,7 +10,7 @@ import { Problem } from './problem.mjs';
 import { packageReport } from './report.mjs';
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', png: 'image/png', csv: 'text/csv; charset=utf-8', zip: 'application/zip' };
-const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'parametric.js', 'motion.js', 'ask-pose.js', 'curve.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
+const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'parametric.js', 'motion.js', 'way.js', 'ask-pose.js', 'curve.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
 const SAFE = {
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',

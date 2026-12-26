@@ -268,7 +268,7 @@ test('quét cả đoạn: đọc đúng ví dụ của hợp đồng; còn đi�
 
 test('phép quét ghi cùng lời duyệt: chỉ của đúng nội dung đang mở', () => {
   const o = vd('save');
-  assert.deepEqual(readSeen(o), { from: 0, to: 360, coverage: 'continuous', unverified: 0, verdict: 'apart' });
+  assert.deepEqual(readSeen(o), { from: 0, to: 360, coverage: 'continuous', wholeRange: true, unverified: 0, verdict: 'apart' });
   assert.equal(readSeen({ ...o, contentHash: 'c'.repeat(64) }), null);
   assert.equal(readSeen({ ...o, approval: { ...o.approval, state: 'stale' } }), null);
   assert.equal(readSeen({ ...o, approval: { ...o.approval, path: { ...o.approval.path, unprovedIntervals: 2 } } }).coverage, 'inconclusive');

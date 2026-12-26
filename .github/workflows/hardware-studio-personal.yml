@@ -11,7 +11,7 @@ name: hardware-studio-personal
 
 on:
   push:
-    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9]
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10]
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json"
@@ -19,6 +19,7 @@ on:
       - "docs/round7.2-results.md" # để commit bàn giao cũng có lượt chạy của chính nó
       - "docs/round8-results.md"
       - "docs/round9-results.md"
+      - "docs/round10-results.md"
       - "apps/machlab/**"
       - "crates/**"
       - "configs/**"

@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { Problem } from './problem.mjs';
+import { WAY, wayVerdict } from './web/way.js';
 
 export const MAX_PACKAGE = 32 * 1024 * 1024;
 export const MAX_TRACE = 64 * 1024;
@@ -69,15 +70,30 @@ export function readPackage(zip) {
 function readTravel(m) {
   const { scan } = m ?? {};
   if (typeof m?.approved !== 'boolean' || !Number.isInteger(m.angles) || !Array.isArray(m.poses) || !m.poses.every(Number.isFinite)) return null;
-  return { approved: m.approved, angles: m.angles, steps: m.poses, scan: scan ? { from: scan.from, to: scan.to, coverage: scan.coverage, verdict: scan.verdict, unverified: scan.unproved?.intervals ?? null } : null };
+  return { approved: m.approved, angles: m.angles, steps: m.poses, scan: scan ? { from: scan.from, to: scan.to, coverage: scan.coverage, wholeRange: scan.wholeRange ?? null, verdict: scan.verdict, unverified: scan.unproved?.intervals ?? null, counts: scan.counts ?? null } : null };
 }
-const WAY = { clear: 'mọi cặp tách rời', contact: 'chỉ chạm trong vùng đã khai', touching: 'có cặp chạm nhau ngoài vùng đã khai', inconclusive: 'có đoạn chưa chứng minh được', overlap: 'CÓ CẶP LẤN VÀO NHAU' };
+/**
+ * Kết luận kỹ thuật về cả hành trình của gói, theo số của chính phép quét chứ không theo chữ PASS. Kết quả cũ
+ * trên đĩa không có `wholeRange` và `counts`; khi đó "continuous" của CAD3D, tức mọi cặp trên cả khoảng, là đủ.
+ */
+export function wayOf(r) {
+  const s = r.motion?.scan;
+  if (!s) return wayVerdict(null);
+  const own = { clear: 'apart', contact: 'declared' };
+  const c = s.counts;
+  const missing = Boolean(c) && (!c.pairs || ['clear', 'contact', 'touching', 'inconclusive', 'overlap'].reduce((n, k) => n + (c[k] ?? NaN), 0) !== c.pairs);
+  const way = wayVerdict({ from: s.from, to: s.to, coverage: s.coverage, wholeRange: s.wholeRange ?? s.coverage === 'continuous', verdict: own[s.verdict] ?? s.verdict, unverified: s.unverified ?? undefined, counts: c ?? {}, missing });
+  // Bộ kiểm gói xét nhiều hơn các số ở đây, ví dụ khớp vượt giới hạn: nó không cho đạt thì không đạt.
+  return way.state === 'PASS' && r.geometryVerified !== true ? { state: 'INCONCLUSIVE', why: ['bộ kiểm gói không xác nhận hình học cả hành trình'] } : way;
+}
+const SCANNED = { clear: 'mọi cặp tách rời', contact: 'chỉ chạm trong vùng đã khai', touching: 'có cặp chạm nhau ngoài vùng đã khai', inconclusive: 'có đoạn chưa chứng minh được', overlap: 'CÓ CẶP LẤN VÀO NHAU' };
 /** Ba dòng của hồ sơ hành trình: gói có đúng với chính nó không, ai duyệt, và cả đoạn đã chứng minh tới đâu. */
 function travel(r, { approved, angles, steps, scan: s }) {
+  const way = wayOf(r);
   return [
     ['Gói', 'good', `Đúng với chính nó. Giải lại ${angles} góc và quét lại từ đầu đều ra đúng những gì gói ghi. ${steps.length ? `${steps.length} tệp STEP, mỗi tệp đúng một tư thế, ở ${steps.map((g) => `${g}°`).join(', ')}.` : 'Không có tệp STEP nào.'}`],
     ['Duyệt', approved ? 'good' : 'bad', approved ? `Ghi là mốc ${r.revision} đã được duyệt.` : 'CHẨN ĐOÁN, CHƯA ĐẠT. Nội dung này chưa được duyệt; chỉ dùng để tìm lỗi, không bàn giao.'],
-    ['Cả hành trình', r.geometryVerified ? 'good' : 'bad', !s ? 'Chưa quét.' : `Quét từ ${s.from}° tới ${s.to}°: ${WAY[s.verdict] ?? 'kết luận lạ'}. ${s.coverage === 'continuous' ? 'Đã xét hết mọi góc ở giữa.' : `CHƯA chứng minh hết${s.unverified === null ? '' : `, còn ${s.unverified} khoảng`}.`}`],
+    ['Cả hành trình', WAY[way.state][0], `${WAY[way.state][1]}${way.why.length ? `: ${way.why.join('; ')}` : ''}. ` + (!s ? 'Gói không có phép quét nào.' : `Quét từ ${s.from}° tới ${s.to}°: ${SCANNED[s.verdict] ?? 'kết luận lạ'}. ${s.coverage === 'continuous' ? 'Đã xét hết mọi góc ở giữa.' : `CHƯA chứng minh hết${s.unverified === null ? '' : `, còn ${s.unverified} khoảng`}.`}`)],
   ];
 }
 
@@ -118,14 +134,14 @@ export function conclude(r) {
   const traceVerified = { verified: true, refused: false }[traceState] ?? null;
   const open = !['verified', 'none-named', 'not-supported'].includes(traceState);
   // Hồ sơ hành trình nguyên vẹn mà chưa duyệt, hoặc chưa chứng minh sạch cả hành trình, thì là chưa đủ, không phải đạt.
-  const way = r.motion && (r.motion.approved && geometryVerified ? 'PASS' : 'INCOMPLETE');
+  const way = r.motion && (r.motion.approved && geometryVerified && wayOf(r).state === 'PASS' ? 'PASS' : 'INCOMPLETE');
   return {
     verdict: way ? way : !geometryVerified || traceVerified === false ? 'FAIL' : open ? 'INCOMPLETE' : 'PASS',
     geometryVerified, traceVerified, traceState, notChecked: ['mechanism', 'observed-faces', 'author'],
   };
 }
 /** Một câu cho danh sách. */
-export const verdict = (r) => (r.motion ? !r.motion.approved ? ['bad', 'dữ liệu chẩn đoán, CHƯA ĐẠT'] : r.geometryVerified ? ['good', 'hành trình lý tưởng đạt, đã chứng minh cả đoạn'] : ['notice', 'gói đúng, chưa chứng minh sạch cả hành trình'] : !r.geometryVerified ? ['bad', 'gói không đạt'] : {
+export const verdict = (r) => (r.motion ? !r.motion.approved ? ['bad', 'dữ liệu chẩn đoán, CHƯA ĐẠT'] : { PASS: ['good', 'hành trình lý tưởng đạt, đã chứng minh cả đoạn'], FAIL: ['bad', 'gói đúng và đã duyệt, nhưng hành trình KHÔNG đạt'] }[wayOf(r).state] ?? ['notice', 'gói đúng, chưa chứng minh sạch cả hành trình'] : !r.geometryVerified ? ['bad', 'gói không đạt'] : {
   match: ['good', 'hình học đạt, trace khớp'], mismatch: ['bad', 'hình học đạt, trace KHÔNG khớp'], missing: ['notice', 'hình học đạt, chưa đối chiếu trace'],
   none: ['good', 'hình học đạt, không lấy từ trace'], unsupported: ['', 'hình học đạt, tín hiệu đèn chưa hỗ trợ đối chiếu'], plate: ['good', 'hình học đạt'], still: ['good', 'hình học danh nghĩa của cụm tĩnh đạt'],
 }[r.traceStatus]);
