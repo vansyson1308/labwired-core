@@ -40,12 +40,14 @@ def goi_gia(de, goc=(0.0, 45.0), moi_do=2):
     ben = lambda b: {"on": b["on"], "origin": b["goc"], "axis": b["truc"], "x": b["x"]}
     # Thứ tự hai mặt của noi.json trùng thứ tự tên trong BEN.
     tep["assembly.json"] = json.dumps({
-        "ground": noi["khung"], "driver": {"joint": noi["dan"], "from": 0, "to": 360}, "probe": {"on": noi["dau"]["on"], "point": noi["dau"]["diem"], "in": noi["dau"]["trong"]},
-        "parts": [{"id": k, "name": k, "file": v["tep"], "rotation": [h[:3] for h in v["dat"]], "origin": [h[3] for h in v["dat"]]} for k, v in noi["vat"].items()],
-        "joints": [{"id": k, "type": v["loai"], **dict(zip(noi_cum.BEN[v["loai"]], map(ben, v["ben"]))), **({"radius": v["r"]} if "r" in v else {})} for k, v in noi["khop"].items()],
+        "schema": "hsa.assembly/v1", "contentHash": "c" * 64, "lengthUnit": "mm", "angleUnit": "deg", "frame": noi["dau"]["trong"], "tool": "dau", "zero": {"angle": 0},
+        "ground": noi["khung"], "driver": {"joint": noi["dan"], "from": 0, "to": 360, "unit": "deg"}, "probes": [{"id": "dau", "on": noi["dau"]["on"], "point": noi["dau"]["diem"], "in": noi["dau"]["trong"]}],
+        "parts": [{"id": k, "part": k, "file": v["tep"], "rotation": [h[:3] for h in v["dat"]], "origin": [h[3] for h in v["dat"]]} for k, v in noi["vat"].items()],
+        # Như CAD3D: khớp cố định không ghi mặt nào, chỉ ghi hai chi tiết.
+        "joints": [{"id": k, "type": v["loai"], "between": [b["on"] for b in v["ben"]], **({"anchors": dict(zip(noi_cum.BEN[v["loai"]], map(ben, v["ben"])))} if v["loai"] != "fixed" else {}), **({"radius": v["r"]} if "r" in v else {})} for k, v in noi["khop"].items()],
     }).encode()
     tep["target.json"] = json.dumps(muc_tieu(de)).encode()
-    tep["samples.csv"] = ("angle.deg,x.mm,y.mm,z.mm\n" + "".join(f"{g!r},{','.join(map(repr, ket[g][0]))}\n" for g in luoi)).encode()
+    tep["samples.csv"] = ("angle.deg,x.mm,y.mm,z.mm,of\n" + "".join(f"{g!r},{','.join(map(repr, ket[g][0]))},grid\n" for g in luoi)).encode()
     tep["sources.json"], tep["scan.json"] = b"{}", b'{"gia": true}'
     ok = {"status": "PASS", "worstMm": 0.001, "limitMm": 0.05}
     tep["path-proof.json"] = json.dumps({

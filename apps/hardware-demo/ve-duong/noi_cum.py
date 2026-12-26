@@ -26,23 +26,46 @@ def _lay(o, *duong):
     return o
 
 
+def _nguoc(cho, p, huong=False):
+    """Điểm hay hướng p của cả cụm, đọc trong hệ của một chi tiết đang đứng ở `cho`."""
+    d = p if huong else [v - h[3] for v, h in zip(p, cho)]
+    return [sum(cho[i][k] * d[i] for i in range(3)) for k in range(3)]
+
+
 def cum(a):
-    """assembly.json thành NOI.json của tai_lap.py. Không có chỗ nào cho mục tiêu hay tọa độ đầu công tác."""
-    ds = lambda v: v.items() if isinstance(v, dict) else [(_lay(x, "id"), x) for x in v]
+    """assembly.json (hsa.assembly/v1) thành NOI.json của tai_lap.py. Không có chỗ nào cho mục tiêu hay tọa độ đầu công tác."""
+    if a.get("schema") != "hsa.assembly/v1" or (a.get("lengthUnit"), a.get("angleUnit")) != ("mm", "deg"):
+        raise ThieuTruong(f"không phải hsa.assembly/v1 theo mm và độ, thấy {a.get('schema')}")
+    if _lay(a, "zero", "angle") != 0:
+        raise ThieuTruong(f"chỗ đứng ghi ở {a['zero']['angle']}°, bộ tái lập cần ở 0°")
     vat = {}
-    for t, v in ds(_lay(a, "parts")):
-        cho = v.get("place", v)
-        vat[t] = {"tep": _lay(v, "file"), "ten": v.get("name", t), "dat": [[*map(float, h), float(o)] for h, o in zip(_lay(cho, "rotation"), _lay(cho, "origin"))]}
+    for v in _lay(a, "parts"):
+        if not v.get("file"):
+            raise ThieuTruong(f"chi tiết {_lay(v, 'id')} không có STEP")
+        vat[_lay(v, "id")] = {"tep": v["file"], "dat": [[*map(float, h), float(o)] for h, o in zip(_lay(v, "rotation"), _lay(v, "origin"))]}
     khop = {}
-    for t, k in ds(_lay(a, "joints")):
-        loai = _lay(k, "type")
+    for k in _lay(a, "joints"):
+        t, loai = _lay(k, "id"), _lay(k, "type")
         if loai not in BEN:
             raise ThieuTruong(f"khớp {t} loại {loai}: bộ tái lập không biết loại này")
-        ben = [{"on": _lay(k, b, "on"), "goc": _lay(k, b, "origin"), "truc": _lay(k, b, "axis"), "x": _lay(k, b, "x")} for b in BEN[loai]]
+        if loai == "fixed" and "anchors" not in k:
+            # Cố định là giữ nguyên chỗ đứng tương đối lúc 0°, nên hệ của cả cụm là mặt chung của hai bên.
+            ben = [{"on": v, "goc": _nguoc(_lay(vat, v, "dat"), [0, 0, 0]), "truc": _nguoc(vat[v]["dat"], [0, 0, 1], True), "x": _nguoc(vat[v]["dat"], [1, 0, 0], True)} for v in _lay(k, "between")]
+        else:
+            ben = [{"on": _lay(k, "anchors", b, "on"), "goc": _lay(k, "anchors", b, "origin"), "truc": _lay(k, "anchors", b, "axis"), "x": _lay(k, "anchors", b, "x")} for b in BEN[loai]]
         khop[t] = {"loai": loai, "ben": ben, **({"r": _lay(k, "radius")} if loai == "cam_roller" else {})}
-    d = _lay(a, "probe")
-    nen = _lay(a, "ground")
-    return {"khung": [nen] if isinstance(nen, str) else list(nen), "vat": vat, "khop": khop, "dan": _lay(a, "driver", "joint"), "dau": {"on": _lay(d, "on"), "diem": _lay(d, "point"), "trong": _lay(d, "in")}}
+    d = dau(a)
+    if _lay(d, "in") != _lay(a, "frame"):
+        raise ThieuTruong(f"đầu công tác đọc trong {d['in']}, đường mục tiêu trong {a['frame']}")
+    return {"khung": list(_lay(a, "ground")), "vat": vat, "khop": khop, "dan": _lay(a, "driver", "joint"), "dau": {"on": _lay(d, "on"), "diem": _lay(d, "point"), "trong": d["in"]}}
+
+
+def dau(a):
+    """Đầu công tác trong assembly.json: đúng một đầu mang tên `tool`."""
+    co = [p for p in _lay(a, "probes") if p.get("id") == a.get("tool")]
+    if len(co) != 1:
+        raise ThieuTruong(f"có {len(co)} đầu công tác mang tên {a.get('tool')}")
+    return co[0]
 
 
 def khac_de(t, de):

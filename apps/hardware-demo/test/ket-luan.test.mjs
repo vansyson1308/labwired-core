@@ -134,4 +134,13 @@ describe('kết luận của CAD3D vòng 10', () => {
     assert.equal(conclude(r).verdict, 'INCOMPLETE');
     assert.match(levels(r).find(([k]) => k === 'Cả hành trình')[2], /giới hạn/);
   });
+  test('trong gói có đường mục tiêu: nói riêng đường đạt hay không; gói không có thì không có dòng đó', () => {
+    const sha = 'c'.repeat(64);
+    const line = (path) => {
+      const scan = { from: 0, to: 360, coverage: 'continuous', verdict: 'clear', wholeRange: true, unproved: { intervals: 0, degrees: 0 } };
+      const a = readAnswer(JSON.stringify({ schema: 'cad3d.verify/v1', kind: 'motion', exitCode: 0, verdict: 'PASS', geometryVerified: true, traceVerified: null, traceState: 'not-supported', package: { sha256: sha }, problems: [], holds: { motion: { approved: true, angles: 361, poses: [], conclusion: told('PASS'), scan, ...path } } }), 0, [sha]);
+      return levels({ kind: 'motion', revision: 'R1', cad: 'none', traceStatus: 'moving', geometryVerified: true, motion: a.motion }).find(([k]) => k.startsWith('Đường'))?.slice(1, 2)[0];
+    };
+    assert.deepEqual([line({}), line({ path: { status: 'PASS' } }), line({ path: { status: 'FAIL' } }), line({ path: { status: 'xong' } }), line({ path: null })], [undefined, 'good', 'bad', 'notice', 'notice']);
+  });
 });

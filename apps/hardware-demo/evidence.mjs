@@ -86,7 +86,7 @@ export function readPackage(zip) {
 function readTravel(m) {
   const { scan } = m ?? {};
   if (typeof m?.approved !== 'boolean' || !Number.isInteger(m.angles) || !Array.isArray(m.poses) || !m.poses.every(Number.isFinite)) return null;
-  return { approved: m.approved, angles: m.angles, steps: m.poses, ...(m.conclusion !== undefined && { said: readConclusion(m.conclusion) }), scan: scan ? { from: scan.from, to: scan.to, coverage: scan.coverage, wholeRange: scan.wholeRange ?? null, verdict: scan.verdict, unverified: scan.unproved?.intervals ?? null, counts: scan.counts ?? null } : null };
+  return { approved: m.approved, angles: m.angles, steps: m.poses, ...(m.conclusion !== undefined && { said: readConclusion(m.conclusion) }), ...(m.path !== undefined && { path: { status: m.path?.status in WAY ? m.path.status : 'INCONCLUSIVE' } }), scan: scan ? { from: scan.from, to: scan.to, coverage: scan.coverage, wholeRange: scan.wholeRange ?? null, verdict: scan.verdict, unverified: scan.unproved?.intervals ?? null, counts: scan.counts ?? null } : null };
 }
 /**
  * Kết luận kỹ thuật về cả hành trình của gói, theo số của chính phép quét chứ không theo chữ PASS. Kết quả cũ
@@ -105,12 +105,13 @@ export function wayOf(r) {
 }
 const SCANNED = { clear: 'mọi cặp tách rời', contact: 'chỉ chạm trong vùng đã khai', touching: 'có cặp chạm nhau ngoài vùng đã khai', inconclusive: 'có đoạn chưa chứng minh được', overlap: 'CÓ CẶP LẤN VÀO NHAU' };
 /** Ba dòng của hồ sơ hành trình: gói có đúng với chính nó không, ai duyệt, và cả đoạn đã chứng minh tới đâu. */
-function travel(r, { approved, angles, steps, scan: s }) {
+function travel(r, { approved, angles, steps, scan: s, path }) {
   const way = wayOf(r);
   return [
     ['Gói', 'good', `Đúng với chính nó. Giải lại ${angles} góc và quét lại từ đầu đều ra đúng những gì gói ghi. ${steps.length ? `${steps.length} tệp STEP, mỗi tệp đúng một tư thế, ở ${steps.map((g) => `${g}°`).join(', ')}.` : 'Không có tệp STEP nào.'}`],
     ['Duyệt', approved ? 'good' : 'bad', approved ? `Ghi là mốc ${r.revision} đã được duyệt.` : 'CHẨN ĐOÁN, CHƯA ĐẠT. Nội dung này chưa được duyệt; chỉ dùng để tìm lỗi, không bàn giao.'],
     ['Cả hành trình', WAY[way.state][0], `${WAY[way.state][1]}${way.why.length ? `: ${way.why.join('; ')}` : ''}. ` + (!s ? 'Gói không có phép quét nào.' : `Quét từ ${s.from}° tới ${s.to}°: ${SCANNED[s.verdict] ?? 'kết luận lạ'}. ${s.coverage === 'continuous' ? 'Đã xét hết mọi góc ở giữa.' : `CHƯA chứng minh hết${s.unverified === null ? '' : `, còn ${s.unverified} khoảng`}.`}`)],
+    ...(path ? [['Đường của đầu công tác', WAY[path.status][0], `${path.status === 'PASS' ? 'ĐẠT' : WAY[path.status][1]} so với đường mục tiêu trong gói: bộ kiểm giải lại đường từ hình và khớp rồi mới so. Chưa nói gì về bước, thời gian hay mất bước của trục.`]] : []),
   ];
 }
 

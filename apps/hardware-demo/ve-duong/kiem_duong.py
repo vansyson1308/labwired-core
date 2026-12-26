@@ -126,6 +126,8 @@ def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nhanh=False, c
                 sai.append(f"{ten} theo path-proof.json")
         if p["contentHash"] != m["contentHash"]:
             sai.append("contentHash của bằng chứng và của manifest")
+        if doc(tep["assembly.json"])["contentHash"] != m["contentHash"]:
+            sai.append("contentHash của assembly.json và của manifest")
         ghi("ma_bam", F if sai else P, f"không khớp: {', '.join(sai)}" if sai else f"{len(khai)} tệp")
 
     def dung_mau():
@@ -277,13 +279,19 @@ def _sua(ten_tep, viec):
     return lam
 
 
+def doi_bang(tep, viec):
+    """Đổi ba tọa độ của từng hàng trong samples.csv, giữ nguyên góc và mọi cột khác."""
+    dau, *hang = tep["samples.csv"].decode("utf-8").splitlines()
+    moi = [[g, *map(repr, viec(float(g), float(x), float(y), float(z))), *con] for g, x, y, z, *con in (h.split(",") for h in hang if h)]
+    tep["samples.csv"] = "\n".join([dau, *map(",".join, moi), ""]).encode()
+
+
 def trao_truc(tep):
     """Tọa độ X và Y của đầu công tác đổi chỗ cho nhau, trong bảng và trong khớp dẫn."""
-    b = bang(tep["samples.csv"])
-    tep["samples.csv"] = ("angle.deg,x.mm,y.mm,z.mm\n" + "".join(f"{g!r},{y!r},{x!r},{z!r}\n" for g, (x, y, z) in b.items())).encode()
+    doi_bang(tep, lambda g, x, y, z: (y, x, z))
 
     def viec(a):
-        d = a["probe"]["point"]
+        d = noi_cum.dau(a)["point"]
         d[0], d[1] = d[1], d[0]
     _sua("assembly.json", viec)(tep)
 
@@ -302,8 +310,7 @@ def pha_san(de, cu):
 
     def csv_ly_tuong(tep):
         ds = de_bai.doan(de)
-        goc = sorted(bang(tep["samples.csv"]))
-        tep["samples.csv"] = ("angle.deg,x.mm,y.mm,z.mm\n" + "".join(f"{g!r},{','.join(repr(float(c)) for c in de_bai.tai(ds, g)[0])}\n" for g in goc)).encode()
+        doi_bang(tep, lambda g, *_: map(float, de_bai.tai(ds, g)[0]))
         xoay_cam(tep)
 
     ra = {"cam-lech-pha-10": xoay_cam, "trao-truc": trao_truc, "thieu-khop-truyen-dong": _sua("assembly.json", bo_khop), "sai-don-vi": sai_don_vi, "csv-thay-bang-duong-ly-tuong": csv_ly_tuong, "xoa-mot-doan-muc-tieu": _sua("target.json", lambda t: t["segments"].pop(1)), "bo-phep-quet": lambda tep: tep.pop("scan.json", None)}
