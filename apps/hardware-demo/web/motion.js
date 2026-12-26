@@ -16,7 +16,7 @@ let curves = [];
 let walk = null;
 const KIND = { fixed: 'cố định', revolute: 'quay', prismatic: 'trượt thẳng', pin_in_slot: 'chốt trong rãnh', unknown: 'loại lạ' };
 const PAIR = { overlap: ['bad', 'LẤN vào nhau'], touching: ['bad', 'chạm nhau, chưa khai là chỗ tiếp xúc'], declared: ['good', 'chỉ chạm trong vùng tiếp xúc đã khai'], apart: ['good', 'tách rời'], inconclusive: ['bad', 'chưa kết luận'], unknown: ['bad', 'chưa rõ'] };
-const COVER = { continuous: ['good', 'Đã chứng minh cho cả đoạn'], partial: ['bad', 'Mới chứng minh được một phần đoạn'], sampled: ['bad', 'Chỉ thử từng góc, chưa nói được về khoảng giữa'], inconclusive: ['bad', 'Chưa kết luận được cho cả đoạn'], none: ['', 'Chưa kiểm đoạn nào'], unknown: ['bad', 'CAD3D không cho biết'] };
+const COVER = { continuous: ['good', 'Đã chứng minh sạch cả đoạn'], partial: ['bad', 'Mới chứng minh được một phần đoạn'], sampled: ['bad', 'Chỉ thử từng góc, chưa nói được về khoảng giữa'], inconclusive: ['bad', 'Chưa kết luận được cho cả đoạn'], none: ['', 'Chưa kiểm đoạn nào'], unknown: ['bad', 'CAD3D không cho biết'] };
 const SOURCE = { request: 'góc được hỏi từ trang này', test: 'góc thử do trang này đặt', firmware: 'lịch lệnh của firmware mô phỏng', measured: 'phép đo thật', unknown: 'CAD3D không cho biết' };
 const mm = (v) => (v === null || v === undefined ? 'không có' : number(Math.abs(v) < 5e-4 ? 0 : v));
 const nameOf = (all, id) => all.find((x) => x.id === id)?.name ?? id;
@@ -85,10 +85,17 @@ function pose() {
 }
 
 /** Năm việc khác nhau. Việc trên đạt không kéo việc dưới đạt theo. */
+/** Xét hết mọi góc là một chuyện, sạch hay không là chuyện khác: đã xét hết mà có lấn thì phải nói là có lấn. */
+function covered(r) {
+  if (!r) return COVER.none;
+  const clean = r.pairs ? r.over.length === 0 && r.pairs.every((p) => ['apart', 'declared'].includes(p.state)) : ['apart', 'declared'].includes(r.verdict);
+  if (r.coverage === 'continuous') return clean ? COVER.continuous : ['bad', 'Đã xét hết mọi góc, CÓ CHỖ KHÔNG ĐẠT'];
+  return COVER[r.coverage];
+}
 function levels(p) {
   const s = p?.states ?? {};
   const r = done() ?? card.motion.seen; // vừa quét ở đây, hoặc phép quét mà người duyệt đã thấy
-  const cover = COVER[r?.coverage ?? 'none'];
+  const cover = covered(r);
   const rows = [
     ['kinematicSolved', 'Giải khớp', ...(p ? say(s.kinematicSolved, `Đã giải ở ${deg(p.angle)}, và cả khoảng của trục dẫn`, p.solved ? 'Góc này có tư thế, nhưng cả khoảng của trục dẫn thì CHƯA giải được' : `CHƯA giải được ở ${deg(p.angle)}`) : ['', 'Chưa hỏi góc nào'])],
     ['geometryVerified', 'Khối ở góc này', ...(p ? !p.contacts ? ['', 'Chưa thử khối ở góc này'] : s.geometryVerified ? ['good', `Đã thử khối ở ${deg(p.angle)}, không cặp nào lấn vào nhau`] : ['bad', `Đã thử khối ở ${deg(p.angle)}, KHÔNG đạt`] : ['', 'Chưa hỏi góc nào'])],
@@ -219,7 +226,7 @@ function collision(canSweep) {
   const gaps = clear.map((c) => c.gap).filter((v) => v !== null);
   const names = new Map(card.motion.joints.map((j) => [j.id, j.name]));
   return [
-    h('p', { id: 'mo-coverage', data: { coverage: sweep.coverage, unverified: String(sweep.unverified), model: sweep.model }, className: COVER[sweep.coverage][0], textContent: `${COVER[sweep.coverage][1]}, từ ${deg(sweep.from)} tới ${deg(sweep.to)}.${sweep.unverified ? ` Còn ${sweep.unverified} khoảng chưa xác minh, tổng ${number(sweep.unverifiedDegrees)}°.` : ''}${sweep.wholeRange ? '' : ' Đây chưa phải cả hành trình của trục dẫn.'}` }),
+    h('p', { id: 'mo-coverage', data: { coverage: sweep.coverage, unverified: String(sweep.unverified), model: sweep.model }, className: covered(sweep)[0], textContent: `${covered(sweep)[1]}, từ ${deg(sweep.from)} tới ${deg(sweep.to)}.${sweep.unverified ? ` Còn ${sweep.unverified} khoảng chưa xác minh, tổng ${number(sweep.unverifiedDegrees)}°.` : ''}${sweep.wholeRange ? '' : ' Đây chưa phải cả hành trình của trục dẫn.'}` }),
     sweep.withoutSolid.length > 0 && h('p', { className: 'bad', textContent: `Không có khối để thử: ${sweep.withoutSolid.join(', ')}.` }),
     sweep.gaps > 0 && h('p', { className: 'bad', textContent: `Có ${sweep.gaps} đoạn cơ cấu không có tư thế, nên không thử được khối ở đó.` }),
     ...sweep.over.map((j) => h('p', { className: 'bad', data: { over: j.joint } }, `${names.get(j.joint) ?? j.joint} vượt giới hạn`, j.at !== null && [`, từ ${deg(j.at)} `, toAngle(j.at)])),

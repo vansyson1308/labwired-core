@@ -77,7 +77,7 @@ function travel(r, { approved, angles, steps, scan: s }) {
   return [
     ['Gói', 'good', `Đúng với chính nó. Giải lại ${angles} góc và quét lại từ đầu đều ra đúng những gì gói ghi. ${steps.length ? `${steps.length} tệp STEP, mỗi tệp đúng một tư thế, ở ${steps.map((g) => `${g}°`).join(', ')}.` : 'Không có tệp STEP nào.'}`],
     ['Duyệt', approved ? 'good' : 'bad', approved ? `Ghi là mốc ${r.revision} đã được duyệt.` : 'CHẨN ĐOÁN, CHƯA ĐẠT. Nội dung này chưa được duyệt; chỉ dùng để tìm lỗi, không bàn giao.'],
-    ['Cả hành trình', r.geometryVerified ? 'good' : 'bad', !s ? 'Chưa quét.' : `Quét từ ${s.from}° tới ${s.to}°: ${WAY[s.verdict] ?? 'kết luận lạ'}. ${s.coverage === 'continuous' ? 'Đã chứng minh cho mọi góc ở giữa.' : `CHƯA chứng minh hết${s.unverified === null ? '' : `, còn ${s.unverified} khoảng`}.`}`],
+    ['Cả hành trình', r.geometryVerified ? 'good' : 'bad', !s ? 'Chưa quét.' : `Quét từ ${s.from}° tới ${s.to}°: ${WAY[s.verdict] ?? 'kết luận lạ'}. ${s.coverage === 'continuous' ? 'Đã xét hết mọi góc ở giữa.' : `CHƯA chứng minh hết${s.unverified === null ? '' : `, còn ${s.unverified} khoảng`}.`}`],
   ];
 }
 

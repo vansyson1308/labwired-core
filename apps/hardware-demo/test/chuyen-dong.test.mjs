@@ -14,6 +14,7 @@ import { RESULT, SCHEMA, TOOL, anglesOf, csvOf, deviates, pathOf, readMotion, re
 import { conclude, levels, readAnswer, verdict } from '../evidence.mjs';
 import { Studio } from '../studio.mjs';
 import { Workshop } from '../workshop.mjs';
+import { variants } from '../e2e/co-cau.mjs';
 import { Poses, Walk } from '../web/ask-pose.js';
 
 const KEY = { project: 'a-0123456789ab', contentHash: 'a'.repeat(64), line: '1' };
@@ -280,6 +281,14 @@ test('verifier nói về hồ sơ hành trình: nguyên vẹn mà chưa duyệt 
   assert.deepEqual([conclude(of(open)).verdict, verdict(of(open))[0]], ['INCOMPLETE', 'notice']);
   assert.equal(read({}, { approved: undefined }), null);
   assert.equal(read({ verdict: 'FAIL', exitCode: 1, geometryVerified: false }).ok, false);
+});
+
+test('biến thể của Lab: tay quay không tự đâm vào đầu rãnh ở seed nào', () => {
+  for (let i = 0; i < 2000; i += 1) {
+    const { r, l, e } = variants(`thu ${i}`)['tay-quay'];
+    const [near, far] = [Math.sqrt((l - r) ** 2 - e ** 2), Math.sqrt((l + r) ** 2 - e ** 2)];
+    assert.ok(near - 6 > 16.1 && far + 6 < 51.9, JSON.stringify({ r, l, e, near, far }));
+  }
 });
 
 const GIA_CO_KHOP = {

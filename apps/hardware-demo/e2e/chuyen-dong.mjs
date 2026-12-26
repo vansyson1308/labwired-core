@@ -245,6 +245,8 @@ await trial(async () => {
     await page.click('#mo-sweep');
     await page.locator('#mo-coverage').waitFor({ timeout: 90000 });
     await shot(page, '03b-quet-ca-doan');
+    // Đã xét hết đoạn, nhưng có lấn: không chỗ nào trên trang được đọc thành "sạch".
+    for (const id of ['#mo-coverage', '[data-level="pathCoverage"] td:last-child']) assert.match(await page.locator(id).textContent(), /KHÔNG ĐẠT/);
     const hit = page.locator('#mo-pairs [data-state="overlap"]');
     await hit.waitFor();
     const witness = Number(await hit.getAttribute('data-witness'));

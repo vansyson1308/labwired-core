@@ -160,7 +160,8 @@ export function variants(seed) {
   return {
     'quay-ca-cum': turned,
     'dao-chieu': { ...turned, dat: placed(roll), chieu: -1 },
-    'tay-quay': { loai: 'tay-quay', r: pick(roll, 7, 10), l: pick(roll, 31, 34), e: pick(roll, 1, 5), dat: placed(roll) },
+    // l − r phải đủ lớn: con trượt dài 12 mm không được lùi quá đầu rãnh ở x = 16. CAD3D đã bắt được một biến thể cũ tự lấn vì thế.
+    'tay-quay': { loai: 'tay-quay', r: pick(roll, 7, 9), l: pick(roll, 32, 34), e: pick(roll, 1, 5), dat: placed(roll) },
     'cu-lit': { loai: 'cu-lit', r: pick(roll, 6, 10), d: 30, L: 48, chieu: roll() < 0.5 ? -1 : 1 },
     'vat-can-lech': post(roll() < 0.5 ? near : Number((5 - near).toFixed(3)), pick(roll, 99.7, 100.3)),
     'vat-can-sat': post(pick(roll, 1, 4, 3), 101.02),

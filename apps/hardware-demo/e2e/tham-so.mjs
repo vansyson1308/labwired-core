@@ -140,7 +140,9 @@ await trial(async () => {
   await shown(page, o);
   assert.deepEqual(await bomOf(page), { gia: 1, bich: 1, ong: 5 });
   const figures = await table(page, 'pm-parameter-list', 'parameter');
-  assert.deepEqual([figures.step[1], figures.step[2], figures.step[4], figures.N[1], figures.N[4]], ['72°', '360° / N', 'tính theo công thức', '5', 'số ghi thẳng trong mô hình']);
+  // Client này không khai nguồn: CAD3D có ghi nguồn thì phải là "chưa rõ", không được đoán theo tên client.
+  const unsaid = o.valueOrigins ? ' chưa rõ ai cho' : '';
+  assert.deepEqual([figures.step[1], figures.step[2], figures.step[4], figures.N[1], figures.N[4]], ['72°', '360° / N', `tính theo công thức${unsaid}`, '5', `số ghi thẳng trong mô hình${unsaid}`]);
   await shot(page, '04-gia-do-R1-cho-duyet');
   await approve(page, 'gia-do-R1');
   await page.fill('#pm-revision-name', 'Năm ống');
