@@ -1,0 +1,12 @@
+# Bo của trục mô phỏng: Arduino Nano, cộng một công tắc gốc ở PB0 (chân D8). Mức của công tắc do mô hình cơ cấu
+# giả lập đặt, theo góc thật của trục, không theo lệnh của firmware.
+name: arduino-nano-truc
+chip: ../chips/atmega328p.yaml
+cpu_hz: 16000000
+board_io:
+  - id: "home_switch"
+    kind: "button"
+    peripheral: "portb"
+    pin: 0
+    signal: "input"
+    active_high: true

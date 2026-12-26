@@ -11,7 +11,8 @@
   "scripts": {
     "firmware": "node firmware/build.mjs",
     "firmware:morph": "node morph-one/firmware/build.mjs",
-    "firmware:check": "node firmware/build.mjs --check && node morph-one/firmware/build.mjs --check",
+    "firmware:truc": "node truc/firmware/build.mjs",
+    "firmware:check": "node firmware/build.mjs --check && node morph-one/firmware/build.mjs --check && node truc/firmware/build.mjs --check",
     "engine": "node tools/build-engine.mjs",
     "build": "node tools/build.mjs",
     "serve": "node tools/serve.mjs",
