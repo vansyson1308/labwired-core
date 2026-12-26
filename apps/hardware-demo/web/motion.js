@@ -9,12 +9,13 @@ import { cadLink } from './design.js';
 let state;
 let card = null;
 let path = null; // hành trình đang hiện, luôn mang mã mô hình của nó
-let sweep = null;
+let sweep = null; // phép quét đang chạy hoặc đã xong của đúng mô hình đang mở
+let packed = null; // hồ sơ hành trình vừa xuất
 let busy = '';
 let curves = [];
 let walk = null;
 const KIND = { fixed: 'cố định', revolute: 'quay', prismatic: 'trượt thẳng', pin_in_slot: 'chốt trong rãnh', unknown: 'loại lạ' };
-const PAIR = { overlap: ['bad', 'LẤN vào nhau'], contact: ['bad', 'chạm nhau'], apart: ['good', 'tách rời'], inconclusive: ['bad', 'chưa kết luận'], unknown: ['bad', 'chưa rõ'] };
+const PAIR = { overlap: ['bad', 'LẤN vào nhau'], touching: ['bad', 'chạm nhau, chưa khai là chỗ tiếp xúc'], declared: ['good', 'chỉ chạm trong vùng tiếp xúc đã khai'], apart: ['good', 'tách rời'], inconclusive: ['bad', 'chưa kết luận'], unknown: ['bad', 'chưa rõ'] };
 const COVER = { continuous: ['good', 'Đã chứng minh cho cả đoạn'], partial: ['bad', 'Mới chứng minh được một phần đoạn'], sampled: ['bad', 'Chỉ thử từng góc, chưa nói được về khoảng giữa'], inconclusive: ['bad', 'Chưa kết luận được cho cả đoạn'], none: ['', 'Chưa kiểm đoạn nào'], unknown: ['bad', 'CAD3D không cho biết'] };
 const SOURCE = { request: 'góc được hỏi từ trang này', test: 'góc thử do trang này đặt', firmware: 'lịch lệnh của firmware mô phỏng', measured: 'phép đo thật', unknown: 'CAD3D không cho biết' };
 const mm = (v) => (v === null || v === undefined ? 'không có' : number(Math.abs(v) < 5e-4 ? 0 : v));
@@ -79,25 +80,55 @@ function pose() {
     p.contacts?.length > 0 && h('ul', { id: 'mo-contacts', className: 'log' }, ...p.contacts.map((c) => h('li', { className: PAIR[c.state][0], data: { state: c.state } }, `${c.between.join(' và ')}: ${PAIR[c.state][1]} ở góc này`))),
     p.warnings.map((w) => h('p', { className: 'bad', textContent: w })),
   ] : [h('h2', { textContent: 'Đầu đo' }), h('p', { textContent: 'Chưa có tư thế nào.' })]));
-  paint($('mo-levels'), [p?.states, p?.angle, sweep?.coverage, sweep?.unverified, p?.notChecked], () => levels(p));
+  paint($('mo-levels'), [p?.states, p?.angle, sweep, card?.motion.seen, p?.notChecked], () => levels(p));
   for (const c of curves) c.mark(p && p.model === path?.model ? p.angle : null, p?.probes.find((x) => x.id === c.id)?.at ?? null);
 }
 
 /** Năm việc khác nhau. Việc trên đạt không kéo việc dưới đạt theo. */
 function levels(p) {
   const s = p?.states ?? {};
-  const cover = COVER[sweep?.coverage ?? 'none'];
+  const r = done() ?? card.motion.seen; // vừa quét ở đây, hoặc phép quét mà người duyệt đã thấy
+  const cover = COVER[r?.coverage ?? 'none'];
   const rows = [
     ['kinematicSolved', 'Giải khớp', ...(p ? say(s.kinematicSolved, `Đã giải ở ${deg(p.angle)}, và cả khoảng của trục dẫn`, p.solved ? 'Góc này có tư thế, nhưng cả khoảng của trục dẫn thì CHƯA giải được' : `CHƯA giải được ở ${deg(p.angle)}`) : ['', 'Chưa hỏi góc nào'])],
     ['geometryVerified', 'Khối ở góc này', ...(p ? !p.contacts ? ['', 'Chưa thử khối ở góc này'] : s.geometryVerified ? ['good', `Đã thử khối ở ${deg(p.angle)}, không cặp nào lấn vào nhau`] : ['bad', `Đã thử khối ở ${deg(p.angle)}, KHÔNG đạt`] : ['', 'Chưa hỏi góc nào'])],
-    ['pathCoverage', 'Cả đoạn', cover[0], sweep ? `${cover[1]}, từ ${deg(sweep.from)} tới ${deg(sweep.to)}${sweep.unverified ? `. Còn ${sweep.unverified} khoảng chưa xác minh` : ''}` : cover[1]],
+    ['pathCoverage', 'Cả đoạn', cover[0], r ? `${cover[1]}, từ ${deg(r.from)} tới ${deg(r.to)}${r.unverified ? `. Còn ${r.unverified} khoảng chưa xác minh` : ''}${done() ? '' : ' (phép quét ghi cùng lời duyệt)'}` : cover[1]],
     ['commandSource', 'Góc lấy từ đâu', '', p ? SOURCE[s.commandSource] : 'Chưa hỏi góc nào'],
     ['physicallyMeasured', 'Đo trên vật thật', '', s.physicallyMeasured === true ? 'CAD3D khai là có; ứng dụng này không có phép đo nào' : 'Không. Chưa có phép đo thật nào'],
   ];
   return [h('h2', { textContent: 'Đã kiểm tới đâu' }),
-    grid('mo-level-list', ['Việc', 'Kết quả'], rows.map(([id, name, tone, text]) => h('tr', { data: { level: id, value: String(id === 'pathCoverage' ? sweep?.coverage ?? 'none' : s[id] ?? null) } }, h('td', { textContent: name }), h('td', { className: tone, textContent: text })))),
+    grid('mo-level-list', ['Việc', 'Kết quả'], rows.map(([id, name, tone, text]) => h('tr', { data: { level: id, value: String(id === 'pathCoverage' ? r?.coverage ?? 'none' : s[id] ?? null) } }, h('td', { textContent: name }), h('td', { className: tone, textContent: text })))),
     p?.notChecked.length > 0 && h('details', {}, h('summary', { textContent: 'CAD3D nói rõ là chưa kiểm' }), h('ul', { id: 'mo-not-checked' }, ...p.notChecked.map((t) => h('li', { textContent: t }))))];
 }
+
+let scanning = null;
+/** Hỏi CAD3D tới khi quét xong. Mô hình đổi, rời trang hay bấm Dừng thì không nhận kết quả của phép quét đó nữa. */
+async function scan() {
+  if (busy) return;
+  // Đang chọn lịch bước thì ô góc bị ẩn: quét cả khoảng của trục dẫn, không dùng số người dùng không thấy.
+  const { min, max } = card.motion.driver;
+  const [project, { from, to }] = [card.id, plan().kind === 'range' ? span() : { from: min, to: max }];
+  const body = { project, contentHash: card.contentHash, from, to };
+  const mine = { stop: false };
+  scanning = mine;
+  busy = 'sweep'; sweep = null; route();
+  for (let going = true; going;) {
+    const said = (await send('/api/sweep', body))?.sweep ?? null;
+    going = ['waiting', 'running'].includes(said?.state);
+    if (scanning !== mine) {
+      if (mine.stop && going) await request('/api/sweep', { project, scan: said.id, cancel: true }).catch(() => {});
+      return;
+    }
+    sweep = said; // null là mất liên lạc hoặc bị từ chối: không giữ tiến độ cũ
+    body.scan = said?.id;
+    if (going) route();
+  }
+  scanning = null; busy = '';
+  if (card) { route(); pose(); }
+}
+/** Bỏ phép quét. CAD3D dùng chung một phép quét cho cùng nội dung, nên chỉ bảo nó dừng khi người dùng bấm Dừng hoặc mô hình đã đổi. */
+function dropScan(stop) { if (scanning) { scanning.stop = stop; scanning = null; busy = ''; } sweep = null; }
+const done = () => (sweep?.state === 'done' ? sweep : null);
 
 /** Chỉ nhận kết quả của đúng mô hình đang mở. Mô hình đổi trong lúc chờ thì bỏ. */
 async function run(what, url, body, keep) {
@@ -136,11 +167,14 @@ function stretches({ angles, faults }) {
 const tiny = (v) => (v === null ? 'không cho biết' : v === 0 ? '0 mm' : `${v.toExponential(1)} mm`);
 const about = ({ schedule: s }) => { const last = s.samples.at(-1); return `Lịch bước thử, ${s.samples.length} mẫu, ${Math.abs(last.step - s.samples[0].step)} bước, ${s.stepsPerTurn} bước mỗi vòng, chiều ${s.direction === 1 ? 'thuận' : 'nghịch'}, gốc ${deg(s.homeDeg)}, dài ${number(last.tUs / 1e6)} giây. Đây là lệnh, không phải phản hồi đo được. SHA-256 `; };
 
+let shownFor = null; // mô hình mà các ô góc đang nói về
 function route() {
   const { driver } = card.motion;
   const canSweep = Boolean(state.workshop.motion?.canSweep);
   paint($('mo-route'), [card.id, card.contentHash, path?.id, busy, driver, canSweep], () => {
-    const kept = span();
+    const { min, max } = driver;
+    const kept = shownFor === card.id ? span() : { from: min, to: max, step: 1 }; // mô hình khác thì khoảng góc khác
+    shownFor = card.id;
     const was = plan();
     const field = (id, label, value) => h('label', {}, label, h('input', { id, type: 'number', step: 'any', value }));
     const bad = path ? stretches(path) : [];
@@ -156,7 +190,8 @@ function route() {
       h('label', {}, 'Góc lấy từ ', kind), boxes.range, boxes.steps,
       h('div', { className: 'row' },
         h('button', { type: 'button', id: 'mo-path', className: 'primary', disabled: Boolean(busy), textContent: busy === 'path' ? 'Đang tính' : 'Tính hành trình', onclick: () => run('path', '/api/path', plan().kind === 'steps' ? { schedule: plan() } : span(), ({ path: p }) => { path = p; }) }),
-        canSweep && h('button', { type: 'button', id: 'mo-sweep', disabled: Boolean(busy), textContent: busy === 'sweep' ? 'Đang kiểm' : 'Kiểm va chạm cả đoạn', onclick: () => run('sweep', '/api/sweep', { from: span().from, to: span().to }, ({ sweep: r }) => { sweep = r; }) }),
+        canSweep && h('button', { type: 'button', id: 'mo-sweep', disabled: Boolean(busy), textContent: busy === 'sweep' ? 'Đang kiểm' : 'Kiểm va chạm cả đoạn', onclick: scan }),
+        busy === 'sweep' && h('button', { type: 'button', id: 'mo-sweep-stop', textContent: 'Dừng kiểm', onclick: () => { dropScan(true); route(); pose(); } }),
         path && h('a', { id: 'mo-csv', className: 'button', href: `/hanh-trinh/${path.id}.csv`, textContent: 'Tải CSV' }),
         path?.schedule && h('a', { id: 'mo-schedule', className: 'button', href: `/hanh-trinh/${path.id}.json`, textContent: 'Tải lịch góc' })),
       path && h('p', { id: 'mo-path-say', data: { model: path.model, count: path.angles.length }, textContent: `${path.angles.length} góc do CAD3D giải, mô hình ${short(path.model)}. Sai số còn lại lớn nhất ${tiny(path.residual)}.` }),
@@ -168,18 +203,56 @@ function route() {
       path && grid('mo-travel', ['Đầu đo', ...AXES.map((a) => `Hành trình ${a}, mm`)], path.probes.map((x) => h('tr', { data: { probe: x.id } }, h('td', { textContent: x.name }), ...[0, 1, 2].map((i) => { const all = x.points.filter(Boolean).map((q) => q[i]); const v = all.length ? Math.max(...all) - Math.min(...all) : null; return h('td', { className: 'num', data: { exact: v === null ? '' : String(v) }, textContent: mm(v) }); }))), [1, 2, 3]),
       path && h('details', {}, h('summary', { textContent: 'Bảng số' }), grid('mo-table', ['Góc', ...path.probes.flatMap((x) => moving(x.points).map((i) => `${x.name} ${AXES[i]}`))], path.angles.map((g, k) => h('tr', {}, h('td', { textContent: deg(g) }), ...path.probes.flatMap((x) => moving(x.points).map((i) => h('td', { className: 'num', textContent: mm(x.points[k]?.[i]) })))))))];
   });
-  paint($('mo-collision'), [card.contentHash, sweep, canSweep], () => [
-    h('h2', { textContent: 'Va chạm trên cả đoạn' }),
-    !canSweep ? h('p', { textContent: 'Bản CAD3D này chưa kiểm được va chạm giữa hai góc.' }) : !sweep ? h('p', { textContent: 'Chưa kiểm. Hai góc đầu cuối sạch không có nghĩa là ở giữa cũng sạch.' })
-      : [h('p', { id: 'mo-coverage', data: { coverage: sweep.coverage, unverified: String(sweep.unverified), model: sweep.model }, className: COVER[sweep.coverage][0], textContent: `${COVER[sweep.coverage][1]}, từ ${deg(sweep.from)} tới ${deg(sweep.to)}.${sweep.unverified ? ` Còn ${sweep.unverified} khoảng chưa xác minh.` : ''}` }),
-        sweep.pairs.length ? h('ul', { id: 'mo-pairs', className: 'log' }, ...sweep.pairs.map((c) => h('li', { data: { pair: c.between.join(' '), state: c.state, witness: String(c.witness) } }, h('b', { textContent: c.between.join(' và ') }), ': ', h('span', { className: PAIR[c.state][0], textContent: PAIR[c.state][1] }),
-          c.intervals.length ? `, nghi trong ${c.intervals.map(([a, b]) => `${deg(a)} tới ${deg(b)}`).join('; ')}` : '', c.witness !== null && [`, thấy ở ${deg(c.witness)} `, toAngle(c.witness)]))) : h('p', { textContent: 'Không cặp nào được báo.' })],
-  ]);
+  paint($('mo-collision'), [card.contentHash, sweep, canSweep], () => [h('h2', { textContent: 'Va chạm trên cả đoạn' }), ...collision(canSweep)]);
+  files();
+}
+function collision(canSweep) {
+  if (!canSweep) return [h('p', { textContent: 'Bản CAD3D này chưa kiểm được va chạm giữa hai góc.' })];
+  if (!sweep) return [h('p', { textContent: 'Chưa kiểm. Hai góc đầu cuối sạch không có nghĩa là ở giữa cũng sạch.' })];
+  if (sweep.state !== 'done') {
+    const going = ['waiting', 'running'].includes(sweep.state);
+    return [h('p', { id: 'mo-scanning', data: { state: sweep.state }, className: going ? '' : 'bad', textContent: going ? `Đang quét từ ${deg(sweep.from)} tới ${deg(sweep.to)}, xong ${Math.floor(sweep.progress * 100)}%. Chưa có kết luận nào.` : `Phép quét ${sweep.state === 'canceled' ? 'đã bị dừng' : 'hỏng'}, không có kết luận.${sweep.why ? ` ${sweep.why}` : ''}` })];
+  }
+  const { pairs, pairsInAll } = sweep;
+  // Hở thì gộp lại một dòng; chỗ đáng xem mới kể từng cặp.
+  const [clear, worth] = [pairs.filter((c) => c.state === 'apart'), pairs.filter((c) => c.state !== 'apart')];
+  const gaps = clear.map((c) => c.gap).filter((v) => v !== null);
+  const names = new Map(card.motion.joints.map((j) => [j.id, j.name]));
+  return [
+    h('p', { id: 'mo-coverage', data: { coverage: sweep.coverage, unverified: String(sweep.unverified), model: sweep.model }, className: COVER[sweep.coverage][0], textContent: `${COVER[sweep.coverage][1]}, từ ${deg(sweep.from)} tới ${deg(sweep.to)}.${sweep.unverified ? ` Còn ${sweep.unverified} khoảng chưa xác minh, tổng ${number(sweep.unverifiedDegrees)}°.` : ''}${sweep.wholeRange ? '' : ' Đây chưa phải cả hành trình của trục dẫn.'}` }),
+    sweep.withoutSolid.length > 0 && h('p', { className: 'bad', textContent: `Không có khối để thử: ${sweep.withoutSolid.join(', ')}.` }),
+    sweep.gaps > 0 && h('p', { className: 'bad', textContent: `Có ${sweep.gaps} đoạn cơ cấu không có tư thế, nên không thử được khối ở đó.` }),
+    ...sweep.over.map((j) => h('p', { className: 'bad', data: { over: j.joint } }, `${names.get(j.joint) ?? j.joint} vượt giới hạn`, j.at !== null && [`, từ ${deg(j.at)} `, toAngle(j.at)])),
+    worth.length > 0 && h('ul', { id: 'mo-pairs', className: 'log' }, ...worth.map((c) => h('li', { data: { pair: c.between.join(' '), state: c.state, witness: String(c.witness) } }, h('b', { textContent: c.between.join(' và ') }), ': ', h('span', { className: PAIR[c.state][0], textContent: PAIR[c.state][1] }),
+      c.intervals.length > 0 && `, ${c.state === 'overlap' ? 'lấn trong khoảng' : 'chưa chứng minh được ở'} ${c.intervals.map(([a, b]) => `${deg(a)} tới ${deg(b)}`).join('; ')}`, c.shared !== null && `, phần chung ${number(c.shared)} mm³`, c.witness !== null && [`, thấy ở ${deg(c.witness)} `, toAngle(c.witness)]))),
+    clear.length > 0 && h('p', { id: 'mo-clear', data: { count: String(clear.length), gap: gaps.length ? String(Math.min(...gaps)) : '' }, textContent: `${clear.length} trên ${pairsInAll} cặp đã chứng minh tách rời ở mọi góc${gaps.length ? `, khe ít nhất ${mm(Math.min(...gaps))} mm` : ''}.` }),
+    pairs.length < pairsInAll && h('p', { textContent: `CAD3D mới trả ${pairs.length} cặp xấu nhất trong ${pairsInAll} cặp.` }),
+    h('p', { className: 'hint', textContent: 'Xét khối danh nghĩa trên khớp lý tưởng, chưa có dung sai, độ rơ hay biến dạng. Không phải kết luận an toàn khi vận hành.' })];
+}
+
+/** Hồ sơ hành trình: chỉ của mốc đã duyệt. Mỗi tệp STEP là một tư thế, hành trình nằm ở bảng số. */
+function files() {
+  if (!state.workshop.motion?.canPack) return;
+  const signed = card.revisions.filter((r) => r.approval.status === 'approved');
+  paint($('mo-travel-files'), [card.id, card.contentHash, signed.map((r) => r.id), busy, packed], () => {
+    const at = $('mo-steps')?.value ?? '0; 90; 180; 270';
+    const chosen = $('mo-revision')?.value;
+    const pick = h('select', { id: 'mo-revision', ariaLabel: 'Mốc' }, ...signed.toReversed().map((r) => h('option', { value: r.id, textContent: `${r.id} ${r.name}`, selected: r.id === chosen })));
+    const steps = h('input', { id: 'mo-steps', value: at });
+    // Dấu phẩy là dấu thập phân của người Việt, nên các góc cách nhau bằng chấm phẩy.
+    const angles = () => steps.value.split(';').map((x) => x.trim()).filter(Boolean).map((x) => (/^-?\d+([.,]\d+)?$/.test(x) ? Number(x.replace(',', '.')) : null));
+    return [h('h2', { textContent: 'Hồ sơ hành trình' }),
+      ...(signed.length ? [
+        h('p', { className: 'hint', textContent: 'Bảng vị trí và sai số ở từng độ, kết quả quét cả hành trình, và ở mỗi góc chọn dưới đây một tệp STEP. Một tệp STEP chỉ giữ đúng một tư thế.' }),
+        h('div', { className: 'row' }, pick, h('label', {}, 'STEP ở các góc, độ ', steps), h('button', { type: 'button', id: 'mo-pack', disabled: Boolean(busy), textContent: busy === 'pack' ? 'Đang quét và xuất' : 'Xuất hồ sơ hành trình', onclick: () => run('pack', '/api/travel', { revision: pick.value, steps: angles() }, ({ travel }) => { packed = travel; }) })),
+      ] : [h('p', { textContent: 'Chưa có mốc nào đã duyệt. Duyệt và lưu mốc ở trang Tham số trước.' })]),
+      packed && h('p', { id: 'mo-packed', data: { sha: packed.sha256, revision: packed.revision }, className: packed.verdict[0] }, `Đã xuất ${packed.revision}: ${packed.verdict[1]}. `, h('a', { href: `#/kiem-ho-so/${packed.sha256.slice(0, 16)}`, textContent: 'Xem kết quả kiểm' }), h('div', {}, 'Tệp nằm ở ', h('code', { textContent: packed.file })))];
+  });
 }
 const toAngle = (angle) => h('button', { type: 'button', textContent: 'Tới góc này', data: { goto: String(angle) }, onclick: () => go(angle) });
 
 function none(id) {
-  for (const part of ['mo-body', 'mo-route', 'mo-collision', 'mo-levels']) $(part).hidden = true;
+  for (const part of ['mo-body', 'mo-route', 'mo-collision', 'mo-travel-files', 'mo-levels']) $(part).hidden = true;
   const p = state.workshop.projects.find((x) => x.id === id && x.parametric);
   const can = state.workshop.motion;
   paint($('mo-head'), [p?.id, p?.motion, can, state.workshop.readAt === null], () => {
@@ -192,12 +265,13 @@ const troubles = (m) => m?.problems.length > 0 && h('ul', { id: 'mo-problems', c
 
 export function show(now, view, id) {
   state = now;
-  if (view !== 'motion') { walk?.stop(); card = null; return; }
+  if (view !== 'motion') { walk?.stop(); dropScan(false); card = null; return; }
   const p = now.workshop.projects.find((x) => x.id === id && x.motion?.ready);
-  if (!p) { walk?.stop(); card = null; none(id); return; }
+  if (!p) { walk?.stop(); dropScan(false); card = null; none(id); return; }
   card = p;
   for (const part of ['mo-body', 'mo-route', 'mo-collision', 'mo-levels']) $(part).hidden = false;
-  if (poses.open({ project: p.id, contentHash: p.contentHash, line: seen.line })) { path = null; sweep = null; }
+  $('mo-travel-files').hidden = !now.workshop.motion?.canPack;
+  if (poses.open({ project: p.id, contentHash: p.contentHash, line: seen.line })) { path = null; packed = null; dropScan(true); }
   poses.online(live());
   const m = p.motion;
   paint($('mo-head'), [p.name, p.id, p.contentHash, p.approval, m, p.page], () => h('section', { className: 'card' },

@@ -43,7 +43,7 @@ export async function shown(page, o) {
 export async function approve(page, name) {
   const [cad] = await Promise.all([context.waitForEvent('page'), page.click('#pm-review')]);
   try {
-    await cad.locator('#approval-state[data-state="pending"], #approval-state[data-state="stale"]').waitFor({ timeout: 30000 });
+    await cad.locator('#approval-state[data-state="pending"], #approval-state[data-state="stale"]').waitFor({ timeout: 120000 }); // có khớp thì CAD3D quét cả hành trình trước khi cho duyệt
     // Người duyệt phải thấy đúng nội dung mà ứng dụng đang hiện, kể cả hình của nó.
     assert.equal(await cad.locator('#approval-hash').innerText(), await page.locator('#pm-head [data-fact="Mã nội dung"]').innerText());
     await cad.locator('#dialog img').waitFor({ timeout: 30000 });

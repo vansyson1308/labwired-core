@@ -2,6 +2,9 @@
 // Chỗ duy nhất của phép thử biết CAD3D gọi tên các trường chuyển động là gì, theo docs/round9-contract.json
 // của cad3d (hsa.motion/v1, hsa.motion-result/v1). Đổi tên, không đổi số: mọi số đi qua đây nguyên vẹn, để
 // dong-hoc/ chấm đúng thứ CAD3D trả về. Thiếu trường nào thì để thiếu cho bộ kiểm bắt, không điền thay.
+import { readFileSync, statSync } from 'node:fs';
+import { unzip } from './mo-hinh.mjs';
+
 export const TOOL = { solve: 'cad_motion_solve', scan: 'cad_motion_scan', export: 'cad_motion_export' };
 /** Nhiều nhất một câu hỏi: có phép đặt thì 24 tư thế một trang. */
 export const PAGE = { poses: 100, transforms: 24 };
@@ -59,7 +62,62 @@ export const WRONG = {
   'dat-lech-cho': { change: edit((j, m) => { m.occurrences.truotB.place = [{ translate: [0, 5, 0] }]; }), codes: ['placement_off'], stands: true },
 };
 
-// Hai phần này CAD3D mới đặt tên, chưa có hình dạng cuối. Tới lúc có thì viết ở đây; trước đó thì HỎNG, không bỏ qua.
-const later = (what) => () => { throw new Error(`Chưa ghép với docs/round9-contract.json của CAD3D: ${what}`); };
-export const scan = later('quét cả đoạn');
-export const exportPose = later('xuất STEP ở một góc');
+/** Hỏi tới khi phép quét xong. Quét không ghi gì, nên hỏi bao nhiêu lần cũng được. */
+async function scanned(one, args) {
+  let a = await one.call(TOOL.scan, { ...args, limit: 100, waitSeconds: 20 });
+  while (['waiting', 'running'].includes(a.scan.state)) a = await one.call(TOOL.scan, { project: args.project, scan: a.scan.id, limit: 100, waitSeconds: 20 });
+  if (a.scan.state !== 'done') throw new Error(`Phép quét ${a.scan.state}: ${a.scan.why}`);
+  return a;
+}
+const KET = { clear: 'apart', contact: 'contact', touching: 'contact', inconclusive: 'inconclusive', overlap: 'overlap' };
+/**
+ * Lời khai va chạm trên một đoạn, theo dạng mà dong-hoc/kiem.py đọc. `coverage` của CAD3D nói về cả khoảng của
+ * trục dẫn, nên một đoạn ngắn luôn là "partial"; ở đây hỏi về đúng đoạn đã quét: không còn khoảng, góc hay chi
+ * tiết nào bỏ ngỏ thì mới là đã phủ. Câu trả lời gốc giữ nguyên ở `goc`.
+ */
+export async function scan(one, o, tu, den) {
+  const { result: r, scan: { seconds } } = await scanned(one, { project: o.project, contentHash: o.contentHash, from: tu, to: den });
+  const khoang = (p) => (p.overlaps.length ? p.overlaps.map((x) => [x.first[0], x.last[1]]) : p.intervals.filter((x) => x.status === 'inconclusive').map((x) => [x.from, x.to]));
+  return {
+    model: r.contentHash, tu: r.from, den: r.to, giay: seconds, chua_xac_minh: r.unproved.intervals,
+    pathCoverage: r.unproved.intervals === 0 && !r.noPose.length && !r.withoutSolid.length ? 'continuous' : 'inconclusive',
+    cap: r.pairs.map((p) => ({ giua: [p.a, p.b], ket_luan: KET[p.status], khoang: khoang(p), goc_chung_kien: p.overlaps[0]?.witness ?? p.touches?.at ?? null, chung_mm3: p.overlaps[0]?.sharedMm3 ?? null, khe_it_nhat_mm: p.gapAtLeastMm })),
+    so_cap: r.counts.pairs, goc: r,
+  };
+}
+
+/** Xuất hành trình: gói, manifest, và mỗi góc trong `steps` một STEP kèm lời khai của gói về nó. Gói phải chờ quét xong. */
+export async function pack(one, o, { revision, steps, diagnostic }) {
+  const args = { project: o.project, contentHash: o.contentHash, ...(diagnostic ? { diagnostic } : { revision, steps }) };
+  let a;
+  while (!a) {
+    try { a = await one.call(TOOL.export, args); } catch (error) {
+      if (!/"scan_running"/.test(error.body ?? '')) throw error;
+      await scanned(one, { project: o.project, contentHash: o.contentHash, ...(revision && { revision }) });
+    }
+  }
+  const zip = readFileSync(a.artifact.file);
+  const files = new Map(unzip(zip));
+  const read = (name) => JSON.parse(files.get(name).toString('utf8'));
+  const m = read('manifest.json');
+  // Gói không ghi giờ xuất, để xuất lại ra đúng từng byte. Giờ ở đây là giờ tệp xuất hiện trên đĩa.
+  const luc = statSync(a.artifact.file).mtime.toISOString();
+  return {
+    zip, files, manifest: m, sha256: a.artifact.sha256, states: a.states, label: a.label, approval: a.approval,
+    // Bảng tư thế trong gói ghi trạng thái chung ở manifest, không ghi lại ở từng góc.
+    poses: () => read('poses.json').poses.map((p) => ({ ...pose({ contentHash: m.contentHash, of: m.revision, mechanism: { solver: m.solver }, states: m.states }, p), kinematicSolved: m.states.kinematicSolved })), scan: read('scan.json'),
+    steps: m.poses.map((p) => ({ angle: p.angle, step: files.get(p.file), label: { goc: p.angle, model: m.contentHash, revision: m.revision, version: m.approval?.designVersion, luc, sha256: m.files.find((f) => f.path === p.file)?.sha256, tep: p.file } })),
+  };
+}
+
+/** Ý định của lỗ trong bài (lo.mjs) thành khối `requirements` của mô hình. */
+export const withIntent = (model, wanted) => (wanted.length ? {
+  ...model,
+  requirements: { schema: 'hsa.requirements/v1', holes: Object.fromEntries(wanted.map((w, i) => [`doi${i + 1}`, {
+    part: 'tam', kind: w.loai === 'ranh' ? 'slot' : 'through_hole', count: w.so, diameter: { mm: w.duongKinh ?? w.rong },
+    ...(w.dai && { length: { mm: w.dai } }), ...(w.tam && { at: w.tam.map(([x, y]) => [{ mm: x }, { mm: y }, 0]) }), ...(w.mepNhoNhat && { edge: { mm: w.mepNhoNhat } }),
+  }])) },
+} : model);
+/** Những mã mà hợp đồng dành cho từng cách làm sai trong lo.mjs. */
+export const HOLE_WRONG = { 'hai-mui-mot-cho': ['hole_count_wrong'], 'khoan-chua-thung': ['hole_not_through'], 'ho-ra-mep': ['hole_breaks_edge'], 'thanh-mong': ['wall_too_thin'], 'hai-lo-an-nhau': ['holes_merged'], 'sai-duong-kinh': ['hole_diameter_wrong'], 'lech-tam': ['hole_misplaced'] };
+export const intentOf = (o) => ({ status: o.status, states: Object.values(o.evaluation.requirements?.holes ?? {}).map((r) => r.state), codes: (o.evaluation.problems ?? []).filter((p) => p.object?.kind === 'requirement').map((p) => p.code), through: o.evaluation.parts[0].measures.throughHoles, volume: o.evaluation.parts[0].measures.volumeMm3 });

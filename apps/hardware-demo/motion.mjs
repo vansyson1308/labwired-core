@@ -7,13 +7,17 @@ import { Problem } from './problem.mjs';
 
 export const SCHEMA = 'hsa.motion/v1';
 export const RESULT = 'hsa.motion-result/v1';
-export const TOOL = { solve: 'cad_motion_solve', scan: 'cad_motion_scan' };
+export const SCAN = 'hsa.motion-scan/v1';
+export const TOOL = { solve: 'cad_motion_solve', scan: 'cad_motion_scan', export: 'cad_motion_export' };
 export const NEEDED = { schema: `chuyển động theo ${SCHEMA}`, solve: `công cụ ${TOOL.solve}` };
 /** Số góc nhiều nhất cho một hành trình trên trang: từng phần tư độ của một vòng, cộng góc cuối. */
 export const MAX_ANGLES = 1441;
 /** Số tư thế nhiều nhất CAD3D trả trong một trang. */
 export const BATCH = 100;
 const JOINTS = ['fixed', 'revolute', 'prismatic', 'pin_in_slot'];
+/** Cách CAD3D nói về một cặp trên cả đoạn. Chỉ "clear" là đã chứng minh tách rời. */
+const PAIR = { overlap: 'overlap', inconclusive: 'inconclusive', touching: 'touching', contact: 'declared', clear: 'apart' };
+const SCANNING = ['waiting', 'running', 'done', 'canceled', 'failed'];
 const CONTACT = { overlapping: 'overlap', touching: 'contact', apart: 'apart' };
 const COVERAGE = ['continuous', 'partial', 'sampled', 'none'];
 const SOURCE = ['request', 'test', 'firmware', 'measured'];
@@ -27,14 +31,14 @@ const isPoint = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFi
 const words = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 20).map((x) => x.slice(0, 300)) : []);
 const one = (v, all) => (all.includes(v) ? v : 'unknown');
 
-/** @returns {{there: boolean, ok: boolean, missing: string[], canSweep: boolean}} `there` là CAD3D có khai chuyển động; không có thì không phải lỗi. */
+/** @returns {{there: boolean, ok: boolean, missing: string[], canSweep: boolean, canPack: boolean}} `there` là CAD3D có khai chuyển động; không có thì không phải lỗi. */
 export function readMotionAbility(can) {
   const said = list(can?.projectKinds).find((x) => x.kind === 'parametric')?.motion;
   const there = Boolean(said) && typeof said === 'object';
   const tools = new Set(list(can?.tools).map((t) => t.name));
   const has = { schema: said?.schema === SCHEMA && said?.result === RESULT, solve: tools.has(TOOL.solve) };
   const missing = there ? Object.keys(NEEDED).filter((k) => !has[k]) : [];
-  return { there, ok: there && !missing.length, missing, canSweep: tools.has(TOOL.scan) };
+  return { there, ok: there && !missing.length, missing, canSweep: tools.has(TOOL.scan), canPack: tools.has(TOOL.export) };
 }
 
 const problem = (p) => ({ code: text(p.code, 60) ?? 'unknown', severity: p.severity === 'error' ? 'error' : 'caution', path: text(p.path, 300), reason: text(p.reason, 600) ?? '', remedy: text(p.remedy, 600), angle: num(p.details?.angle) });
@@ -57,6 +61,7 @@ export function readMotion(o) {
   return {
     solved: found.kinematicSolved === true, ready: driver !== null, freedom: whole(found.freedom?.withoutDriver), left: whole(found.freedom?.withDriver), joints, driver,
     probes: Object.entries(said.probes ?? {}).slice(0, 64).map(([id, p]) => ({ id, name: text(p?.title) ?? id, within: text(p?.in, 80) })),
+    seen: readSeen(o),
     problems: list(o.evaluation?.problems).filter((p) => MOVES.includes(p.object?.kind)).slice(0, 40).map(problem),
   };
 }
@@ -155,12 +160,44 @@ export function csvOf(path) {
   return `${[heads, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }
 
-/** CHƯA GHÉP: CAD3D mới đặt tên cad_motion_scan, dạng dưới đây là của máy chủ giả. Va chạm trên cả đoạn. Chỉ "continuous" mới nói được về khoảng giữa hai góc đã thử. */
-export function readSweep(s, { from, to, model }) {
-  if (s?.contentHash !== model || s.from !== from || s.to !== to) throw new Problem('mismatch', 'CAD3D trả lời cho đoạn khác hoặc mô hình khác. Đã bỏ câu trả lời đó.');
-  const said = one(s.pathCoverage, [...COVERAGE, 'inconclusive']);
-  const pairs = list(s.pairs).map((c) => ({ between: words(c.between), state: one(c.state, ['overlap', 'contact', 'apart', 'inconclusive']), intervals: (Array.isArray(c.intervals) ? c.intervals : []).filter((i) => Array.isArray(i) && i.length === 2 && i.every(Number.isFinite)), witness: num(c.witness) }));
-  const unverified = whole(s.unverifiedIntervals);
-  // Còn khoảng chưa xác minh, hoặc không nói còn bao nhiêu, thì không phải là đã chứng minh cho cả đoạn.
-  return { from, to, model, coverage: said === 'continuous' && (unverified !== 0 || pairs.some((c) => ['inconclusive', 'unknown'].includes(c.state))) ? 'inconclusive' : said, unverified, pairs };
+/**
+ * Một phép quét cả đoạn: đang chạy tới đâu, và khi xong thì từng cặp ra sao. Kết quả của mô hình khác,
+ * đoạn khác hay phép quét khác thì ném lỗi. `coverage` nói về đúng đoạn đã hỏi: chỉ "continuous" mới nói
+ * được về khoảng giữa hai góc đã thử, và chỉ khi không còn khoảng, chi tiết hay góc nào bị bỏ ngỏ.
+ */
+export function readSweep(a, { from, to, model, scan = null }) {
+  const [at, r] = [a?.scan, a?.result ?? null];
+  const need = (field, ok) => { if (!ok) throw new Problem('contract', `Câu trả lời của CAD3D không đúng ${SCAN}, ở ${field}. Đã bỏ câu trả lời đó.`); };
+  need('schema', a?.schema === RESULT);
+  need('scan', typeof at?.id === 'string' && SCANNING.includes(at.state) && Number.isFinite(at.progress));
+  const same = (x) => x.contentHash === model && x.from === from && x.to === to;
+  const other = () => { throw new Problem('mismatch', 'CAD3D trả lời cho đoạn khác hoặc mô hình khác. Đã bỏ câu trả lời đó.'); };
+  if (a.contentHash !== model || !same(at) || (scan && at.id !== scan)) other();
+  const now = { id: at.id, state: at.state, progress: Math.min(1, Math.max(0, at.progress)), why: text(at.why, 600), from, to, model };
+  if (at.state !== 'done') return now;
+  need('result.schema', r?.schema === SCAN);
+  if (!same(r)) other();
+  need('result.pairs', Array.isArray(r.pairs) && r.pairs.every((p) => typeof p?.a === 'string' && typeof p.b === 'string' && p.status in PAIR && Array.isArray(p.overlaps) && p.overlaps.every((o) => [o?.first, o?.last].every((x) => Array.isArray(x) && x.length === 2 && x.every(Number.isFinite)) && Number.isFinite(o.witness)) && Array.isArray(p.intervals)));
+  need('result.unproved', whole(r.unproved?.intervals) !== null && Number.isFinite(r.unproved.degrees));
+  need('result.counts', whole(r.counts?.pairs) !== null && whole(r.counts.inconclusive) !== null);
+  for (const k of ['noPose', 'withoutSolid', 'joints', 'notChecked']) need(`result.${k}`, Array.isArray(r[k]));
+  const open = r.unproved.intervals || r.noPose.length || r.withoutSolid.length || r.counts.inconclusive || r.pairs.some((p) => p.status === 'inconclusive');
+  return {
+    ...now, coverage: open ? 'inconclusive' : 'continuous', wholeRange: r.wholeRange === true, unverified: r.unproved.intervals, unverifiedDegrees: r.unproved.degrees, pairsInAll: r.counts.pairs, scanner: text(r.scanner, 40),
+    withoutSolid: words(r.withoutSolid), gaps: r.noPose.length, notChecked: words(r.notChecked),
+    pairs: r.pairs.map((p) => ({
+      between: [p.a, p.b], state: PAIR[p.status], gap: num(p.gapAtLeastMm), shared: num(p.overlaps[0]?.sharedMm3), witness: num(p.overlaps[0]?.witness ?? p.touches?.at),
+      // CAD3D cho chỗ bắt đầu và chỗ hết lấn dưới dạng hai góc kẹp hai bên. Lấy mép ngoài để không nói hẹp hơn thật.
+      // Còn bỏ ngỏ thì nói bỏ ngỏ ở đâu.
+      intervals: p.overlaps.length ? p.overlaps.map((o) => [o.first[0], o.last[1]]) : p.intervals.filter((i) => i.status === 'inconclusive' && Number.isFinite(i.from) && Number.isFinite(i.to)).map((i) => [i.from, i.to]),
+    })),
+    over: r.joints.filter((j) => j?.bounds === 'past').map((j) => ({ joint: text(j.joint, 80), at: num(j.detail?.at) })),
+  };
+}
+
+/** Phép quét mà người duyệt đã thấy, ghi cùng lời duyệt; null là chưa duyệt đúng nội dung này, hoặc không có. */
+export function readSeen(o) {
+  const { state, contentHash, path } = o?.approval ?? {};
+  if (state !== 'approved' || contentHash !== o.contentHash || !path || ![path.from, path.to].every(Number.isFinite) || whole(path.unprovedIntervals) === null) return null;
+  return { from: path.from, to: path.to, coverage: path.coverage === 'continuous' && path.unprovedIntervals === 0 ? 'continuous' : 'inconclusive', unverified: path.unprovedIntervals, verdict: PAIR[path.verdict] ?? 'unknown' };
 }

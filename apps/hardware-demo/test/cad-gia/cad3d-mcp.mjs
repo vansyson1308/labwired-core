@@ -63,7 +63,17 @@ const answers = {
       mechanism: { solver: 'gia', ...p.evaluation.motion, joints: [{ id: 'r', type: 'revolute', unit: 'deg', min: null, max: null, between: ['khung', 'rotor'] }, { id: 's', type: 'prismatic', unit: 'mm', min: 0, max: 30, between: ['khung', 'truotA'] }] },
       states: { kinematicSolved: solved, geometryVerified: Boolean(a.geometry) && poses.every((x) => x.geometry?.clear), pathCoverage: 'none', commandSource: 'request', physicallyMeasured: false }, ...p.fake?.answer };
   },
-  cad_motion_scan: async (a) => { const p = await moving(a); return { contentHash: p.contentHash, from: a.from, to: a.to, pathCoverage: 'sampled', unverifiedIntervals: 3, pairs: [{ between: ['p', 'q'], state: 'overlap', intervals: [[88, 92]], witness: 90 }], ...p.fake?.sweep }; },
+  cad_motion_scan: async (a) => {
+    if (a.cancel) return { schema: 'hsa.motion-result/v1', scan: { id: a.scan, state: 'canceled', progress: 0 }, result: null };
+    const p = await moving(a);
+    const [from, to] = a.scan ? a.scan.split('-').slice(1).map(Number) : [a.from, a.to];
+    const at = { id: `s-${from}-${to}`, contentHash: p.contentHash, from, to, seconds: 0, why: null };
+    // Lần hỏi đầu còn đang quét, hỏi tiếp bằng mã thì xong.
+    const done = Boolean(a.scan);
+    return { schema: 'hsa.motion-result/v1', project: p.project, version: p.version, contentHash: p.contentHash, isDraft: true, scan: { ...at, state: done ? 'done' : 'running', progress: done ? 1 : 0.4 },
+      result: done ? { schema: 'hsa.motion-scan/v1', scanner: 'gia', contentHash: p.contentHash, from, to, driverRange: [0, 360], wholeRange: from === 0 && to === 360, coverage: 'partial', verdict: 'overlap', counts: { pairs: 1, clear: 0, contact: 0, touching: 0, inconclusive: 0, overlap: 1 }, unproved: { intervals: 3, degrees: 0.01 }, noPose: [], withoutSolid: [], joints: [], problems: [], notChecked: NOT_CHECKED,
+        pairs: [{ a: 'p', b: 'q', status: 'overlap', gapAtLeastMm: null, overlaps: [{ first: [88, 88.1], last: [91.9, 92], witness: 90, sharedMm3: 2 }], intervals: [], touches: null, unproved: { intervals: 3, degrees: 0.01 } }], ...p.fake?.sweep } : null };
+  },
   cad_capabilities: () => ({ workbench: { url, ...(read().kinds?.length && { modelUrl: `${url}model.html` }) }, tools: TOOLS.filter(can).map((name) => ({ name })), projectKinds: [{ kind: 'plate' }, ...(read().kinds ?? [])], workspace: { id: place }, dataFolder: dir, exportsFolder: join(dir, 'exports'), segmentTrace: { version: 1 }, lightTrace: { version: 1 }, contract: { schema: 'hsa.plate-approval/v1', version: 1, fieldOrigins: true, approvalInWorkbench: true, exportsApprovedOnly: true, linkedDrawing: true, imports: [] } }),
   cad_list_projects: () => ({ projects: read().projects.map(({ project, kind, name, version, contentHash }) => ({ project, kind, name, version, contentHash })) }),
   cad_open: ({ project }) => { const p = read().projects.find((x) => x.project === project) ?? refuse('notFound', 'Không có dự án này.'); return { savedAt: '2026-12-26T00:00:00Z', revisions: [], exports: [], recentChanges: [], ...p, approval: p.approval && { ...p.approval, page: `${url}model.html#project=${project}&approve=draft` } }; },

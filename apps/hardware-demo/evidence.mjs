@@ -19,7 +19,7 @@ export const MAX_PACKAGE = 32 * 1024 * 1024;
 export const MAX_TRACE = 64 * 1024;
 const MOST = 200; // số gói nhớ kết quả
 const HASH = /^[0-9a-f]{64}$/;
-const KINDS = { 'morph-one/package': 'digit', 'lightdock/package': 'lightdock', 'plate-studio/package': 'plate', 'cad3d-parametric/package': 'parametric' };
+const KINDS = { 'morph-one/package': 'digit', 'lightdock/package': 'lightdock', 'plate-studio/package': 'plate', 'cad3d-parametric/package': 'parametric', 'cad3d-parametric/motion': 'motion' };
 /** Câu trả lời có cấu trúc của `plate-studio verify GÓI [TRACE] --json`. Bản cũ chưa có thì đọc mã thoát như trước. */
 const ANSWER = 'cad3d.verify/v1';
 const SCHEMA = 'hardware-studio.evidence';
@@ -53,7 +53,7 @@ export function readManifest(zip) {
 export function readPackage(zip) {
   const m = readManifest(zip);
   const kind = KINDS[m.format];
-  if (!kind) bad('ZIP này không phải hồ sơ tấm, vỏ đèn, chữ số hay mô hình tham số của CAD3D.');
+  if (!kind) bad('ZIP này không phải hồ sơ tấm, vỏ đèn, chữ số, mô hình tham số hay hành trình của CAD3D.');
   const r = kind === 'plate' ? m.revision : { id: m.revision, contentHash: m.contentHash };
   const text = (v, most = 120) => (typeof v === 'string' ? v.slice(0, most) : null);
   const of = m.stand?.of;
@@ -65,10 +65,26 @@ export function readPackage(zip) {
   };
 }
 
+/** Phần hành trình mà verifier tự tính lại từ gói. Thiếu trường nào thì là null, cả câu trả lời bị bỏ. */
+function readTravel(m) {
+  const { scan } = m ?? {};
+  if (typeof m?.approved !== 'boolean' || !Number.isInteger(m.angles) || !Array.isArray(m.poses) || !m.poses.every(Number.isFinite)) return null;
+  return { approved: m.approved, angles: m.angles, steps: m.poses, scan: scan ? { from: scan.from, to: scan.to, coverage: scan.coverage, verdict: scan.verdict, unverified: scan.unproved?.intervals ?? null } : null };
+}
+const WAY = { clear: 'mọi cặp tách rời', contact: 'chỉ chạm trong vùng đã khai', touching: 'có cặp chạm nhau ngoài vùng đã khai', inconclusive: 'có đoạn chưa chứng minh được', overlap: 'CÓ CẶP LẤN VÀO NHAU' };
+/** Ba dòng của hồ sơ hành trình: gói có đúng với chính nó không, ai duyệt, và cả đoạn đã chứng minh tới đâu. */
+function travel(r, { approved, angles, steps, scan: s }) {
+  return [
+    ['Gói', 'good', `Đúng với chính nó. Giải lại ${angles} góc và quét lại từ đầu đều ra đúng những gì gói ghi. ${steps.length ? `${steps.length} tệp STEP, mỗi tệp đúng một tư thế, ở ${steps.map((g) => `${g}°`).join(', ')}.` : 'Không có tệp STEP nào.'}`],
+    ['Duyệt', approved ? 'good' : 'bad', approved ? `Ghi là mốc ${r.revision} đã được duyệt.` : 'CHẨN ĐOÁN, CHƯA ĐẠT. Nội dung này chưa được duyệt; chỉ dùng để tìm lỗi, không bàn giao.'],
+    ['Cả hành trình', r.geometryVerified ? 'good' : 'bad', !s ? 'Chưa quét.' : `Quét từ ${s.from}° tới ${s.to}°: ${WAY[s.verdict] ?? 'kết luận lạ'}. ${s.coverage === 'continuous' ? 'Đã chứng minh cho mọi góc ở giữa.' : `CHƯA chứng minh hết${s.unverified === null ? '' : `, còn ${s.unverified} khoảng`}.`}`],
+  ];
+}
+
 /** Từng dòng của mức xác nhận, dùng chung cho trang và báo cáo. */
 export function levels(r) {
-  const { trace: t } = r;
-  const rows = [['Hình học', r.geometryVerified ? 'good' : 'bad', r.geometryVerified ? 'Đạt. Mọi tệp trong gói cùng nói một khối danh nghĩa, khớp bảng số và manifest.' : `Không đạt: ${r.say}`]];
+  const { trace: t, motion: m } = r;
+  const rows = m ? travel(r, m) : [['Hình học', r.geometryVerified ? 'good' : 'bad', r.geometryVerified ? 'Đạt. Mọi tệp trong gói cùng nói một khối danh nghĩa, khớp bảng số và manifest.' : `Không đạt: ${r.say}`]];
   rows.push(['Trong kho này', r.cad === 'recorded' ? 'good' : '', {
     recorded: `Dự án ${r.project}, mốc ${r.revision}: kho ghi đúng gói này và mã nội dung trùng.`,
     'same-content': `Dự án ${r.project}, mốc ${r.revision} có cùng mã nội dung, nhưng kho không ghi lần xuất ra gói này.`,
@@ -82,13 +98,14 @@ export function levels(r) {
     none: ['', () => 'Tư thế do người xuất chọn theo mặt nạ, không lấy từ trace nào.'],
     unsupported: ['', () => 'Chưa hỗ trợ. Gói vỏ đèn chỉ có hình học, không ghi trace nào, nên không nói gì về đèn sáng hay tắt.'],
     plate: ['', () => 'Không áp dụng cho tấm.'],
+    moving: ['', () => 'Không áp dụng. Góc trong gói là số cho trước, không lấy từ firmware hay phép đo nào.'],
     still: ['', () => 'Không áp dụng. Mô hình tham số là cụm tĩnh, gói không ghi tín hiệu hay trace nào.'],
     unchecked: ['', () => 'Chưa xét, vì hình học của gói không đạt.'],
   }[r.traceStatus];
   rows.push(['Trace', trace[0], trace[1]()]);
   if (r.firmware) rows.push(['Chạy lại firmware', r.firmware.ok ? 'good' : 'bad', r.firmware.message]);
   if (t) rows.push(['Mã trace gốc', '', t.sha256]);
-  rows.push(['Cơ cấu thật', 'notice', 'Chưa kiểm: không có truyền động, lực, thời gian lật, dung sai hay bo thật.']);
+  rows.push(['Cơ cấu thật', 'notice', r.kind === 'motion' ? 'Chưa kiểm: đây là chuyển động lý tưởng của khối danh nghĩa. Không có lực, độ rơ, dung sai, động cơ hay phép đo nào.' : 'Chưa kiểm: không có truyền động, lực, thời gian lật, dung sai hay bo thật.']);
   return rows;
 }
 /**
@@ -96,17 +113,19 @@ export function levels(r) {
  * để hai bên nói cùng một điều về cùng một gói. Suy ra lúc đọc, nên kết quả cũ trên đĩa vẫn dùng được.
  */
 export function conclude(r) {
-  const traceState = { match: 'verified', mismatch: 'refused', missing: 'missing', none: 'none-named', unsupported: 'not-supported', plate: 'not-supported', still: 'not-supported', unchecked: 'not-checked' }[r.traceStatus] ?? 'not-checked';
+  const traceState = { match: 'verified', mismatch: 'refused', missing: 'missing', none: 'none-named', unsupported: 'not-supported', plate: 'not-supported', still: 'not-supported', moving: 'not-supported', unchecked: 'not-checked' }[r.traceStatus] ?? 'not-checked';
   const geometryVerified = r.geometryVerified === true;
   const traceVerified = { verified: true, refused: false }[traceState] ?? null;
   const open = !['verified', 'none-named', 'not-supported'].includes(traceState);
+  // Hồ sơ hành trình nguyên vẹn mà chưa duyệt, hoặc chưa chứng minh sạch cả hành trình, thì là chưa đủ, không phải đạt.
+  const way = r.motion && (r.motion.approved && geometryVerified ? 'PASS' : 'INCOMPLETE');
   return {
-    verdict: !geometryVerified || traceVerified === false ? 'FAIL' : open ? 'INCOMPLETE' : 'PASS',
+    verdict: way ? way : !geometryVerified || traceVerified === false ? 'FAIL' : open ? 'INCOMPLETE' : 'PASS',
     geometryVerified, traceVerified, traceState, notChecked: ['mechanism', 'observed-faces', 'author'],
   };
 }
 /** Một câu cho danh sách. */
-export const verdict = (r) => (!r.geometryVerified ? ['bad', 'gói không đạt'] : {
+export const verdict = (r) => (r.motion ? !r.motion.approved ? ['bad', 'dữ liệu chẩn đoán, CHƯA ĐẠT'] : r.geometryVerified ? ['good', 'hành trình lý tưởng đạt, đã chứng minh cả đoạn'] : ['notice', 'gói đúng, chưa chứng minh sạch cả hành trình'] : !r.geometryVerified ? ['bad', 'gói không đạt'] : {
   match: ['good', 'hình học đạt, trace khớp'], mismatch: ['bad', 'hình học đạt, trace KHÔNG khớp'], missing: ['notice', 'hình học đạt, chưa đối chiếu trace'],
   none: ['good', 'hình học đạt, không lấy từ trace'], unsupported: ['', 'hình học đạt, tín hiệu đèn chưa hỗ trợ đối chiếu'], plate: ['good', 'hình học đạt'], still: ['good', 'hình học danh nghĩa của cụm tĩnh đạt'],
 }[r.traceStatus]);
@@ -121,10 +140,13 @@ export function readAnswer(stdout, code, [pack, trace = null]) {
   if (j?.schema !== ANSWER || j.exitCode !== code || typeof j.geometryVerified !== 'boolean' || j.package?.sha256 !== pack || (j.trace?.sha256 ?? null) !== trace || !Array.isArray(j.problems)) return null;
   const right = { PASS: 0, FAIL: 1, INCOMPLETE: 3 }[j.verdict] === code;
   if (!right) return null;
-  const ok = j.geometryVerified && (trace === null || j.traceVerified === true);
+  // Hồ sơ hành trình: gói đúng với chính nó là một chuyện, cả hành trình có sạch hay không là chuyện khác.
+  const way = j.kind === 'motion' && j.verdict !== 'FAIL' ? readTravel(j.holds?.motion) : null;
+  if (j.kind === 'motion' && j.verdict !== 'FAIL' && !way) return null;
+  const ok = (way !== null || j.geometryVerified) && (trace === null || j.traceVerified === true);
   const says = j.problems.map((p) => `${p.file && !p.message.startsWith(`${p.file}:`) ? `${p.file}: ` : ''}${p.message} [${p.code}]`).join('\n').slice(0, 600);
   const step = Array.isArray(j.holds?.stepReadBack) ? ` Đọc lại ${j.holds.stepReadBack.length} khối STEP.` : '';
-  return { ok, say: says || `${j.verdict}: hình học ${j.geometryVerified ? 'đạt' : 'không đạt'}, trace ${j.traceState}.${step}`, answer: { verdict: j.verdict, geometryVerified: j.geometryVerified, traceVerified: j.traceVerified ?? null, traceState: j.traceState } };
+  return { ok, ...(way && { motion: way }), say: says || `${j.verdict}: hình học ${j.geometryVerified ? 'đạt' : 'không đạt'}, trace ${j.traceState}.${step}`, answer: { verdict: j.verdict, geometryVerified: j.geometryVerified, traceVerified: j.traceVerified ?? null, traceState: j.traceState } };
 }
 
 export class Evidence {
@@ -231,11 +253,11 @@ export class Evidence {
     const bent = Buffer.from(zip);
     bent[bent.length >> 1] ^= 1;
     const shape = await this.#held(file, bent);
-    const r = { packageSha256, ...said, ...await find(said, packageSha256), geometryVerified: shape.ok, traceVerified: null, traceStatus: null, say: shape.say, traceSay: null, firmware: null, at: new Date().toISOString() };
+    const r = { packageSha256, ...said, ...await find(said, packageSha256), geometryVerified: said.kind === 'motion' ? shape.answer?.geometryVerified === true : shape.ok, ...(shape.motion && { motion: shape.motion }), traceVerified: null, traceStatus: null, say: shape.say, traceSay: null, firmware: null, at: new Date().toISOString() };
     let told = shape.answer;
     const bytes = want ? given ?? this.trace(want) : null;
     if (!shape.ok) r.traceStatus = 'unchecked';
-    else if (said.kind !== 'digit') r.traceStatus = { plate: 'plate', parametric: 'still' }[said.kind] ?? 'unsupported';
+    else if (said.kind !== 'digit') r.traceStatus = { plate: 'plate', parametric: 'still', motion: 'moving' }[said.kind] ?? 'unsupported';
     else if (!want) r.traceStatus = 'none';
     else if (!bytes) r.traceStatus = 'missing';
     else {

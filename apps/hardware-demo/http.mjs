@@ -70,6 +70,7 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
       '/api/pose': (body) => workshop.pose(body),
       '/api/path': (body) => workshop.path(body),
       '/api/sweep': (body) => workshop.sweep(body),
+      '/api/travel': (body) => workshop.travel(body),
     }),
     ...(diagnosis && { '/api/diagnose': () => diagnosis.run() }),
     ...(connect && {

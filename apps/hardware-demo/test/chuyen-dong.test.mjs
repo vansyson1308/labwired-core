@@ -10,7 +10,8 @@ import { describe, test } from 'node:test';
 import { angleAt, readSchedule, testSchedule } from '../angle-source.mjs';
 import { motionOf } from '../diagnose.mjs';
 import { workspace } from '../layout.mjs';
-import { RESULT, SCHEMA, TOOL, anglesOf, csvOf, deviates, pathOf, readMotion, readMotionAbility, readPoses, readSweep } from '../motion.mjs';
+import { RESULT, SCHEMA, TOOL, anglesOf, csvOf, deviates, pathOf, readMotion, readMotionAbility, readPoses, readSeen, readSweep } from '../motion.mjs';
+import { conclude, levels, readAnswer, verdict } from '../evidence.mjs';
 import { Studio } from '../studio.mjs';
 import { Workshop } from '../workshop.mjs';
 import { Poses, Walk } from '../web/ask-pose.js';
@@ -141,7 +142,7 @@ const tool = (...names) => names.map((name) => ({ name }));
 test('khả năng: bản CAD3D cũ không có chuyển động thì không phải lỗi, khai thiếu thì nói thiếu gì', () => {
   for (const can of [{}, { projectKinds: [GIA] }, { projectKinds: [{ ...GIA, motion: true }] }]) assert.deepEqual([readMotionAbility(can).there, readMotionAbility(can).ok, readMotionAbility(can).missing], [false, false, []]);
   const all = { projectKinds: [{ ...GIA, motion: MOTION }], tools: tool(...Object.values(TOOL)) };
-  assert.deepEqual(readMotionAbility(all), { there: true, ok: true, missing: [], canSweep: true });
+  assert.deepEqual(readMotionAbility(all), { there: true, ok: true, missing: [], canSweep: true, canPack: true });
   assert.deepEqual(readMotionAbility({ ...all, projectKinds: [{ ...GIA, motion: HOP_DONG.motion }] }).missing, []);
   for (const other of [{ schema: 'hsa.motion/v2' }, { result: 'hsa.motion-result/v2' }]) assert.deepEqual(readMotionAbility({ ...all, projectKinds: [{ ...GIA, motion: { ...MOTION, ...other } }] }).missing, ['schema']);
   assert.deepEqual(readMotionAbility({ ...all, tools: tool(TOOL.scan) }).missing, ['solve']);
@@ -235,13 +236,50 @@ test('hành trình và CSV: góc không có tư thế thì để trống, hàng 
   assert.match(rows[3], /,"Trượt, X vượt giới hạn; p và q lấn vào nhau"$/);
 });
 
-test('va chạm cả đoạn: còn khoảng chưa xác minh thì không được gọi là đã chứng minh', () => {
-  const ask = { from: 0, to: 5, model: H };
-  const say = (more) => readSweep({ contentHash: H, from: 0, to: 5, pathCoverage: 'continuous', unverifiedIntervals: 0, pairs: [], ...more }, ask).coverage;
-  assert.equal(say({}), 'continuous');
-  for (const more of [{ unverifiedIntervals: 2 }, { unverifiedIntervals: undefined }, { pairs: [{ between: ['p', 'q'], state: 'inconclusive' }] }, { pairs: [{ between: ['p', 'q'], state: 'sạch' }] }]) assert.equal(say(more), 'inconclusive');
-  assert.equal(say({ pathCoverage: 'đủ' }), 'unknown');
-  assert.throws(() => readSweep({ contentHash: H, from: 0, to: 4 }, ask), { code: 'mismatch' });
+test('quét cả đoạn: đọc đúng ví dụ của hợp đồng; còn điều gì bỏ ngỏ thì không được gọi là đã chứng minh', () => {
+  const a = vd('scan');
+  const ask = { from: 0, to: 360, model: H };
+  const read = (more, scan) => readSweep({ ...a, result: { ...a.result, ...more }, scan: { ...a.scan, ...scan } }, ask);
+  const good = read();
+  assert.deepEqual([good.state, good.coverage, good.wholeRange, good.unverified, good.pairsInAll, good.pairs.every((p) => p.state === 'apart' && p.gap > 0)], ['done', 'continuous', true, 0, 3, true]);
+  const [pair] = a.result.pairs;
+  const none = { intervals: 0, degrees: 0 };
+  for (const more of [{ unproved: { intervals: 2, degrees: 0.1 } }, { noPose: [[3, 4]] }, { withoutSolid: ['p'] }, { counts: { ...a.result.counts, inconclusive: 1 } }, { pairs: [{ ...pair, status: 'inconclusive' }], unproved: none }]) assert.equal(read(more).coverage, 'inconclusive', JSON.stringify(more).slice(0, 80));
+  // Một đoạn ngắn đã chứng minh xong thì nói về đúng đoạn đó, và nói rõ chưa phải cả hành trình.
+  const part = vd('scanPart');
+  const short = readSweep(part, { from: 0, to: 90, model: part.contentHash });
+  assert.deepEqual([short.coverage, short.wholeRange, short.pairs.length, short.pairsInAll], ['continuous', false, 0, 3]);
+  assert.deepEqual(read({ pairs: [{ ...pair, status: 'overlap', gapAtLeastMm: null, overlaps: [{ first: [1.9, 1.95], last: [3, 3.1], witness: 2.5, sharedMm3: 3.9 }] }] }).pairs[0], { between: ['frame', 'shaft'], state: 'overlap', gap: null, shared: 3.9, witness: 2.5, intervals: [[1.9, 3.1]] });
+  assert.deepEqual(read({ joints: [{ joint: 'guide', bounds: 'past', detail: { first: 1, at: 2, value: 3 } }] }).over, [{ joint: 'guide', at: 2 }]);
+  // Chưa xong thì không có kết luận nào để hiện.
+  assert.deepEqual(Object.keys(readSweep({ ...a, result: null, scan: { ...a.scan, state: 'running', progress: 0.4 } }, ask)).toSorted(), ['from', 'id', 'model', 'progress', 'state', 'to', 'why']);
+  for (const wrong of [() => read({ to: 5 }), () => read({ contentHash: 'c'.repeat(64) }), () => read({}, { from: 1 }), () => readSweep(a, { ...ask, scan: 's-khac' }), () => readSweep({ ...a, contentHash: 'c'.repeat(64) }, ask)]) assert.throws(wrong, { code: 'mismatch' });
+  for (const more of [{ schema: 'x' }, { unproved: {} }, { counts: {} }, { pairs: [{ ...pair, status: 'sạch' }] }, { pairs: [{ ...pair, status: 'overlap', overlaps: [{ first: 1, last: 2, witness: 1.5 }] }] }, { pairs: null }, { noPose: null }]) assert.throws(() => read(more), { code: 'contract' });
+});
+
+test('phép quét ghi cùng lời duyệt: chỉ của đúng nội dung đang mở', () => {
+  const o = vd('save');
+  assert.deepEqual(readSeen(o), { from: 0, to: 360, coverage: 'continuous', unverified: 0, verdict: 'apart' });
+  assert.equal(readSeen({ ...o, contentHash: 'c'.repeat(64) }), null);
+  assert.equal(readSeen({ ...o, approval: { ...o.approval, state: 'stale' } }), null);
+  assert.equal(readSeen({ ...o, approval: { ...o.approval, path: { ...o.approval.path, unprovedIntervals: 2 } } }).coverage, 'inconclusive');
+});
+
+test('verifier nói về hồ sơ hành trình: nguyên vẹn mà chưa duyệt hay chưa chứng minh thì là chưa đủ, không phải đạt', () => {
+  const PACK = 'd'.repeat(64);
+  const j = { ...vd('verify'), package: { bytes: 1, sha256: PACK } };
+  const read = (more, motion) => { const v = { ...j, ...more, holds: { ...j.holds, motion: { ...j.holds.motion, ...motion } } }; return readAnswer(JSON.stringify(v), v.exitCode, [PACK]); };
+  const of = (said) => ({ kind: 'motion', revision: 'R1', geometryVerified: said.answer.geometryVerified, motion: said.motion, traceStatus: 'moving', cad: 'same-content', project: 'a-1' });
+  const good = read();
+  assert.deepEqual([good.ok, good.motion.steps, conclude(of(good)).verdict, verdict(of(good))[0]], [true, [0, 37.5], 'PASS', 'good']);
+  const only = read({ verdict: 'INCOMPLETE', exitCode: 3 }, { approved: false });
+  assert.deepEqual([only.ok, conclude(of(only)).verdict], [true, 'INCOMPLETE']);
+  assert.match(verdict(of(only))[1], /CHƯA ĐẠT/);
+  assert.match(levels(of(only)).find(([k]) => k === 'Duyệt')[2], /CHẨN ĐOÁN/);
+  const open = read({ verdict: 'INCOMPLETE', exitCode: 3, geometryVerified: false });
+  assert.deepEqual([conclude(of(open)).verdict, verdict(of(open))[0]], ['INCOMPLETE', 'notice']);
+  assert.equal(read({}, { approved: undefined }), null);
+  assert.equal(read({ verdict: 'FAIL', exitCode: 1, geometryVerified: false }).ok, false);
 });
 
 const GIA_CO_KHOP = {
@@ -276,7 +314,12 @@ describe('qua máy chủ giả', { skip: process.platform === 'win32' && 'máy c
     assert.equal(createHash('sha256').update(w.schedule(own.id).text).digest('hex'), own.schedule.sha256);
     assert.match(w.csv(own.id).text.split('\r\n')[2], new RegExp(`,test,3000000,50,${own.schedule.sha256},`));
     assert.equal(w.schedule(path.id), null);
-    assert.equal((await w.sweep({ ...at, from: 0, to: 360 })).sweep.coverage, 'sampled');
+    const begun = (await w.sweep({ ...at, from: 0, to: 360 })).sweep;
+    assert.deepEqual([begun.state, begun.coverage], ['running', undefined]);
+    const swept = (await w.sweep({ ...at, from: 0, to: 360, scan: begun.id })).sweep;
+    assert.deepEqual([swept.coverage, swept.unverified, swept.pairs[0].witness], ['inconclusive', 3, 90]);
+    await assert.rejects(w.sweep({ ...at, from: 0, to: 90, scan: begun.id }), { code: 'mismatch' });
+    assert.deepEqual(await w.sweep({ project: base.project, scan: begun.id, cancel: true }), { sweep: null });
     assert.equal(readFileSync(file, 'utf8'), before);
     await assert.rejects(w.pose({ ...at, angle: 361 }), { code: 'input' });
     put({ fake: { wrongAngle: true } });

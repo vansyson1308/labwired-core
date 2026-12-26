@@ -174,6 +174,8 @@ def _giao(a, b):
 def kiem_va_cham(viec, tep):
     """Lời khai trên một đoạn góc. Lấn thật thì phải nói ra, có góc chứng kiến nằm trong khoảng lấn thật."""
     b, cc = Bang(), viec["co_cau"]
+    # Cơ cấu không có vật cản: Lab vẽ mọi khe hở dương, nên không cặp nào được báo lấn hay chạm.
+    vat_can = cc.get("vat_can", [])
     tu, den = sorted((viec["tu"], viec["den"]))
     b.xet("lời khai thuộc đúng mô hình và đúng đoạn", tep.get("model") == viec["model"] and _so(tep.get("tu")) and _so(tep.get("den")) and cung_goc(tep["tu"], viec["tu"]) and cung_goc(tep["den"], viec["den"]), do=[tep.get("model"), tep.get("tu"), tep.get("den")])
     phu, con = tep.get("pathCoverage"), tep.get("chua_xac_minh")
@@ -187,7 +189,7 @@ def kiem_va_cham(viec, tep):
     b.xet("không cặp nào được kể hai lần", len(noi) == len(tep.get("cap", [])))
     b.xet("mỗi cặp có một kết luận trong bốn loại", all(c.get("ket_luan") in KET_LUAN for c in noi.values()))
     that = {}
-    for can in cc["vat_can"]:
+    for can in vat_can:
         ten, k = f"rotor và {can['ten']}", frozenset(("rotor", can["ten"]))
         lan, khe, c = lg.khoang_lan(cc, can), lg.khe_nho_nhat(cc, can, tu, den), noi.get(k)
         chung = lan and next(((max(x, tu), min(y, den)) for q in range(-2, 3) for x, y in [(lan[0] + 360 * q, lan[1] + 360 * q)] if _giao((x, y), (tu, den))), None)
@@ -204,7 +206,7 @@ def kiem_va_cham(viec, tep):
             b.xet(f"{ten}: tách rời {khe:.6g} mm, không bị gọi là chạm hay lấn", (c is None and phu == "continuous") or (c is not None and c.get("ket_luan") in ("apart", "inconclusive")), do=c and c.get("ket_luan"), khe=khe)
             if phu == "sampled" and c and c.get("ket_luan") == "apart":
                 b.xet(f"{ten}: chỉ thử vài góc thì không nói là tách rời cả đoạn", c.get("lien_tuc") is False, do=c.get("lien_tuc"))
-    la = [sorted(k) for k, c in noi.items() if c.get("ket_luan") in ("overlap", "contact") and not any(k == frozenset(("rotor", v["ten"])) for v in cc["vat_can"]) and sorted(k) not in [sorted(x) for x in viec.get("cham_san", [])]]
+    la = [sorted(k) for k, c in noi.items() if c.get("ket_luan") in ("overlap", "contact") and not any(k == frozenset(("rotor", v["ten"])) for v in vat_can) and sorted(k) not in [sorted(x) for x in viec.get("cham_san", [])]]
     b.xet("không báo lấn hay chạm ở cặp nào khác", not la, la=la)
     return b, that
 
@@ -263,7 +265,7 @@ def kiem_bai(thu_muc, step=True):
             import kiem_step
 
             b, them = kiem_step.kiem(v, path, json.loads(_doc(thu_muc, v["tu_the"]).read_text(encoding="utf-8")) if v.get("tu_the") else None)
-            nhac.add(v.get("tu_the"))
+            nhac |= {v.get("tu_the"), v.get("nhan")}
         else:
             raise ValueError(f"không có loại việc {v['loai']}")
         out.append({"ten": v["ten"], "loai": v["loai"], "mong": v["mong"], "bang": b, "them": them, "viec": {k: x for k, x in v.items() if k != "goc" or v["loai"] == "step"}})

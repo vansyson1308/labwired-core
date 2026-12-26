@@ -123,7 +123,7 @@ export class Notes {
 }
 
 const WHERE = {
-  '/api/drawing': 'nhận ảnh bản vẽ', '/api/package': 'kiểm hồ sơ', '/api/trace': 'đối chiếu trace', '/api/check': 'kiểm hồ sơ', '/api/export': 'xuất hồ sơ', '/api/revision': 'lưu mốc', '/api/create': 'tạo dự án',
+  '/api/drawing': 'nhận ảnh bản vẽ', '/api/package': 'kiểm hồ sơ', '/api/trace': 'đối chiếu trace', '/api/check': 'kiểm hồ sơ', '/api/export': 'xuất hồ sơ', '/api/travel': 'xuất hồ sơ hành trình', '/api/revision': 'lưu mốc', '/api/create': 'tạo dự án',
   '/api/self-test': 'tự kiểm MCP', '/api/client': 'hỏi client', '/api/ready': 'kiểm cách làm', '/api/import': 'nhập kho cũ', '/api/run': 'chạy firmware', 'part:lab': 'máy chủ Mạch Lab', 'part:store': 'máy chủ CAD3D', 'part:cad': 'CAD3D của bài mẫu', 'part:files': 'tệp của bản cài', setup: 'bộ cài',
 };
 const CODE = {

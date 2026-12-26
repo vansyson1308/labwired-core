@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, w
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Session } from '../../machlab/mcp/integration/session.mjs';
-import { context, gone, kill, lockOf, log, newHome, openBrowser, openPage, out, pause, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections, windows } from './harness.mjs';
+import { context, gone, kill, lockOf, log, newHome, openBrowser, openPage, out, pause, program, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections, windows } from './harness.mjs';
 
 const HS06 = join(root, 'Ban-ve-mau/HS-06.png');
 const HS07 = join(import.meta.dirname, 'drawings/HS-07.png');
@@ -21,7 +21,6 @@ const HOLES07 = { 'A.NE': [42, 27, 5], 'A.NW': [-48, 27, 5], 'A.SW': [-48, -23, 
 const holesOf = (o) => Object.fromEntries(o.evaluation.holes.map((h) => [h.id, [h.x, h.y, h.d]]));
 const close = (got, want) => assert.ok(Math.abs(got - want) < 0.001, `${got} khác ${want}`);
 const shot = (page, name) => page.screenshot({ path: join(out, `${name}.png`), fullPage: true });
-const program = (name) => join(root, 'app/cad3d', name + (windows ? '.exe' : ''));
 const verify = (zip) => execFileSync(program('plate-studio'), ['verify', zip], { encoding: 'utf8' });
 
 const clients = new Set();

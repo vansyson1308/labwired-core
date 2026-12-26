@@ -170,6 +170,13 @@ class TinhToan(unittest.TestCase):
         self.assertIn("cặp nào khác", sai(cap=[self.cap(), {"giua": ["khung", "rotor"], "ket_luan": "contact"}]))
         self.assertIn("kể hai lần", sai(cap=[self.cap(), self.cap()]))
 
+    def test_co_cau_khong_vat_can(self):
+        sach = {"loai": "hai-ranh", "rA": 12, "phaA": 0, "rB": 8, "phaB": 30}
+        roi = self.cap(giua=["rotor", "truotA"], ket_luan="apart", khoang=[], goc_chung_kien=None)
+        self.assertEqual(self.va_cham(sach, cap=[roi]).sai, [])
+        self.assertFalse(self.va_cham(sach, cap=[{**roi, "ket_luan": "overlap"}]).dat)
+        self.assertFalse(self.va_cham(sach, cap=[{**roi, "ket_luan": "contact"}]).dat)
+
     def test_vat_can_lech_va_vat_can_sat(self):
         lech = {**CHAM, "vat_can": [{**CHAM["vat_can"][0], "goc": 1.13, "rho": 100.3}]}
         self.assertIn("góc chứng kiến", " ".join(d["viec"] for d in self.va_cham(lech).sai))
