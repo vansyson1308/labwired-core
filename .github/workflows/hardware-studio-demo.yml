@@ -84,6 +84,8 @@ jobs:
           git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round8-contract.json" 2>/dev/null && tham_so=true
           dong_hoc=false
           git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round9-contract.json" 2>/dev/null && dong_hoc=true
+          # Phép thử của ứng dụng đọc đúng hợp đồng của commit này, không phải bản chép trong repo: lệch dạng là hỏng ngay.
+          if $dong_hoc; then git -C "$RUNNER_TEMP/cad3d.git" show "$sha:docs/round9-contract.json" > "$RUNNER_TEMP/hop-dong-r9.json"; echo "HOP_DONG_R9=$RUNNER_TEMP/hop-dong-r9.json" >> "$GITHUB_ENV"; fi
           phep="$(jq -cn --argjson co "$tham_so" --argjson dong "$dong_hoc" '
             [{phep: "driver", phong: "Phòng STEM 8"}, {phep: "design", phong: "Phòng STEM 8"},
              {phep: "ho-so", phong: "Phòng Ân'"'"'s 8"}, {phep: "doi-chu", phong: "Phòng Ân'"'"'s 8"},

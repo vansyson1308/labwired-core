@@ -7,7 +7,7 @@
 thứ CAD3D hay ứng dụng trả về, đã đổi tên trường sang dạng dưới đây, không đổi số. Đáp án không bao giờ
 lấy từ những tệp ấy. Việc STEP cần Open CASCADE; thiếu nó thì cả bài là "chưa kiểm", không phải đạt.
 
-Hành trình: {"model", "revision", "solver", "tu_the": [{"goc", "model", "revision", "ma", "do": {tên: [x,y,z]},
+Hành trình: {"model", "revision", "solver", "tu_the": [{"goc", "model", "revision", "ma", "do": {tên: [x,y,z]}, "do_khung"?,
   "vat": {tên: ba hàng [R|T]}, "residual", "kinematicSolved", "geometryVerified", "physicallyMeasured", "commandSource"}]}
 Va chạm: {"model", "tu", "den", "pathCoverage", "chua_xac_minh", "cap": [{"giua": [a, b], "ket_luan",
   "khoang": [[từ, đến]], "goc_chung_kien"}]}
@@ -119,6 +119,11 @@ def kiem_quy_dao(viec, tep):
             dai = lambda q: [max(p[i] for p in q) - min(p[i] for p in q) for i in range(3)]
             so[k]["hanh_trinh_mm"] = dai([x[0] for x in gap])
             b.xet(f"đầu đo {k}: hành trình đúng", max(abs(x - y) for x, y in zip(so[k]["hanh_trinh_mm"], dai([x[1] for x in gap]))) <= 2 * TC["vi_tri_mm"], do=so[k]["hanh_trinh_mm"])
+    if any("do_khung" in p for p in ds):
+        # Trong hệ của khung thì quay hay dời cả cụm không đổi gì: đáp án là cơ cấu chưa đặt vào đâu.
+        yen = {**cc, "dat": None}
+        lech_khung = [math.dist(x, m) if _diem(x) else math.inf for p, g in zip(ds, hoi) for k, m in lg.tu_the(yen, g)[1].items() for x in [(p.get("do_khung") or {}).get(k)]]
+        b.xet("đầu đo trong hệ của khung không phụ thuộc chỗ đặt cả cụm", max(lech_khung, default=math.inf) <= TC["vi_tri_mm"], max_mm=max(lech_khung, default=math.inf))
     xau = max(lech_vat, default=(math.inf, None, None), key=lambda x: x[0])
     b.xet("mọi lần đặt đứng đúng chỗ, đúng chiều, ở mọi góc", xau[0] <= TC["vi_tri_mm"], max_mm=xau[0], vat=xau[1], goc=xau[2])
 

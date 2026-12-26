@@ -87,14 +87,15 @@ export function shape(co_cau) {
 
 const Z = [0, 0, 1];
 /** Khớp của từng cơ cấu, theo hình học của bài chứ chưa theo tên trường nào: điểm và hướng đều nằm trong hệ của chi tiết. */
+// Rãnh dài hơn đường tâm hai cung 0,1 mm mỗi đầu: chốt nhỏ hơn rãnh chừng đó.
 const KHOP = {
   'hai-ranh': (c) => ({
     khop: [
       { ten: 'truc', loai: 'quay', nen: 'khung', dong: 'rotor', tamNen: [0, 0, 0], tamDong: [0, 0, 0], huong: Z },
       { ten: 'raiA', loai: 'truot', nen: 'khung', dong: 'truotA', huong: [1, 0, 0], min: -12.5, max: 12.5 },
       { ten: 'raiB', loai: 'truot', nen: 'khung', dong: 'truotB', huong: [0, 1, 0], min: -12.5, max: 12.5 },
-      { ten: 'ranhA', loai: 'chot-ranh', chot: 'rotor', tamChot: [...at(p('rA'), p('phaA')), 0], ranh: 'truotA', tamRanh: [0, 0, 0], doc: [0, 1, 0], huong: Z, nua: 12 },
-      { ten: 'ranhB', loai: 'chot-ranh', chot: 'rotor', tamChot: [...at(p('rB'), p('phaB')), 0], ranh: 'truotB', tamRanh: [0, 0, 0], doc: [1, 0, 0], huong: Z, nua: 12 },
+      { ten: 'ranhA', loai: 'chot-ranh', chot: 'rotor', tamChot: [...at(p('rA'), p('phaA')), 0], ranh: 'truotA', tamRanh: [0, 0, 0], doc: [0, 1, 0], huong: Z, nua: 12.1 },
+      { ten: 'ranhB', loai: 'chot-ranh', chot: 'rotor', tamChot: [...at(p('rB'), p('phaB')), 0], ranh: 'truotB', tamRanh: [0, 0, 0], doc: [1, 0, 0], huong: Z, nua: 12.1 },
     ],
     dau: { A: ['truotA', [0, 0, 0]], B: ['truotB', [0, 0, 0]] },
   }),
@@ -103,7 +104,7 @@ const KHOP = {
       { ten: 'truc', loai: 'quay', nen: 'khung', dong: 'rotor', tamNen: [0, 0, 0], tamDong: [0, 0, 0], huong: Z },
       { ten: 'dauLon', loai: 'quay', nen: 'rotor', dong: 'thanh', tamNen: [p('r'), 0, 0], tamDong: [0, 0, 0], huong: Z },
       { ten: 'dauNho', loai: 'quay', nen: 'thanh', dong: 'truot', tamNen: [p('l'), 0, 0], tamDong: [0, 0, 0], huong: Z },
-      { ten: 'rai', loai: 'truot', nen: 'khung', dong: 'truot', huong: [1, 0, 0] },
+      { ten: 'rai', loai: 'truot', nen: 'khung', dong: 'truot', tamNen: [0, p('e'), 0], tamDong: [0, 0, 0], huong: [1, 0, 0] },
     ],
     dau: { A: ['truot', [0, 0, 0]], B: ['thanh', [{ div: [p('l'), 2] }, 0, 0]] },
   }),

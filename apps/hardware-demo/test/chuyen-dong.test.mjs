@@ -10,7 +10,7 @@ import { describe, test } from 'node:test';
 import { angleAt, readSchedule, testSchedule } from '../angle-source.mjs';
 import { motionOf } from '../diagnose.mjs';
 import { workspace } from '../layout.mjs';
-import { SCHEMA, TOOL, anglesOf, csvOf, pathOf, readMotion, readMotionAbility, readPose, readSweep } from '../motion.mjs';
+import { RESULT, SCHEMA, TOOL, anglesOf, csvOf, deviates, pathOf, readMotion, readMotionAbility, readPoses, readSweep } from '../motion.mjs';
 import { Studio } from '../studio.mjs';
 import { Workshop } from '../workshop.mjs';
 import { Poses, Walk } from '../web/ask-pose.js';
@@ -123,36 +123,76 @@ test('chạy theo thời gian: không hỏi góc kế khi góc trước chưa tr
   assert.equal(walk.going, false);
 });
 
+// Câu trả lời thật của CAD3D, cắt nguyên từ docs/round9-contract.json. Cập nhật bằng cách chép lại, không sửa tay.
+// Trong CI, HOP_DONG_R9 trỏ thẳng vào tệp của đúng commit CAD3D đang ghim, nên lệch hợp đồng là hỏng ở đây.
+const HOP_DONG = JSON.parse(readFileSync(process.env.HOP_DONG_R9 || new URL('./cad-gia/hop-dong-r9.json', import.meta.url), 'utf8'));
+/** Hợp đồng rút ngắn vài mảng dài và ghi "…4…" ở chỗ bỏ; bỏ dấu đó đi, không thêm gì vào. */
+const full = (v) => (Array.isArray(v) ? v.filter((x) => !(typeof x === 'string' && /^….*…$/.test(x))).map(full) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, full(x)])) : v);
+/** Một ví dụ theo tên; "mot" là ví dụ "poses" chỉ giữ một góc 90°. */
+function vd(name) {
+  const a = full(HOP_DONG.examples.find((e) => e.name === (name === 'mot' ? 'poses' : name)).answer);
+  if (name === 'mot') Object.assign(a, { poses: a.poses.filter((p) => p.angle === 90), asked: { count: 1, given: 1, next: null, offset: 0 } });
+  return a;
+}
 const GIA = { kind: 'parametric', schema: 'hsa.parametric-model/v1', parameterKinds: [], notChecked: [] };
-const MOTION = { status: 'solved', freedomWithoutDriver: 1, driver: { joint: 'r', title: 'Trục quay', min: 0, max: 360, home: 0 }, probes: [{ id: 'A', title: 'Đầu A' }, { id: 'B', title: 'Đầu B' }], problems: [],
-  joints: [{ id: 'r', title: 'Trục quay', kind: 'revolute', between: ['khung', 'rotor'], min: 0, max: 360 }, { id: 'x', title: 'Khớp lạ', kind: 'ball', between: ['p', 'q'] }] };
+const MOTION = { schema: SCHEMA, result: RESULT };
 const tool = (...names) => names.map((name) => ({ name }));
 
 test('khả năng: bản CAD3D cũ không có chuyển động thì không phải lỗi, khai thiếu thì nói thiếu gì', () => {
   for (const can of [{}, { projectKinds: [GIA] }, { projectKinds: [{ ...GIA, motion: true }] }]) assert.deepEqual([readMotionAbility(can).there, readMotionAbility(can).ok, readMotionAbility(can).missing], [false, false, []]);
-  const all = { projectKinds: [{ ...GIA, motion: { schema: SCHEMA, maxAngles: 50 } }], tools: tool(...Object.values(TOOL)) };
-  assert.deepEqual(readMotionAbility(all), { there: true, ok: true, missing: [], canPath: true, canSweep: true, batch: 50 });
-  assert.deepEqual(readMotionAbility({ ...all, projectKinds: [{ ...GIA, motion: { schema: 'hsa.motion/v2' } }] }).missing, ['schema']);
-  assert.deepEqual(readMotionAbility({ ...all, tools: tool(TOOL.path) }).missing, ['pose']);
+  const all = { projectKinds: [{ ...GIA, motion: MOTION }], tools: tool(...Object.values(TOOL)) };
+  assert.deepEqual(readMotionAbility(all), { there: true, ok: true, missing: [], canSweep: true });
+  assert.deepEqual(readMotionAbility({ ...all, projectKinds: [{ ...GIA, motion: HOP_DONG.motion }] }).missing, []);
+  for (const other of [{ schema: 'hsa.motion/v2' }, { result: 'hsa.motion-result/v2' }]) assert.deepEqual(readMotionAbility({ ...all, projectKinds: [{ ...GIA, motion: { ...MOTION, ...other } }] }).missing, ['schema']);
+  assert.deepEqual(readMotionAbility({ ...all, tools: tool(TOOL.scan) }).missing, ['solve']);
   assert.deepEqual([null, { there: false }, { there: true, ok: false }, { there: true, ok: true }].map(motionOf), [null, 'no', 'partial', 'yes']);
 });
 
-test('khớp và trục dẫn: thiếu giới hạn hay chưa giải được thì chưa cho chạy', () => {
-  assert.equal(readMotion({}), null);
-  const m = readMotion({ motion: MOTION });
-  assert.deepEqual([m.ready, m.driver.home, m.joints[1].kind, m.freedom], [true, 0, 'unknown', 1]);
-  assert.equal(readMotion({ motion: { ...MOTION, status: 'underconstrained' } }).ready, false);
-  assert.equal(readMotion({ motion: { ...MOTION, driver: { joint: 'r', min: 0 } } }).ready, false);
+test('khớp và trục dẫn: đọc từ mô hình và phần đánh giá thật của CAD3D', () => {
+  assert.equal(readMotion({ draft: { model: {} } }), null);
+  const o = { draft: { model: HOP_DONG.model }, evaluation: { motion: vd('underconstrained').evaluation.motion, problems: vd('underconstrained').evaluation.problems } };
+  const m = readMotion(o);
+  assert.deepEqual([m.solved, m.ready, m.freedom, m.left, m.driver.min, m.driver.max, m.driver.home], [false, true, 2, 1, 0, 360, 0]);
+  assert.deepEqual(m.joints.map((j) => [j.id, j.kind, j.between]), [['bearing', 'revolute', ['frame', 'shaft']], ['guide', 'prismatic', ['frame', 'slide']], ['pin', 'pin_in_slot', ['shaft', 'slide']]]);
+  assert.deepEqual(m.problems.map((p) => p.code), ['underconstrained']);
+  assert.equal(readMotion({ draft: { model: HOP_DONG.model }, evaluation: {} }).ready, false);
 });
 
-const H = 'a'.repeat(64);
-const POSE = { angle: 30, contentHash: H, residualMm: 1e-9, probes: [{ id: 'A', at: [1, 2, 3] }, { id: 'B', at: [1, 'x', 3] }], states: { kinematicSolved: true, geometryVerified: 1, commandSource: 'test' } };
+const H = vd('mot').contentHash;
 
-test('tư thế: sai góc hay sai mô hình thì ném lỗi; thiếu trường thì là chưa rõ, không phải đạt', () => {
-  const p = readPose(POSE, { angle: 30, model: H });
-  assert.deepEqual([p.probes[0].at, p.probes[1].at], [[1, 2, 3], null]);
-  assert.deepEqual(p.states, { kinematicSolved: true, geometryVerified: null, pathCoverage: 'unknown', commandSource: 'test', physicallyMeasured: null });
-  for (const bad of [{ ...POSE, angle: 30.000001 }, { ...POSE, contentHash: 'b'.repeat(64) }, {}, null]) assert.throws(() => readPose(bad, { angle: 30, model: H }), { code: 'mismatch' });
+test('tư thế: đọc đúng câu trả lời thật; sai góc, sai mô hình hay sai thứ tự thì ném lỗi', () => {
+  const [p] = readPoses(vd('mot'), { angles: [90], model: H });
+  assert.deepEqual([p.solved, p.residual, p.contacts, p.states.kinematicSolved, p.states.physicallyMeasured], [true, 0, null, true, false]);
+  assert.deepEqual(p.probes.map((x) => [x.id, x.at[1]]), [['pin', 10], ['slot', 0]]);
+  assert.deepEqual(p.limits.map((l) => [l.joint, l.min, l.max, l.ok]), [['guide', -13, 13, true], ['pin', -14, 14, true]]);
+  const met = readPoses(vd('geometry'), { angles: [0, 90], model: H });
+  assert.deepEqual([met[0].contacts, met[0].states.geometryVerified], [[], true]);
+  const over = vd('travelExceededSolved');
+  assert.deepEqual(readPoses(over, { angles: [0, 90], model: over.contentHash }).map((x) => x.limits.find((l) => l.joint === 'guide').ok), [false, true]);
+  for (const [angles, model] of [[[90.000001], H], [[90], 'b'.repeat(64)], [[90, 91], H], [[], H]]) assert.throws(() => readPoses(vd('mot'), { angles, model }), { code: 'mismatch' });
+  assert.throws(() => readPoses({ ...vd('mot'), asked: { count: 2, given: 1, next: 1, offset: 0 } }, { angles: [90], model: H }), { code: 'mismatch' });
+});
+
+test('góc có tư thế mà cả khoảng của trục dẫn chưa giải thì không được gọi là đã giải', () => {
+  const a = vd('contradictionSolved');
+  const poses = readPoses(a, { angles: [0, 90], model: a.contentHash });
+  assert.deepEqual(poses.map((p) => [p.solved, p.states.kinematicSolved, p.trouble]), [[true, false, null], [false, false, 'các khớp trái nhau']]);
+  assert.match(poses[1].warnings[0], /mâu thuẫn/);
+});
+
+test('hợp đồng: câu trả lời thật nào cũng đúng dạng; lệch một trường thì hỏng và nêu tên trường', () => {
+  const answers = HOP_DONG.examples.filter((e) => e.tool === TOOL.solve && e.answer);
+  assert.ok(answers.length >= 6);
+  for (const e of answers) assert.equal(deviates(full(e.answer)), null, e.name);
+  const breaks = { schema: (a) => { a.schema = 'hsa.motion-result/v2'; }, 'poses.0.solved': (a) => { a.poses[0].solved = 'yes'; }, 'poses.0.residualMm': (a) => { delete a.poses[0].residualMm; }, 'poses.0.probes': (a) => { a.poses[0].probes[0].world = [0, 1]; }, 'poses.0.limits': (a) => { a.poses[0].limits = []; }, 'poses.0.joints': (a) => { delete a.poses[0].joints[0].pastBound; },
+    'poses.0.geometry': (a) => { a.poses[0].geometry = { clear: true, near: [{ a: 'x', b: 'y', contact: 'near' }] }; }, 'states.physicallyMeasured': (a) => { delete a.states.physicallyMeasured; }, 'states.commandSource': (a) => { a.states.commandSource = 'motor'; }, 'states.pathCoverage': (a) => { a.states.pathCoverage = 'full'; }, 'asked.next': (a) => { delete a.asked.next; }, 'mechanism.solver': (a) => { a.mechanism = {}; }, contentHash: (a) => { a.hash = a.contentHash; delete a.contentHash; }, notChecked: (a) => { delete a.notChecked; } };
+  for (const [name, work] of Object.entries(breaks)) {
+    const a = vd('mot');
+    work(a);
+    assert.equal(deviates(a), name);
+    assert.throws(() => readPoses(a, { angles: [90], model: H }), (e) => e.code === 'contract' && e.message.includes(name));
+  }
+  for (const a of [null, {}, [], 'x']) assert.throws(() => readPoses(a, { angles: [90], model: H }), { code: 'contract' });
 });
 
 test('các góc của hành trình: đủ hai đầu, không cộng dồn sai số, đi ngược được', () => {
@@ -182,14 +222,16 @@ test('lịch góc thử: cùng đầu vào cùng từng byte, bước tính ra g
   assert.throws(() => testSchedule({ ...plan, every: 1 }, d), { code: 'input' });
 });
 
-test('hành trình và CSV: góc chưa giải được thì để trống, hàng nào cũng mang mã mô hình', () => {
-  const read = (over) => readPose({ ...POSE, ...over }, { angle: over.angle, model: H });
-  const poses = [read({ angle: 0 }), read({ angle: 1, states: { kinematicSolved: false } }), read({ angle: 2, limits: [{ joint: 's', title: 'Trượt, X', ok: false }], contacts: [{ between: ['p', 'q'], state: 'overlap' }] })];
-  const path = pathOf(poses, { probes: [{ id: 'A', name: 'A' }], model: H, source: 'test' });
-  assert.deepEqual(path.probes[0].points, [[1, 2, 3], null, [1, 2, 3]]);
-  assert.deepEqual(path.faults, [{ angle: 1, what: 'chưa giải được' }, { angle: 2, what: 'Trượt, X vượt giới hạn; p và q lấn vào nhau' }]);
+test('hành trình và CSV: góc không có tư thế thì để trống, hàng nào cũng mang mã mô hình', () => {
+  const a = { ...vd('mot'), asked: { count: 3, given: 3, next: null, offset: 0 } };
+  const [good] = a.poses;
+  a.poses = [{ ...good, angle: 0 }, { angle: 1, solved: false, geometry: null, problem: { code: 'no_solution', reason: 'Không có.' } }, { ...good, angle: 2, limits: 'exceeded', joints: good.joints.map((j) => (j.id === 'guide' ? { ...j, pastBound: 1 } : j)), geometry: { clear: false, near: [{ a: 'p', b: 'q', contact: 'overlapping' }], problems: [] } }];
+  const poses = readPoses(a, { angles: [0, 1, 2], model: H });
+  const path = pathOf(poses, { probes: [{ id: 'pin', name: 'Chốt' }], joints: [{ id: 'guide', name: 'Trượt, X' }], model: H, source: 'test' });
+  assert.deepEqual(path.probes[0].points.map((x) => x && x[1]), [10, null, 10]);
+  assert.deepEqual(path.faults, [{ angle: 1, what: 'cơ cấu không tới được góc này' }, { angle: 2, what: 'Trượt, X vượt giới hạn; p và q lấn vào nhau' }]);
   const rows = csvOf(path).trimEnd().split('\r\n');
-  assert.equal(rows[2], `1,,,,1e-9,${H},,,test,,,,chưa giải được`);
+  assert.equal(rows[2], `1,,,,,${H},draft,kinematics/1,test,,,,cơ cấu không tới được góc này`);
   assert.match(rows[3], /,"Trượt, X vượt giới hạn; p và q lấn vào nhau"$/);
 });
 
@@ -202,14 +244,19 @@ test('va chạm cả đoạn: còn khoảng chưa xác minh thì không được
   assert.throws(() => readSweep({ contentHash: H, from: 0, to: 4 }, ask), { code: 'mismatch' });
 });
 
+const GIA_CO_KHOP = {
+  draft: { model: { motion: { schema: SCHEMA, ground: ['khung'], driver: { joint: 'r', from: 0, to: 360 }, probes: { A: { on: 'truotA', title: 'Đầu A' }, B: { on: 'truotB' } }, joints: { r: { type: 'revolute', title: 'Trục quay', base: { on: 'khung' }, moving: { on: 'rotor' } }, s: { type: 'prismatic', base: { on: 'khung' }, moving: { on: 'truotA' }, min: 0, max: 30 } } } } },
+  evaluation: { problems: [], motion: { kinematicSolved: true, placedAngle: 0, driver: { joint: 'r', from: 0, to: 360, unit: 'deg' }, freedom: { withoutDriver: 1, withDriver: 0 } } },
+};
+
 describe('qua máy chủ giả', { skip: process.platform === 'win32' && 'máy chủ giả là script; Windows thử với CAD3D thật' }, () => {
   test('hỏi góc không ghi gì; mô hình đổi thì tư thế cũ bị từ chối; trả nhầm góc thì không nhận', async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'chuyển động '));
     const place = workspace({ HARDWARE_STUDIO_DATA: dir });
     mkdirSync(place.cad, { recursive: true });
     const file = join(place.cad, 'gia.json');
-    const base = { project: 'a-0123456789ab', kind: 'parametric', name: 'Giả', version: 1, contentHash: H, status: 'ready', approval: { state: 'approved', contentHash: H }, draft: { model: {} }, evaluation: {}, motion: MOTION };
-    const put = (more) => writeFileSync(file, JSON.stringify({ projects: [{ ...base, ...more }], kinds: [{ ...GIA, motion: { schema: SCHEMA, maxAngles: 4 } }] }));
+    const base = { project: 'a-0123456789ab', kind: 'parametric', name: 'Giả', version: 1, contentHash: H, status: 'ready', approval: { state: 'approved', contentHash: H }, ...GIA_CO_KHOP };
+    const put = (more) => writeFileSync(file, JSON.stringify({ projects: [{ ...base, ...more }], kinds: [{ ...GIA, motion: MOTION }] }));
     put({});
     const studio = new Studio({ home: join(place.root, 'phien'), servers: { store: { command: join(import.meta.dirname, 'cad-gia/cad3d-mcp.mjs'), args: ['--data-dir', place.cad] } }, check: null });
     t.after(async () => { await studio.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -220,9 +267,10 @@ describe('qua máy chủ giả', { skip: process.platform === 'win32' && 'máy c
     const before = readFileSync(file, 'utf8');
     const at = { project: base.project, contentHash: H };
     assert.equal((await w.pose({ ...at, angle: 40 })).pose.angle, 40);
-    const { path } = await w.path({ ...at, from: 0, to: 10, step: 1 });
-    assert.equal(path.angles.length, 11);
-    assert.equal(w.csv(path.id).text.split('\r\n').length, 13);
+    // Dài hơn một lần hỏi của ứng dụng: phải nối đủ, đúng thứ tự.
+    const { path } = await w.path({ ...at, from: 0, to: 250, step: 1 });
+    assert.deepEqual(path.angles, Array.from({ length: 251 }, (_, i) => i));
+    assert.equal(w.csv(path.id).text.split('\r\n').length, 253);
     const own = (await w.path({ ...at, schedule: { stepsPerTurn: 200, direction: -1, every: 50, speed: 30 } })).path;
     assert.deepEqual(own.angles, [360, 270, 180, 90, 0]);
     assert.equal(createHash('sha256').update(w.schedule(own.id).text).digest('hex'), own.schedule.sha256);
@@ -235,12 +283,14 @@ describe('qua máy chủ giả', { skip: process.platform === 'win32' && 'máy c
     await assert.rejects(w.pose({ ...at, angle: 40 }), { code: 'mismatch' });
     put({ fake: { wrongModel: true } });
     await assert.rejects(w.path({ ...at, from: 0, to: 10, step: 1 }), { code: 'mismatch' });
+    put({ fake: { answer: { states: {} } } });
+    await assert.rejects(w.pose({ ...at, angle: 40 }), { code: 'contract' });
     put({ contentHash: 'b'.repeat(64), version: 2 });
     await assert.rejects(w.pose({ ...at, angle: 40 }), { code: 'refused' });
     await w.refresh();
     await assert.rejects(w.pose({ ...at, angle: 40 }), { code: 'conflict' });
     // CAD3D cũ, không khai chuyển động: mô hình vẫn đọc và duyệt được như trước.
-    writeFileSync(file, JSON.stringify({ projects: [{ ...base, motion: undefined }], kinds: [GIA] }));
+    writeFileSync(file, JSON.stringify({ projects: [{ ...base, draft: { model: {} }, evaluation: {} }], kinds: [GIA] }));
     await w.refresh();
     assert.deepEqual([w.trouble, w.motion.there, w.projects[0].motion, w.projects[0].approval.status], ['', false, null, 'approved']);
     await assert.rejects(w.pose({ ...at, angle: 40 }), { code: 'outdated' });

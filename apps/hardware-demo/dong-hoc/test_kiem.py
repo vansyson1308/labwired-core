@@ -115,6 +115,15 @@ class TinhToan(unittest.TestCase):
         self.bat("cùng một góc luôn cho cùng một chỗ", lambda t: t["tu_the"][-2]["do"]["A"].__setitem__(1, 1e-7))
         self.bat("một mã tư thế không chỉ hai", lambda t: t["tu_the"][3].__setitem__("ma", t["tu_the"][4]["ma"]))
 
+    def test_dau_do_trong_he_cua_khung(self):
+        """Quay cả cụm thì số trong hệ của khung không đổi: chép số của hệ cụm vào đó là sai."""
+        cc = {**R1, "dat": NGHIENG}
+        khung = [p["do"] for p in mau.tra_loi(R1, DAY)["tu_the"]]
+        ghi = lambda ds: lambda t: [p.__setitem__("do_khung", d) for p, d in zip(t["tu_the"], ds)]
+        self.assertEqual(self.quy_dao(cc, lam=ghi(khung))[0].sai, [])
+        self.bat("đầu đo trong hệ của khung", ghi([p["do"] for p in mau.tra_loi(cc, DAY)["tu_the"]]), cc=cc)
+        self.bat("đầu đo trong hệ của khung", ghi([*khung[:-1], {}]), cc=cc)
+
     def test_dung_so_nhung_cua_bai_khac(self):
         """Lời giải của mốc khác, chiều khác, chỗ đặt khác, hay độ dời thay vì tọa độ: đều phải bị bắt."""
         for hoi, tra in ((R2, R1), ({**R1, "chieu": -1}, R1), ({**R1, "dat": NGHIENG}, R1), (TAY_QUAY, {**TAY_QUAY, "e": 0})):

@@ -29,18 +29,26 @@ const model = (co_cau) => cad.withMotion(shape(co_cau), joints(co_cau));
 /** Góc lẻ để xuất STEP: ba góc đầu của dãy lẻ, khác nhau. */
 const odd = [...new Set(day.le)].slice(0, 3);
 
-const ask = (o, angle, more) => one.call(cad.TOOL.pose, { project: o.project, contentHash: o.contentHash, angle, ...more });
-/** Một dãy góc, hỏi đúng thứ tự. Dãy dài đi bằng công cụ hành trình, dãy ngắn hỏi từng góc, để thử cả hai đường. */
-async function walk(o, list, max) {
-  if (list.length <= 10) { const all = []; for (const g of list) all.push(await ask(o, g)); return all; }
+/** Các tư thế ở một danh sách góc, đi hết mọi trang, kèm phép đặt của từng vật. */
+async function walk(o, list) {
   const all = [];
-  for (let k = 0; k < list.length; k += max) all.push(...(await one.call(cad.TOOL.path, { project: o.project, contentHash: o.contentHash, angles: list.slice(k, k + max) })).poses);
+  for (let offset = 0; offset !== null;) {
+    const a = await one.call(cad.TOOL.solve, { project: o.project, contentHash: o.contentHash, angles: list, offset, limit: cad.PAGE.transforms, transforms: true });
+    assert.deepEqual([a.contentHash, a.asked.count, a.asked.offset, a.asked.given], [o.contentHash, list.length, offset, a.poses.length]);
+    assert.ok(a.asked.next === null || a.asked.next > offset, 'Trang kế không đi tới');
+    all.push(...cad.poses(a));
+    offset = a.asked.next;
+  }
   return all;
 }
-async function record(nhom, o, co_cau, names, max) {
+const ask = async (o, angle) => (await walk(o, [angle]))[0];
+/** Phần mà CAD3D của gói chưa có công cụ. Có một phần như vậy thì cả lượt là CHƯA CHẠY ĐỦ, không phải đạt. */
+let tools = [];
+const lacks = (tool) => { if (tools.includes(tool)) return false; report.missing = [...new Set([...(report.missing ?? []), tool])]; return true; };
+async function record(nhom, o, co_cau, names) {
   for (const name of names) {
     const from = performance.now();
-    const poses = await walk(o, day[name], max);
+    const poses = await walk(o, day[name]);
     (report.timings.poses ??= []).push({ nhom, day: name, count: poses.length, ms: Math.round(performance.now() - from) });
     const who = { model: o.contentHash, revision: poses[0]?.revision ?? null };
     bai.viec.push({ ten: `${nhom}, dãy ${name}`, loai: 'quy-dao', nhom, day: name, goc: day[name], co_cau, ...who, tep: put(`${nhom}--${name}.json`, cad.travel(poses, who)), mong: 'PASS' });
@@ -48,22 +56,23 @@ async function record(nhom, o, co_cau, names, max) {
 }
 /** STEP cả cụm ở từng góc. Tên tệp, lời khai góc và khối bên trong đều để bộ kiểm đối chiếu. */
 async function steps(nhom, o, co_cau, list, version) {
+  if (lacks(cad.TOOL.export)) return;
   for (const angle of list) {
     const got = await cad.exportPose(one, o, angle);
     const ten = `${nhom}--goc-${String(angle).replace('.', ',')}`;
     put(`${ten}.step`, got.step);
     put(`${ten}.nhan.json`, got.label);
-    const p = cad.pose(await ask(o, angle));
+    const p = await ask(o, angle);
     put(`${ten}.tu-the.json`, { model: p.model, revision: p.revision, solver: p.solver, tu_the: [p] });
     bai.viec.push({ ten: `${nhom}, STEP ở ${angle}°`, loai: 'step', nhom, goc: angle, co_cau, model: p.model, revision: p.revision, version, tep: `${ten}.step`, nhan: `${ten}.nhan.json`, tu_the: `${ten}.tu-the.json`, seed, mong: 'PASS' });
   }
 }
 async function sweep(nhom, o, co_cau, tu, den) {
+  if (lacks(cad.TOOL.scan)) return;
   const from = performance.now();
-  const said = cad.collision(await one.call(cad.TOOL.sweep, { project: o.project, contentHash: o.contentHash, from: tu, to: den }));
+  const said = await cad.scan(one, o, tu, den);
   (report.timings.sweeps ??= []).push({ nhom, ms: Math.round(performance.now() - from), pathCoverage: said.pathCoverage, chua_xac_minh: said.chua_xac_minh });
   bai.viec.push({ ten: `${nhom}, va chạm từ ${tu}° tới ${den}°`, loai: 'va-cham', nhom, tu, den, co_cau, model: o.contentHash, tep: put(`${nhom}--va-cham.json`, said), mong: 'PASS' });
-  return said;
 }
 const openMotion = async (page, app, o) => {
   await page.goto(`http://127.0.0.1:${app.port}/#/chuyen-dong/${o.project}`);
@@ -92,7 +101,9 @@ await trial(async () => {
 
   // 1. Bài công khai A, mốc R1.
   await connect((await stateOf(app.port)).connect.servers.cad);
-  put('can.json', cad.capability(await one.call('cad_capabilities')));
+  const can = cad.capability(await one.call('cad_capabilities'));
+  tools = can.tools;
+  put('can.json', can);
   bai.kem.push('can.json');
   let a = await make('Hai con trượt trên một trục', R1);
   put('mo-hinh-R1.json', model(R1)); bai.kem.push('mo-hinh-R1.json');
@@ -101,7 +112,7 @@ await trial(async () => {
   assert.deepEqual([m.solved, m.freedomWithoutDriver], [true, 1], 'Bỏ trục dẫn thì phải còn đúng một bậc tự do');
   const asked = await now(a);
   bai.bat_buoc.push('R1');
-  await record('R1', a, R1, Object.keys(day), motion.batch);
+  await record('R1', a, R1, Object.keys(day));
   const after = await now(a);
   assert.deepEqual([after.version, after.contentHash, after.approval], [asked.version, asked.contentHash, asked.approval], 'Hỏi góc mà phiên bản, mã hay việc duyệt đổi');
   step(`Bài A, R1: sáu dãy góc, ${Object.values(day).flat().length} tư thế, còn một bậc tự do khi bỏ trục dẫn; hỏi góc không đổi phiên bản hay việc duyệt`);
@@ -119,7 +130,7 @@ await trial(async () => {
   const seenBy = await man.watch(page);
   for (const g of [0, 90, odd[0], 270]) {
     await man.goTo(page, g);
-    assert.deepEqual(await man.probesOn(page), cad.pose(await ask(a, g)).do, `Trang và MCP nói khác nhau ở ${g}°`);
+    assert.deepEqual(await man.probesOn(page), (await ask(a, g)).do, `Trang và MCP nói khác nhau ở ${g}°`);
   }
   await shot(page, '01-R1-270');
   await man.scrub(page, seenBy);
@@ -127,7 +138,7 @@ await trial(async () => {
   step('Trang và MCP cho cùng một số ở cùng góc; tua nhanh, chạy, đổi tốc độ, dừng: không lần nào số của góc khác đứng dưới nhãn mới');
 
   // 3. Hành trình và lịch lệnh từ trang.
-  const probes = Object.keys(cad.pose(await ask(a, 0)).do);
+  const probes = Object.keys((await ask(a, 0)).do);
   const cot = { goc: 'angle_deg', model: 'model_sha256', do: Object.fromEntries(probes.map((k) => [k, ['x', 'y', 'z'].map((x) => `${k}_${x}_mm`)])) };
   await man.route(page, { from: 0, to: 360, step: 1 }, join(folder, 'R1--trang.csv'));
   bai.viec.push({ ten: 'R1, CSV tải từ trang', loai: 'csv', nhom: 'R1', goc: day.xuoi, co_cau: R1, model: a.contentHash, tep: 'R1--trang.csv', cot, quy_dao: 'R1--xuoi.json', mong: 'PASS' });
@@ -158,11 +169,11 @@ await trial(async () => {
   });
   assert.equal(old, a.contentHash);
   const b = await now(a);
-  assert.ok(await one.refusal(cad.TOOL.pose, { project: a.project, contentHash: a.contentHash, angle: 10 }), 'Tư thế của mã nội dung cũ vẫn được trả lời');
+  assert.equal(await one.refusal(cad.TOOL.solve, { project: a.project, contentHash: a.contentHash, angles: [10] }), 'stale_content');
   assert.equal(b.approval.state, 'stale');
   assert.equal(await one.refusal('cad_save_revision', { project: b.project, version: b.version, contentHash: b.contentHash, name: 'chưa duyệt lại' }), 'stale_approval');
   bai.bat_buoc.push('R2');
-  await record('R2', b, R2, Object.keys(day), motion.batch);
+  await record('R2', b, R2, Object.keys(day));
   await page.goto(`http://127.0.0.1:${app.port}/#/tham-so/${b.project}`);
   await shown(page, b);
   await approve(page, 'chuyen-dong-R2');
@@ -176,19 +187,27 @@ await trial(async () => {
   // 6. Va chạm nằm giữa hai góc.
   const post1 = await make('Chốt đi ngang trụ', POST);
   await sweep('tru-2,5', post1, POST, 0, 5);
+  // Hai đầu không cho thấy gì; đúng góc 2,5° thì khối lấn vào nhau. Hỏi riêng từng góc phải nói được điều đó.
+  const near = (await one.call(cad.TOOL.solve, { project: post1.project, contentHash: post1.contentHash, angles: [0, 2.5, 5], geometry: true })).poses.map(cad.overlaps);
+  assert.deepEqual(near, [[], [['rotor', 'tru1']], []]);
   await openMotion(page, app, post1);
-  await page.fill('#mo-from', '0'); await page.fill('#mo-to', '5');
-  await page.click('#mo-sweep');
-  await page.locator('#mo-coverage').waitFor({ timeout: 90000 });
-  const hit = page.locator('#mo-pairs [data-state="overlap"]');
-  await hit.waitFor();
-  const witness = Number(await hit.getAttribute('data-witness'));
-  await hit.getByRole('button', { name: 'Tới góc này' }).click();
-  await man.fresh(page);
-  assert.ok(Math.abs(Number(await page.locator('#mo-status').getAttribute('data-angle')) - witness) < 1e-9);
+  await man.goTo(page, 2.5);
   await page.locator('#mo-contacts [data-state="overlap"]').waitFor();
+  assert.equal(await page.locator('[data-level="geometryVerified"]').getAttribute('data-value'), 'false');
   await shot(page, '03-va-cham-giua-hai-goc');
-  step('Bài B: hai đầu sạch, trang báo lấn ở giữa và nút đưa tới đúng góc chứng kiến');
+  if (!lacks(cad.TOOL.scan)) {
+    await page.fill('#mo-from', '0'); await page.fill('#mo-to', '5');
+    await page.click('#mo-sweep');
+    await page.locator('#mo-coverage').waitFor({ timeout: 90000 });
+    const hit = page.locator('#mo-pairs [data-state="overlap"]');
+    await hit.waitFor();
+    const witness = Number(await hit.getAttribute('data-witness'));
+    await hit.getByRole('button', { name: 'Tới góc này' }).click();
+    await man.fresh(page);
+    assert.ok(Math.abs(Number(await page.locator('#mo-status').getAttribute('data-angle')) - witness) < 1e-9);
+    await page.locator('#mo-contacts [data-state="overlap"]').waitFor();
+  }
+  step(`Bài B: hai đầu sạch, 2,5° thì lấn, trang và MCP nói như nhau${tools.includes(cad.TOOL.scan) ? '; quét cả đoạn báo đúng cặp và nút đưa tới góc chứng kiến' : ''}`);
 
   // 7. Biến thể theo seed.
   report.variants = variants(seed);
@@ -203,7 +222,7 @@ await trial(async () => {
       log(`     ${name}: CAD3D nói ngoài phạm vi, ${why.join(', ')}`);
       continue;
     }
-    await record(name, o, co_cau, ['nhay', 'le', 'lap'], motion.batch);
+    await record(name, o, co_cau, ['nhay', 'le', 'lap']);
     await steps(name, o, co_cau, [0, odd[0]], o.version);
   }
   assert.ok(!report.outside?.['quay-ca-cum'] && !report.outside?.['dao-chieu'], 'Cùng cơ cấu mà quay cả cụm hay đảo chiều thì không giải được');
@@ -211,24 +230,30 @@ await trial(async () => {
 
   // 8. Những mô hình không được nhận là đã giải.
   report.refused = {};
-  for (const [name, change] of Object.entries(cad.WRONG)) {
-    let state;
-    try {
-      const o = await make(`Cố ý sai: ${name}`, R1, change);
-      const seenNow = await now(o);
-      state = { solved: cad.motionOf(seenNow).solved, codes: cad.problems(seenNow) };
-      const pose = await one.refusal(cad.TOOL.pose, { project: o.project, contentHash: o.contentHash, angle: 33 }).catch(() => null);
-      state.pose = pose ?? cad.pose(await ask(o, 33)).kinematicSolved;
-      assert.notEqual(state.pose, true, `${name}: vẫn trả một tư thế ghi là đã giải`);
-      assert.ok(await one.refusal('cad_save_revision', { project: o.project, version: o.version, contentHash: o.contentHash, name: 'không được' }));
-    } catch (error) {
-      if (!error.body) throw error;
-      state = { refused: JSON.parse(error.body).error.code };
-    }
-    assert.ok(state.refused || (state.solved !== true && state.codes.length), `${name}: ${JSON.stringify(state)}`);
+  for (const [name, { change, codes, over, stands }] of Object.entries(cad.WRONG)) {
+    const o = await make(`Cố ý sai: ${name}`, R1, change);
+    const state = { solved: cad.motionOf(await now(o)).solved, codes: cad.problems(await now(o)) };
+    assert.ok(state.codes.some((c) => codes.includes(c)), `${name}: đợi ${codes.join(' hoặc ')}, nhận ${JSON.stringify(state)}`);
+    const answer = await one.call(cad.TOOL.solve, { project: o.project, contentHash: o.contentHash, angles: [over ?? 33] });
+    const [p] = answer.poses;
+    // Vượt hành trình thì vẫn có tư thế để người ta nhìn, nhưng phải ghi là vượt; các lỗi khác thì không được có tư thế đạt nào.
+    if (stands) assert.equal(cad.pose(answer, p).kinematicSolved, true);
+    else if (over === undefined) assert.equal(cad.pose(answer, p).kinematicSolved, false, `${name}: vẫn trả một tư thế ghi là đã giải`);
+    else assert.equal(p.limits, 'exceeded', `${name}: vượt hành trình mà không ghi`);
+    state.at = { angle: p.angle, solved: p.solved, limits: p.limits ?? null, problem: p.problem?.code ?? null };
+    assert.equal((await now(o)).status, 'failed');
+    assert.ok(await one.refusal('cad_save_revision', { project: o.project, version: o.version, contentHash: o.contentHash, name: 'không được' }));
+    // Trang phải nói cùng điều đó, không hiện như một tư thế tốt.
+    await openMotion(page, app, o);
+    await page.locator('#mo-problems li').first().waitFor();
+    await man.goTo(page, over ?? 33);
+    if (stands) assert.equal(await page.locator('#mo-problems [data-code="placement_off"]').count(), 1);
+    else if (over === undefined) assert.equal(await page.locator('[data-level="kinematicSolved"]').getAttribute('data-value'), 'false');
+    else await page.locator('#mo-limits [data-ok="false"]').first().waitFor();
+    if (name === 'khop-trai-nhau' || name === 'qua-hanh-trinh') await shot(page, `05-${name}`);
     report.refused[name] = state;
   }
-  step('Bỏ khớp rãnh, ràng buộc trái nhau, sai trục, rãnh quá ngắn, quá hành trình: không cái nào được nhận là đã giải', report.refused);
+  step('Bỏ khớp rãnh, ràng buộc trái nhau, sai trục, quá hành trình, chốt ra khỏi rãnh, đặt lệch chỗ: CAD3D nói đúng loại lỗi, không cho lưu mốc, trang không hiện như tư thế đạt', report.refused);
 
   // 9. Mô hình đứng yên, và tắt mở lại.
   const still = await one.call('cad_create_model', { name: 'Cụm đứng yên', model: shape(R1) });
@@ -245,7 +270,7 @@ await trial(async () => {
   const again = await now(b);
   assert.deepEqual([again.contentHash, again.revisions.map((r) => r.contentHash)], [both.contentHash, both.revisions.map((r) => r.contentHash)]);
   await man.goTo(page, odd[1]);
-  assert.deepEqual(await man.probesOn(page), cad.pose(await ask(again, odd[1])).do);
+  assert.deepEqual(await man.probesOn(page), (await ask(again, odd[1])).do);
   await shot(page, '04-mo-lai');
   // Trang khác gửi mã nội dung cũ thì ứng dụng cũng phải từ chối.
   assert.equal((await post(app.port, '/api/pose', { project: b.project, contentHash: first.contentHash, angle: 10 })).status, 409);
@@ -260,6 +285,7 @@ await trial(async () => {
   report.toGrade = bai.viec.length;
   report.schedule = { sha256: createHash('sha256').update(sent.text).digest('hex'), ...plan };
   step(`${bai.viec.length} việc chờ bộ kiểm độc lập; phép thử này tự nó chưa nói tư thế nào đúng`);
+  if (report.missing) throw Object.assign(new Error(`CAD3D của gói chưa có ${report.missing.join(', ')}: các phần cần công cụ đó CHƯA CHẠY`), { blocked: true });
   watchConnections();
   await untouched({ connections: false });
 }).finally(async () => {

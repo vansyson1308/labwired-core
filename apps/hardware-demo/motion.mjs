@@ -6,67 +6,108 @@ import { createHash } from 'node:crypto';
 import { Problem } from './problem.mjs';
 
 export const SCHEMA = 'hsa.motion/v1';
-export const NEEDED = { schema: `chuyển động theo ${SCHEMA}`, pose: 'công cụ hỏi tư thế ở một góc' };
-export const TOOL = { pose: 'cad_motion_pose', path: 'cad_motion_path', sweep: 'cad_motion_sweep' };
+export const RESULT = 'hsa.motion-result/v1';
+export const TOOL = { solve: 'cad_motion_solve', scan: 'cad_motion_scan' };
+export const NEEDED = { schema: `chuyển động theo ${SCHEMA}`, solve: `công cụ ${TOOL.solve}` };
 /** Số góc nhiều nhất cho một hành trình trên trang: từng phần tư độ của một vòng, cộng góc cuối. */
 export const MAX_ANGLES = 1441;
+/** Số tư thế nhiều nhất CAD3D trả trong một trang. */
+export const BATCH = 100;
 const JOINTS = ['fixed', 'revolute', 'prismatic', 'pin_in_slot'];
-const CONTACT = ['overlap', 'contact', 'apart', 'inconclusive'];
-const COVERAGE = ['continuous', 'sampled', 'inconclusive', 'none'];
-const SOURCE = ['test', 'firmware', 'measured'];
+const CONTACT = { overlapping: 'overlap', touching: 'contact', apart: 'apart' };
+const COVERAGE = ['continuous', 'partial', 'sampled', 'none'];
+const SOURCE = ['request', 'test', 'firmware', 'measured'];
+const MOVES = ['joint', 'driver', 'probe', 'contact', 'motion'];
 
 const text = (v, most = 200) => (typeof v === 'string' && v ? v.slice(0, most) : null);
 const num = (v) => (Number.isFinite(v) ? v : null);
 const whole = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
-const point = (v) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? v : null);
+const isPoint = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const words = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 20).map((x) => x.slice(0, 300)) : []);
 const one = (v, all) => (all.includes(v) ? v : 'unknown');
-/** Đúng hay sai chỉ khi CAD3D nói đúng như vậy; chữ "true" hay số 1 thì không tính. */
-const flag = (v) => (typeof v === 'boolean' ? v : null);
 
-/** @returns {{there: boolean, ok: boolean, missing: string[], canSweep: boolean, batch: number}} `there` là CAD3D có khai chuyển động; không có thì không phải lỗi. */
+/** @returns {{there: boolean, ok: boolean, missing: string[], canSweep: boolean}} `there` là CAD3D có khai chuyển động; không có thì không phải lỗi. */
 export function readMotionAbility(can) {
   const said = list(can?.projectKinds).find((x) => x.kind === 'parametric')?.motion;
   const there = Boolean(said) && typeof said === 'object';
   const tools = new Set(list(can?.tools).map((t) => t.name));
-  const has = { schema: said?.schema === SCHEMA, pose: tools.has(TOOL.pose) };
+  const has = { schema: said?.schema === SCHEMA && said?.result === RESULT, solve: tools.has(TOOL.solve) };
   const missing = there ? Object.keys(NEEDED).filter((k) => !has[k]) : [];
-  return { there, ok: there && !missing.length, missing, canPath: tools.has(TOOL.path), canSweep: tools.has(TOOL.sweep), batch: whole(said?.maxAngles) || 100 };
+  return { there, ok: there && !missing.length, missing, canSweep: tools.has(TOOL.scan) };
 }
 
-const unitOf = (kind) => (kind === 'revolute' ? '°' : 'mm');
-
-/** Phần chuyển động trong câu trả lời của cad_open; null là mô hình đứng yên, chưa khai khớp nào. */
-export function readMotion(o) {
-  const m = o?.motion;
-  if (!m || typeof m !== 'object') return null;
-  const joints = list(m.joints).map((j) => {
-    const kind = one(j.kind, JOINTS);
-    return { id: text(j.id, 80), name: text(j.title) ?? text(j.id, 80), kind, between: words(j.between), min: num(j.min), max: num(j.max), unit: unitOf(kind) };
-  });
-  const problems = list(m.problems).map((p) => ({ code: text(p.code, 60) ?? 'unknown', severity: p.severity === 'caution' ? 'caution' : 'error', path: text(p.path, 300), reason: text(p.reason, 600) ?? '', remedy: text(p.remedy, 600) }));
-  const d = m.driver;
-  const [min, max] = [num(d?.min), num(d?.max)];
-  const driver = min === null || max === null || min >= max ? null : { joint: text(d.joint, 80), name: text(d.title) ?? text(d.joint, 80), min, max, home: Math.min(max, Math.max(min, num(d.home) ?? min)) };
-  return { status: text(m.status, 40) ?? 'unknown', ready: m.status === 'solved' && driver !== null, freedom: whole(m.freedomWithoutDriver), joints, driver, probes: list(m.probes).map((p) => ({ id: text(p.id, 80), name: text(p.title) ?? text(p.id, 80) })), problems };
-}
+const problem = (p) => ({ code: text(p.code, 60) ?? 'unknown', severity: p.severity === 'error' ? 'error' : 'caution', path: text(p.path, 300), reason: text(p.reason, 600) ?? '', remedy: text(p.remedy, 600), angle: num(p.details?.angle) });
 
 /**
- * Một tư thế. Góc và mã mô hình trong câu trả lời phải đúng là góc và mô hình đã hỏi, tới từng bit: sai thì
- * ném lỗi, vì khi đó mọi số còn lại là của thứ khác.
+ * Phần chuyển động trong câu trả lời của cad_open; null là mô hình đứng yên, chưa khai khớp nào.
+ * Có trục dẫn là hỏi được từng góc, kể cả khi chưa giải được: lúc đó CAD3D nói vì sao, ở góc nào.
  */
-export function readPose(p, { angle, model }) {
-  if (p?.angle !== angle || p.contentHash !== model) throw new Problem('mismatch', 'CAD3D trả lời cho góc khác hoặc mô hình khác. Đã bỏ câu trả lời đó.');
-  const s = p.states ?? {};
+export function readMotion(o) {
+  const said = o?.draft?.model?.motion;
+  if (!said || typeof said !== 'object') return null;
+  const found = o.evaluation?.motion ?? {};
+  const joints = Object.entries(said.joints ?? {}).slice(0, 64).map(([id, j]) => {
+    const kind = one(j?.type, JOINTS);
+    return { id, name: text(j?.title) ?? id, kind, between: words(kind === 'pin_in_slot' ? [j.pin?.on, j.slot?.on] : [j?.base?.on, j?.moving?.on]), bounded: j?.min !== undefined || j?.max !== undefined };
+  });
+  const d = found.driver;
+  const [min, max] = [num(d?.from), num(d?.to)];
+  const driver = min === null || max === null || min >= max ? null : { joint: d.joint, name: joints.find((j) => j.id === d.joint)?.name ?? text(d.joint, 80), min, max, home: Math.min(max, Math.max(min, num(found.placedAngle) ?? min)) };
   return {
-    angle, model, poseHash: text(p.poseHash, 64), revision: text(p.revision, 40), solver: text(p.solver, 80), residual: num(p.residualMm),
-    probes: list(p.probes).map((x) => ({ id: text(x.id, 80), name: text(x.title) ?? text(x.id, 80), at: point(x.at) })),
-    limits: list(p.limits).map((l) => ({ joint: text(l.joint, 80), name: text(l.title) ?? text(l.joint, 80), value: num(l.value), min: num(l.min), max: num(l.max), unit: l.unit === 'deg' ? '°' : 'mm', ok: flag(l.ok) })),
-    contacts: list(p.contacts).map((c) => ({ between: words(c.between), state: one(c.state, CONTACT) })),
-    states: { kinematicSolved: flag(s.kinematicSolved), geometryVerified: flag(s.geometryVerified), pathCoverage: one(s.pathCoverage, COVERAGE), commandSource: one(s.commandSource, SOURCE), physicallyMeasured: flag(s.physicallyMeasured) },
-    warnings: words(p.warnings), notChecked: words(p.notChecked),
+    solved: found.kinematicSolved === true, ready: driver !== null, freedom: whole(found.freedom?.withoutDriver), left: whole(found.freedom?.withDriver), joints, driver,
+    probes: Object.entries(said.probes ?? {}).slice(0, 64).map(([id, p]) => ({ id, name: text(p?.title) ?? id, within: text(p?.in, 80) })),
+    problems: list(o.evaluation?.problems).filter((p) => MOVES.includes(p.object?.kind)).slice(0, 40).map(problem),
   };
+}
+
+/** Chỗ đầu tiên trong câu trả lời không đúng hsa.motion-result/v1, hoặc null. Chỉ xét những trường mà ứng dụng dùng. */
+export function deviates(a) {
+  const states = a?.states;
+  const mechanism = a?.mechanism;
+  const checks = [
+    ['schema', a?.schema === RESULT], ['contentHash', typeof a?.contentHash === 'string'], ['of', typeof a?.of === 'string'],
+    ['asked.count', whole(a?.asked?.count) !== null], ['asked.next', a?.asked?.next === null || whole(a?.asked?.next) !== null], ['poses', Array.isArray(a?.poses)],
+    ['mechanism.solver', typeof mechanism?.solver === 'string'], ['mechanism.joints', Array.isArray(mechanism?.joints)],
+    ...['kinematicSolved', 'geometryVerified', 'physicallyMeasured'].map((k) => [`states.${k}`, typeof states?.[k] === 'boolean']),
+    ['states.pathCoverage', COVERAGE.includes(states?.pathCoverage)], ['states.commandSource', SOURCE.includes(states?.commandSource)], ['notChecked', Array.isArray(a?.notChecked)],
+  ];
+  const bounds = (v) => (v ?? null) === null || Number.isFinite(v);
+  for (const [i, j] of list(mechanism?.joints).entries()) checks.push([`mechanism.joints.${i}`, typeof j.id === 'string' && ['deg', 'mm', null].includes(j.unit ?? null) && bounds(j.min) && bounds(j.max)]);
+  const kinds = new Map(list(mechanism?.joints).map((j) => [j.id, j.type]));
+  for (const [i, p] of (Array.isArray(a?.poses) ? a.poses : []).entries()) {
+    const at = (k) => `poses.${i}.${k}`;
+    checks.push([at('angle'), Number.isFinite(p?.angle)], [at('solved'), typeof p?.solved === 'boolean'], [at('geometry'), p?.geometry === null || (typeof p?.geometry?.clear === 'boolean' && Array.isArray(p.geometry.near) && p.geometry.near.every((x) => typeof x.a === 'string' && typeof x.b === 'string' && x.contact in CONTACT))]);
+    if (p?.solved !== true) { checks.push([at('problem'), typeof p?.problem?.code === 'string']); continue; }
+    checks.push([at('residualMm'), Number.isFinite(p.residualMm)], [at('limits'), ['within', 'exceeded'].includes(p.limits)], [at('joints'), Array.isArray(p.joints) && p.joints.every((j) => typeof j.id === 'string' && (Number.isFinite(j.pastBound) || (kinds.get(j.id) === 'fixed' && (j.pastBound ?? null) === null)))],
+      [at('probes'), Array.isArray(p.probes) && p.probes.every((x) => typeof x.id === 'string' && isPoint(x.world) && (x.at === undefined || isPoint(x.at)))]);
+  }
+  return checks.find(([, ok]) => !ok)?.[0] ?? null;
+}
+
+const FAULT = { underconstrained: 'còn chi tiết tự do', joints_contradict: 'các khớp trái nhau', no_solution: 'cơ cấu không tới được góc này', singular: 'chỗ kỳ dị, có hơn một hướng đi tiếp' };
+
+/**
+ * Các tư thế trong một câu trả lời. Góc và mã mô hình phải đúng là những gì đã hỏi, đúng thứ tự, tới từng
+ * bit: sai thì ném lỗi, vì khi đó mọi số còn lại là của thứ khác. Sai dạng hợp đồng cũng ném lỗi, nêu tên trường.
+ */
+export function readPoses(a, { angles, model }) {
+  const wrong = deviates(a);
+  if (wrong) throw new Problem('contract', `Câu trả lời của CAD3D không đúng ${RESULT}, ở ${wrong}. Đã bỏ câu trả lời đó.`);
+  if (a.contentHash !== model || a.asked.next !== null || a.poses.length !== angles.length || a.poses.some((p, i) => p.angle !== angles[i])) throw new Problem('mismatch', 'CAD3D trả lời cho góc khác hoặc mô hình khác. Đã bỏ câu trả lời đó.');
+  const known = new Map(a.mechanism.joints.map((j) => [j.id, j]));
+  return a.poses.map((p) => ({
+    angle: p.angle, model, poseHash: text(p.poseHash, 64), revision: a.of, solver: a.mechanism.solver, residual: num(p.residualMm),
+    probes: list(p.probes).map((x) => ({ id: x.id, at: x.world, within: x.at ?? null })),
+    limits: list(p.joints).map((j) => ({ ...known.get(j.id), ...j })).filter((j) => num(j.min) !== null || num(j.max) !== null || j.pastBound > 0)
+      .map((j) => ({ joint: j.id, value: num(j.value), min: num(j.min), max: num(j.max), unit: j.unit === 'deg' ? '°' : 'mm', ok: j.pastBound === 0 })),
+    // null là chưa thử khối ở góc này; mảng rỗng là đã thử và không cặp nào chạm nhau.
+    contacts: p.geometry && p.geometry.near.filter((x) => x.contact !== 'apart').map((x) => ({ between: [x.a, x.b], state: CONTACT[x.contact] })),
+    // Một góc có tư thế chưa đủ để nói cơ cấu đã giải: cả khoảng của trục dẫn cũng phải giải được.
+    states: { ...Object.fromEntries(['geometryVerified', 'pathCoverage', 'commandSource', 'physicallyMeasured'].map((k) => [k, a.states[k]])), kinematicSolved: p.solved && a.states.kinematicSolved },
+    solved: p.solved, trouble: p.solved ? null : FAULT[p.problem.code] ?? 'chưa giải được',
+    warnings: [...(p.solved ? [] : [p.problem.reason]), ...list(p.geometry?.problems).map((x) => x.reason)].map((x) => text(x, 600)).filter(Boolean).slice(0, 20), notChecked: words(a.notChecked),
+  }));
 }
 
 /** Các góc cần hỏi, có cả hai đầu. Tính theo số thứ tự nên không cộng dồn sai số. */
@@ -82,24 +123,25 @@ export function anglesOf({ from, to, step }, driver) {
   return all;
 }
 
-/** Chỗ đáng xem trong một tư thế, bằng lời, hoặc null. */
-function fault(p) {
-  if (p.states.kinematicSolved !== true) return p.states.kinematicSolved === false ? 'chưa giải được' : 'CAD3D không cho biết đã giải hay chưa';
-  const over = p.limits.filter((l) => l.ok === false).map((l) => `${l.name} vượt giới hạn`);
-  const hit = p.contacts.filter((c) => c.state === 'overlap').map((c) => `${c.between.join(' và ')} lấn vào nhau`);
+/** Chỗ đáng xem trong một tư thế, bằng lời, hoặc null. `names` là tên của khớp. */
+function fault(p, names) {
+  if (!p.solved) return p.trouble;
+  const over = p.limits.filter((l) => !l.ok).map((l) => `${names.get(l.joint) ?? l.joint} vượt giới hạn`);
+  const hit = (p.contacts ?? []).filter((c) => c.state === 'overlap').map((c) => `${c.between.join(' và ')} lấn vào nhau`);
   return [...over, ...hit].join('; ') || null;
 }
 
 /** Ghép các tư thế đã nhận thành một hành trình. Góc nào chưa giải được thì để trống, không nối số vào. */
-export function pathOf(poses, { probes, model, source, schedule = null }) {
-  const solved = poses.filter((p) => p.states.kinematicSolved === true);
+export function pathOf(poses, { probes, joints, model, source, schedule = null }) {
+  const names = new Map(joints.map((j) => [j.id, j.name]));
+  const solved = poses.filter((p) => p.solved);
   const residuals = solved.map((p) => p.residual);
   const path = {
     model, angles: poses.map((p) => p.angle), source, solver: poses[0]?.solver ?? null, revision: poses[0]?.revision ?? null,
     residual: residuals.length && !residuals.includes(null) ? Math.max(...residuals) : null, residuals: poses.map((p) => p.residual),
-    probes: probes.map((x) => ({ ...x, points: poses.map((p) => (p.states.kinematicSolved === true ? p.probes.find((q) => q.id === x.id)?.at ?? null : null)) })),
+    probes: probes.map((x) => ({ ...x, points: poses.map((p) => (p.solved ? p.probes.find((q) => q.id === x.id)?.at ?? null : null)) })),
     schedule: schedule && { sha256: schedule.sha256, axis: schedule.axis, homeDeg: schedule.homeDeg, direction: schedule.direction, stepsPerTurn: schedule.stepsPerTurn, samples: schedule.samples },
-    faults: poses.map((p) => ({ angle: p.angle, what: fault(p) })).filter((f) => f.what),
+    faults: poses.map((p) => ({ angle: p.angle, what: fault(p, names) })).filter((f) => f.what),
   };
   return { id: createHash('sha256').update(JSON.stringify(path)).digest('hex').slice(0, 24), ...path };
 }
@@ -113,11 +155,11 @@ export function csvOf(path) {
   return `${[heads, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }
 
-/** Va chạm trên cả đoạn. Chỉ "continuous" mới nói được về khoảng giữa hai góc đã thử. */
+/** CHƯA GHÉP: CAD3D mới đặt tên cad_motion_scan, dạng dưới đây là của máy chủ giả. Va chạm trên cả đoạn. Chỉ "continuous" mới nói được về khoảng giữa hai góc đã thử. */
 export function readSweep(s, { from, to, model }) {
   if (s?.contentHash !== model || s.from !== from || s.to !== to) throw new Problem('mismatch', 'CAD3D trả lời cho đoạn khác hoặc mô hình khác. Đã bỏ câu trả lời đó.');
-  const said = one(s.pathCoverage, COVERAGE);
-  const pairs = list(s.pairs).map((c) => ({ between: words(c.between), state: one(c.state, CONTACT), intervals: (Array.isArray(c.intervals) ? c.intervals : []).filter((i) => Array.isArray(i) && i.length === 2 && i.every(Number.isFinite)), witness: num(c.witness) }));
+  const said = one(s.pathCoverage, [...COVERAGE, 'inconclusive']);
+  const pairs = list(s.pairs).map((c) => ({ between: words(c.between), state: one(c.state, ['overlap', 'contact', 'apart', 'inconclusive']), intervals: (Array.isArray(c.intervals) ? c.intervals : []).filter((i) => Array.isArray(i) && i.length === 2 && i.every(Number.isFinite)), witness: num(c.witness) }));
   const unverified = whole(s.unverifiedIntervals);
   // Còn khoảng chưa xác minh, hoặc không nói còn bao nhiêu, thì không phải là đã chứng minh cho cả đoạn.
   return { from, to, model, coverage: said === 'continuous' && (unverified !== 0 || pairs.some((c) => ['inconclusive', 'unknown'].includes(c.state))) ? 'inconclusive' : said, unverified, pairs };

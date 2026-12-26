@@ -14,7 +14,7 @@ import { Drawings } from './drawings.mjs';
 import { Evidence, conclude, levels, sampleStores, verdict } from './evidence.mjs';
 import { ask } from './old-data.mjs';
 import { KIND as PARAMETRIC, NEEDED as NEEDED_PARAMETRIC, readAbility, readDifference, readModel } from './parametric.mjs';
-import { NEEDED as NEEDED_MOTION, TOOL, anglesOf, csvOf, pathOf, readMotion, readMotionAbility, readPose, readSweep } from './motion.mjs';
+import { BATCH, NEEDED as NEEDED_MOTION, TOOL, anglesOf, csvOf, pathOf, readMotion, readMotionAbility, readPoses, readSweep } from './motion.mjs';
 import { Problem } from './problem.mjs';
 
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
@@ -345,14 +345,14 @@ export class Workshop extends EventEmitter {
   #moving(project, contentHash) {
     const card = this.#card(project);
     if (!this.motion?.ok) throw new Problem('outdated', 'Bản CAD3D đi kèm chưa có chuyển động.');
-    need(card.motion?.ready, 'Mô hình này chưa có chuyển động giải được.');
+    need(card.motion?.ready, 'Mô hình này chưa khai trục dẫn, không có góc nào để hỏi.');
     if (card.contentHash !== contentHash) throw new Problem('conflict', 'Mô hình vừa đổi. Tư thế của mô hình cũ không còn dùng được.');
     return card;
   }
 
   async #solve(tool, project, contentHash, args) {
     try { return await this.#call(tool, { project, contentHash, ...args }); } catch (error) {
-      if (['conflict', 'stale', 'stale_version'].includes(error.why)) this.refresh();
+      if (['conflict', 'stale_content'].includes(error.why)) this.refresh();
       throw error;
     }
   }
@@ -360,7 +360,8 @@ export class Workshop extends EventEmitter {
   async pose({ project, contentHash, angle }) {
     const { motion: { driver } } = this.#moving(project, contentHash);
     need(Number.isFinite(angle) && angle >= driver.min && angle <= driver.max, `Góc phải nằm trong ${driver.min}° tới ${driver.max}°.`);
-    return { pose: readPose(await this.#solve(TOOL.pose, project, contentHash, { angle }), { angle, model: contentHash }) };
+    // Một góc thì thử luôn cả khối: số đang hiện phải nói được có lấn vào nhau hay không.
+    return { pose: readPoses(await this.#solve(TOOL.solve, project, contentHash, { angles: [angle], geometry: true }), { angles: [angle], model: contentHash })[0] };
   }
 
   /** Cả hành trình, hỏi từng loạt. Mô hình đổi giữa chừng thì bỏ hết, không ghép hai mô hình. */
@@ -369,14 +370,12 @@ export class Workshop extends EventEmitter {
     const schedule = wanted ? testSchedule(wanted, motion.driver) : null;
     const angles = schedule?.angles ?? anglesOf({ from, to, step }, motion.driver);
     const poses = [];
-    for (let k = 0; k < angles.length; k += this.motion.batch) {
-      const some = angles.slice(k, k + this.motion.batch);
-      const said = this.motion.canPath ? (await this.#solve(TOOL.path, project, contentHash, { angles: some })).poses : await Promise.all(some.map((angle) => this.#solve(TOOL.pose, project, contentHash, { angle })));
-      if (!Array.isArray(said) || said.length !== some.length) throw new Problem('mismatch', 'CAD3D trả lời thiếu hoặc thừa góc. Đã bỏ cả hành trình.');
-      poses.push(...said.map((p, i) => readPose(p, { angle: some[i], model: contentHash })));
+    for (let k = 0; k < angles.length; k += BATCH) {
+      const some = angles.slice(k, k + BATCH);
+      poses.push(...readPoses(await this.#solve(TOOL.solve, project, contentHash, { angles: some, limit: BATCH }), { angles: some, model: contentHash }));
       this.#moving(project, contentHash);
     }
-    const path = pathOf(poses, { probes: motion.probes, model: contentHash, source: schedule?.source ?? 'test', schedule });
+    const path = pathOf(poses, { ...motion, model: contentHash, source: schedule?.source ?? 'test', schedule });
     this.#paths.set(path.id, { ...path, command: schedule?.text });
     if (this.#paths.size > 20) this.#paths.delete(this.#paths.keys().next().value);
     return { path };
@@ -391,7 +390,7 @@ export class Workshop extends EventEmitter {
     const { motion: { driver } } = this.#moving(project, contentHash);
     if (!this.motion.canSweep) throw new Problem('outdated', 'Bản CAD3D này chưa kiểm được va chạm giữa hai góc.');
     need([from, to].every((v) => Number.isFinite(v) && v >= driver.min && v <= driver.max) && from < to, `Hai đầu phải nằm trong ${driver.min}° tới ${driver.max}°, đầu nhỏ trước.`);
-    return { sweep: readSweep(await this.#solve(TOOL.sweep, project, contentHash, { from, to }), { from, to, model: contentHash }) };
+    return { sweep: readSweep(await this.#solve(TOOL.scan, project, contentHash, { from, to }), { from, to, model: contentHash }) };
   }
 
   /** Hình nhìn từ trên của đúng nội dung đang hiện, do kernel dựng. */

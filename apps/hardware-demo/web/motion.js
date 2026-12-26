@@ -15,9 +15,10 @@ let curves = [];
 let walk = null;
 const KIND = { fixed: 'cố định', revolute: 'quay', prismatic: 'trượt thẳng', pin_in_slot: 'chốt trong rãnh', unknown: 'loại lạ' };
 const PAIR = { overlap: ['bad', 'LẤN vào nhau'], contact: ['bad', 'chạm nhau'], apart: ['good', 'tách rời'], inconclusive: ['bad', 'chưa kết luận'], unknown: ['bad', 'chưa rõ'] };
-const COVER = { continuous: ['good', 'Đã chứng minh cho cả đoạn'], sampled: ['bad', 'Chỉ thử từng góc, chưa nói được về khoảng giữa'], inconclusive: ['bad', 'Chưa kết luận được cho cả đoạn'], none: ['', 'Chưa kiểm đoạn nào'], unknown: ['bad', 'CAD3D không cho biết'] };
-const SOURCE = { test: 'góc thử do trang này đặt', firmware: 'lịch lệnh của firmware mô phỏng', measured: 'phép đo thật', unknown: 'CAD3D không cho biết' };
+const COVER = { continuous: ['good', 'Đã chứng minh cho cả đoạn'], partial: ['bad', 'Mới chứng minh được một phần đoạn'], sampled: ['bad', 'Chỉ thử từng góc, chưa nói được về khoảng giữa'], inconclusive: ['bad', 'Chưa kết luận được cho cả đoạn'], none: ['', 'Chưa kiểm đoạn nào'], unknown: ['bad', 'CAD3D không cho biết'] };
+const SOURCE = { request: 'góc được hỏi từ trang này', test: 'góc thử do trang này đặt', firmware: 'lịch lệnh của firmware mô phỏng', measured: 'phép đo thật', unknown: 'CAD3D không cho biết' };
 const mm = (v) => (v === null || v === undefined ? 'không có' : number(Math.abs(v) < 5e-4 ? 0 : v));
+const nameOf = (all, id) => all.find((x) => x.id === id)?.name ?? id;
 const deg = (v) => (v === null ? '?' : `${number(v)}°`);
 const grid = (id, heads, rows, numeric = []) => h('div', { className: 'wide' }, h('table', { id }, h('thead', {}, h('tr', {}, ...heads.map((t, i) => h('th', { className: numeric.includes(i) ? 'num' : '', textContent: t })))), h('tbody', {}, ...rows)));
 
@@ -65,17 +66,17 @@ function pose() {
   const status = $('mo-status');
   status.dataset.fresh = String(poses.fresh);
   status.dataset.angle = p ? String(p.angle) : '';
-  status.className = poses.trouble || !poses.live ? 'bad' : poses.fresh ? 'say' : 'notice';
+  status.className = poses.trouble || !poses.live || (poses.fresh && !p.solved) ? 'bad' : poses.fresh ? 'say' : 'notice';
   status.textContent = !poses.live ? `Mất kết nối. ${p ? `Số dưới là lần trả lời cũ, ở ${deg(p.angle)}.` : 'Chưa có số nào.'}`
     : poses.trouble ? `Không có kết quả ở ${deg(poses.wanted)}: ${poses.trouble}${p ? ` Số dưới vẫn là của ${deg(p.angle)}.` : ''}`
-      : poses.fresh ? `Tư thế ở ${deg(p.angle)}, do CAD3D giải.` : poses.wanted === null ? 'Chọn một góc.' : `Đang hỏi ${deg(poses.wanted)}.${p ? ` Số dưới vẫn là của ${deg(p.angle)}.` : ''}`;
+      : poses.fresh ? (p.solved ? `Tư thế ở ${deg(p.angle)}, do CAD3D giải.` : `CAD3D không có tư thế ở ${deg(p.angle)}: ${p.trouble}.`) : poses.wanted === null ? 'Chọn một góc.' : `Đang hỏi ${deg(poses.wanted)}.${p ? ` Số dưới vẫn là của ${deg(p.angle)}.` : ''}`;
   $('mo-pose').dataset.fresh = String(poses.fresh);
   paint($('mo-pose'), [p, poses.fresh], () => (p ? [
     h('h2', { textContent: `Đầu đo ở ${deg(p.angle)}` }),
-    grid('mo-probes', ['Đầu đo', 'X, mm', 'Y, mm', 'Z, mm'], p.probes.map((x) => h('tr', { data: { probe: x.id } }, h('td', { textContent: x.name }), ...[0, 1, 2].map((i) => h('td', { className: 'num', data: { exact: x.at ? String(x.at[i]) : '' }, textContent: mm(x.at?.[i]) })))), [1, 2, 3]),
+    grid('mo-probes', ['Đầu đo', 'X, mm', 'Y, mm', 'Z, mm'], p.probes.map((x) => h('tr', { data: { probe: x.id } }, h('td', { textContent: nameOf(card.motion.probes, x.id) }), ...[0, 1, 2].map((i) => h('td', { className: 'num', data: { exact: x.at ? String(x.at[i]) : '' }, textContent: mm(x.at?.[i]) })))), [1, 2, 3]),
     h('p', { className: 'hint', textContent: `Tọa độ tuyệt đối trong hệ của cụm. Sai số còn lại của bộ giải: ${tiny(p.residual)}.` }),
-    p.limits.length > 0 && h('ul', { id: 'mo-limits', className: 'log' }, ...p.limits.map((l) => h('li', { className: l.ok === false ? 'bad' : '', data: { joint: l.joint, ok: String(l.ok) } }, `${l.name}: ${l.value === null ? 'không cho biết' : `${number(l.value)} ${l.unit}`}${l.min === null && l.max === null ? '' : `, giới hạn ${number(l.min)} tới ${number(l.max)}`}${l.ok === false ? '. VƯỢT GIỚI HẠN' : ''}`))),
-    p.contacts.length > 0 && h('ul', { id: 'mo-contacts', className: 'log' }, ...p.contacts.map((c) => h('li', { className: PAIR[c.state][0], data: { state: c.state } }, `${c.between.join(' và ')}: ${PAIR[c.state][1]} ở góc này`))),
+    p.limits.length > 0 && h('ul', { id: 'mo-limits', className: 'log' }, ...p.limits.map((l) => h('li', { className: l.ok === false ? 'bad' : '', data: { joint: l.joint, ok: String(l.ok) } }, `${nameOf(card.motion.joints, l.joint)}: ${l.value === null ? 'không cho biết' : `${number(l.value)} ${l.unit}`}${l.min === null && l.max === null ? '' : `, giới hạn ${l.min === null ? 'không khai' : number(l.min)} tới ${l.max === null ? 'không khai' : number(l.max)}`}${l.ok === false ? '. VƯỢT GIỚI HẠN' : ''}`))),
+    p.contacts?.length > 0 && h('ul', { id: 'mo-contacts', className: 'log' }, ...p.contacts.map((c) => h('li', { className: PAIR[c.state][0], data: { state: c.state } }, `${c.between.join(' và ')}: ${PAIR[c.state][1]} ở góc này`))),
     p.warnings.map((w) => h('p', { className: 'bad', textContent: w })),
   ] : [h('h2', { textContent: 'Đầu đo' }), h('p', { textContent: 'Chưa có tư thế nào.' })]));
   paint($('mo-levels'), [p?.states, p?.angle, sweep?.coverage, sweep?.unverified, p?.notChecked], () => levels(p));
@@ -87,8 +88,8 @@ function levels(p) {
   const s = p?.states ?? {};
   const cover = COVER[sweep?.coverage ?? 'none'];
   const rows = [
-    ['kinematicSolved', 'Giải khớp', ...(p ? say(s.kinematicSolved, `Đã giải ở ${deg(p.angle)}`, `CHƯA giải được ở ${deg(p.angle)}`) : ['', 'Chưa hỏi góc nào'])],
-    ['geometryVerified', 'Khối ở góc này', ...(p ? say(s.geometryVerified, `Đã kiểm va chạm bằng khối thật ở ${deg(p.angle)}`, 'Chưa kiểm khối ở góc này') : ['', 'Chưa hỏi góc nào'])],
+    ['kinematicSolved', 'Giải khớp', ...(p ? say(s.kinematicSolved, `Đã giải ở ${deg(p.angle)}, và cả khoảng của trục dẫn`, p.solved ? 'Góc này có tư thế, nhưng cả khoảng của trục dẫn thì CHƯA giải được' : `CHƯA giải được ở ${deg(p.angle)}`) : ['', 'Chưa hỏi góc nào'])],
+    ['geometryVerified', 'Khối ở góc này', ...(p ? !p.contacts ? ['', 'Chưa thử khối ở góc này'] : s.geometryVerified ? ['good', `Đã thử khối ở ${deg(p.angle)}, không cặp nào lấn vào nhau`] : ['bad', `Đã thử khối ở ${deg(p.angle)}, KHÔNG đạt`] : ['', 'Chưa hỏi góc nào'])],
     ['pathCoverage', 'Cả đoạn', cover[0], sweep ? `${cover[1]}, từ ${deg(sweep.from)} tới ${deg(sweep.to)}${sweep.unverified ? `. Còn ${sweep.unverified} khoảng chưa xác minh` : ''}` : cover[1]],
     ['commandSource', 'Góc lấy từ đâu', '', p ? SOURCE[s.commandSource] : 'Chưa hỏi góc nào'],
     ['physicallyMeasured', 'Đo trên vật thật', '', s.physicallyMeasured === true ? 'CAD3D khai là có; ứng dụng này không có phép đo nào' : 'Không. Chưa có phép đo thật nào'],
@@ -183,11 +184,11 @@ function none(id) {
   const can = state.workshop.motion;
   paint($('mo-head'), [p?.id, p?.motion, can, state.workshop.readAt === null], () => {
     const text = !state.workshop.readAt ? 'Đang đọc kho.' : !p ? 'Không có mô hình này trong kho.' : !can?.there ? 'Bản CAD3D đi kèm chưa có chuyển động. Mô hình này vẫn xem, duyệt và xuất được như một cụm đứng yên.'
-      : !can.ok ? `Bản CAD3D đi kèm chưa đủ phần chuyển động: ${can.say.join('; ')}.` : p.motion?.problems.length ? 'Phần chuyển động của mô hình này chưa giải được.' : 'Mô hình này là cụm đứng yên, chưa khai khớp nào.';
+      : !can.ok ? `Bản CAD3D đi kèm chưa đủ phần chuyển động: ${can.say.join('; ')}.` : p.motion ? 'Mô hình này có khớp nhưng chưa có trục dẫn dùng được.' : 'Mô hình này là cụm đứng yên, chưa khai khớp nào.';
     return h('section', { className: 'card' }, h('h2', { textContent: 'Chuyển động' }), h('p', { id: 'mo-none', textContent: text }), troubles(p?.motion), h('p', {}, h('a', { href: p ? `#/tham-so/${p.id}` : '#/tham-so', textContent: p ? 'Về thiết kế tham số' : 'Xem các mô hình' })));
   });
 }
-const troubles = (m) => m?.problems.length > 0 && h('ul', { id: 'mo-problems', className: 'log' }, ...m.problems.map((x) => h('li', { className: x.severity === 'caution' ? '' : 'bad', data: { code: x.code } }, x.reason, x.remedy && ` ${x.remedy}`, x.path && h('div', {}, h('code', { textContent: x.path })))));
+const troubles = (m) => m?.problems.length > 0 && h('ul', { id: 'mo-problems', className: 'log' }, ...m.problems.map((x) => h('li', { className: x.severity === 'caution' ? '' : 'bad', data: { code: x.code } }, x.reason, x.remedy && ` ${x.remedy}`, x.angle !== null && card && [' ', toAngle(x.angle)], x.path && h('div', {}, h('code', { textContent: x.path })))));
 
 export function show(now, view, id) {
   state = now;
@@ -201,9 +202,9 @@ export function show(now, view, id) {
   const m = p.motion;
   paint($('mo-head'), [p.name, p.id, p.contentHash, p.approval, m, p.page], () => h('section', { className: 'card' },
     h('div', { className: 'row' }, h('h2', { textContent: p.name }), cadLink(p), h('a', { href: `#/tham-so/${p.id}`, textContent: 'Tham số, duyệt và hồ sơ' })),
-    h('dl', { className: 'facts' }, ...[['Mã nội dung', p.contentHash], ['Phiên bản', String(p.version)], ['Duyệt', p.approval.status === 'approved' ? 'đã duyệt đúng nội dung này' : 'chưa duyệt nội dung này'], ['Bậc tự do khi bỏ trục dẫn', m.freedom === null ? 'CAD3D không cho biết' : String(m.freedom)]].flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { data: { fact: k } }, h('code', { textContent: v }))])),
+    h('dl', { className: 'facts' }, ...[['Mã nội dung', p.contentHash], ['Phiên bản', String(p.version)], ['Duyệt', p.approval.status === 'approved' ? 'đã duyệt đúng nội dung này' : 'chưa duyệt nội dung này'], ['Bậc tự do khi bỏ trục dẫn', m.freedom === null ? 'CAD3D không cho biết' : String(m.freedom)], ['Cả khoảng của trục dẫn', m.solved ? 'đã giải' : 'CHƯA giải được']].flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { data: { fact: k } }, h('code', { textContent: v }))])),
     troubles(m),
-    h('details', {}, h('summary', { textContent: `${m.joints.length} khớp` }), grid('mo-joints', ['Khớp', 'Loại', 'Giữa', 'Giới hạn'], m.joints.map((j) => h('tr', { data: { joint: j.id, kind: j.kind } }, h('td', { textContent: j.name }), h('td', { textContent: KIND[j.kind] }), h('td', { textContent: j.between.join(' và ') }), h('td', { textContent: j.min === null && j.max === null ? 'không khai' : `${number(j.min)} tới ${number(j.max)} ${j.unit}` })))))));
+    h('details', {}, h('summary', { textContent: `${m.joints.length} khớp` }), grid('mo-joints', ['Khớp', 'Loại', 'Giữa', 'Giới hạn'], m.joints.map((j) => h('tr', { data: { joint: j.id, kind: j.kind } }, h('td', { textContent: j.name }), h('td', { textContent: KIND[j.kind] }), h('td', { textContent: j.between.join(' và ') }), h('td', { textContent: j.bounded ? 'có khai, xem ở từng góc' : 'không khai' })))))));
   controls();
   route();
   if (poses.wanted === null) poses.ask(m.driver.home);

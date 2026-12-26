@@ -30,28 +30,40 @@ const web = createServer((req, res) => res.setHeader('content-type', 'applicatio
 await new Promise((done) => { web.listen(0, '127.0.0.1', done); });
 const url = `http://127.0.0.1:${web.address().port}/`;
 
-const TOOLS = ['cad_apply', 'cad_capabilities', 'cad_compare', 'cad_create_digit', 'cad_create_lightdock', 'cad_create_model', 'cad_create_plate', 'cad_digit_frame', 'cad_evaluate', 'cad_export_verified', 'cad_import_light_trace', 'cad_import_segment_trace', 'cad_light_frame', 'cad_list_projects', 'cad_motion_path', 'cad_motion_pose', 'cad_motion_sweep', 'cad_open', 'cad_preview', 'cad_propose', 'cad_save_revision', 'cad_search', 'cad_undo'];
+const TOOLS = ['cad_apply', 'cad_capabilities', 'cad_compare', 'cad_create_digit', 'cad_create_lightdock', 'cad_create_model', 'cad_create_plate', 'cad_digit_frame', 'cad_evaluate', 'cad_export_verified', 'cad_import_light_trace', 'cad_import_segment_trace', 'cad_light_frame', 'cad_list_projects', 'cad_motion_scan', 'cad_motion_solve', 'cad_open', 'cad_preview', 'cad_propose', 'cad_save_revision', 'cad_search', 'cad_undo'];
 const can = (t) => (t === 'cad_create_model' ? read().kinds?.length : !t.startsWith('cad_motion') || read().kinds?.some((k) => k.motion));
 const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
+const NOT_CHECKED = ['Lực và ma sát'];
 /**
  * Tư thế GIẢ: ba phép nhân vô nghĩa, cố ý không giống cơ cấu nào, để không ai lấy làm bằng chứng động học.
- * `motion` trong gia.json chỉnh được: `slow` chờ bao lâu, `wrongAngle`/`wrongModel` trả nhầm, `unsolved` góc nào chưa giải.
+ * Dạng thì theo hsa.motion-result/v1. `fake` trong gia.json chỉnh được: `slow` chờ bao lâu, `wrongAngle`/`wrongModel`
+ * trả nhầm, `unsolved` góc nào không có tư thế, `answer` đè lên cả câu trả lời để thử câu trả lời sai dạng.
  */
-const fakePose = (p, angle) => ({ angle: p.fake?.wrongAngle ? angle + 1 : angle, contentHash: p.fake?.wrongModel ? 'f'.repeat(64) : p.contentHash, revision: 'draft', solver: 'gia', residualMm: 0,
-  probes: p.motion.probes.map((x, i) => ({ id: x.id, title: x.title, at: [angle / 10 + i, i - angle / 20, 5] })),
-  limits: [{ joint: 's', title: 'Con trượt', value: angle / 10, min: 0, max: 30, unit: 'mm', ok: angle / 10 <= 30 }],
-  contacts: angle === 90 ? [{ between: ['p', 'q'], state: 'overlap' }] : [],
-  states: { kinematicSolved: !p.fake?.unsolved?.includes(angle), geometryVerified: true, pathCoverage: 'none', commandSource: 'test', physicallyMeasured: false }, warnings: [], notChecked: ['Lực và ma sát'] });
+const fakePose = (p, angle, geometry) => {
+  const at = p.fake?.wrongAngle ? angle + 1 : angle;
+  const met = geometry ? { clear: angle !== 90, pairsInAll: 1, near: [{ a: 'p', b: 'q', contact: angle === 90 ? 'overlapping' : 'apart', gapMm: angle === 90 ? null : 1 }], interfering: Number(angle === 90), problems: angle === 90 ? [{ code: 'interference', severity: 'error', reason: 'p và q lấn vào nhau.' }] : [] } : null;
+  if (p.fake?.unsolved?.includes(angle)) return { angle: at, solved: false, geometry: null, problem: { code: 'no_solution', severity: 'error', path: 'motion.joints', reason: 'Không có tư thế (giả).', remedy: '', object: { kind: 'motion', id: '' } } };
+  return { angle: at, seconds: 0, solved: true, residualMm: 0, residualDeg: 0, rotationError: 0, leastSingularValue: 1, limits: angle > 300 ? 'exceeded' : 'within', geometry: met,
+    joints: [{ id: 'r', value: angle, unit: 'deg', residualMm: 0, residualDeg: 0, pastBound: 0 }, { id: 's', value: angle / 10, unit: 'mm', residualMm: 0, residualDeg: 0, pastBound: Math.max(0, angle / 10 - 30) }],
+    probes: Object.keys(p.draft.model.motion.probes).map((id, i) => ({ id, world: [angle / 10 + i, i - angle / 20, 5] })) };
+};
 const moving = async ({ project, contentHash }) => {
   const p = answers.cad_open({ project });
   if (p.fake?.slow) await new Promise((done) => { setTimeout(done, p.fake.slow); });
-  if (p.contentHash !== contentHash) refuse('conflict', 'Mô hình đã đổi.');
+  if (contentHash !== undefined && p.contentHash !== contentHash) refuse('stale_content', 'Nội dung đã đổi so với bản đang hỏi.');
   return p;
 };
 const answers = {
-  cad_motion_pose: async (a) => fakePose(await moving(a), a.angle),
-  cad_motion_path: async (a) => { const p = await moving(a); return { poses: a.angles.map((g) => fakePose(p, g)) }; },
-  cad_motion_sweep: async (a) => { const p = await moving(a); return { contentHash: p.contentHash, from: a.from, to: a.to, pathCoverage: 'sampled', unverifiedIntervals: 3, pairs: [{ between: ['p', 'q'], state: 'overlap', intervals: [[88, 92]], witness: 90 }], ...p.fake?.sweep }; },
+  cad_motion_solve: async (a) => {
+    const p = await moving(a);
+    const poses = a.angles.map((g) => fakePose(p, g, a.geometry));
+    const solved = poses.every((x) => x.solved) && p.evaluation.motion.kinematicSolved;
+    return { schema: 'hsa.motion-result/v1', project: a.project, of: 'draft', outdated: false, version: p.version, contentHash: p.fake?.wrongModel ? 'f'.repeat(64) : p.contentHash, status: p.status, problems: [],
+      asked: { count: poses.length, offset: 0, given: poses.length, next: null }, poses, notChecked: NOT_CHECKED,
+      mechanism: { solver: 'gia', ...p.evaluation.motion, joints: [{ id: 'r', type: 'revolute', unit: 'deg', min: null, max: null, between: ['khung', 'rotor'] }, { id: 's', type: 'prismatic', unit: 'mm', min: 0, max: 30, between: ['khung', 'truotA'] }] },
+      states: { kinematicSolved: solved, geometryVerified: Boolean(a.geometry) && poses.every((x) => x.geometry?.clear), pathCoverage: 'none', commandSource: 'request', physicallyMeasured: false }, ...p.fake?.answer };
+  },
+  cad_motion_scan: async (a) => { const p = await moving(a); return { contentHash: p.contentHash, from: a.from, to: a.to, pathCoverage: 'sampled', unverifiedIntervals: 3, pairs: [{ between: ['p', 'q'], state: 'overlap', intervals: [[88, 92]], witness: 90 }], ...p.fake?.sweep }; },
   cad_capabilities: () => ({ workbench: { url, ...(read().kinds?.length && { modelUrl: `${url}model.html` }) }, tools: TOOLS.filter(can).map((name) => ({ name })), projectKinds: [{ kind: 'plate' }, ...(read().kinds ?? [])], workspace: { id: place }, dataFolder: dir, exportsFolder: join(dir, 'exports'), segmentTrace: { version: 1 }, lightTrace: { version: 1 }, contract: { schema: 'hsa.plate-approval/v1', version: 1, fieldOrigins: true, approvalInWorkbench: true, exportsApprovedOnly: true, linkedDrawing: true, imports: [] } }),
   cad_list_projects: () => ({ projects: read().projects.map(({ project, kind, name, version, contentHash }) => ({ project, kind, name, version, contentHash })) }),
   cad_open: ({ project }) => { const p = read().projects.find((x) => x.project === project) ?? refuse('notFound', 'Không có dự án này.'); return { savedAt: '2026-12-26T00:00:00Z', revisions: [], exports: [], recentChanges: [], ...p, approval: p.approval && { ...p.approval, page: `${url}model.html#project=${project}&approve=draft` } }; },
