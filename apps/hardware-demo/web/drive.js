@@ -58,16 +58,21 @@ async function run() {
   const said = await send('/api/axis', body);
   busy = false;
   // Mô hình đổi trong lúc chờ thì kết quả này là của thứ khác: bỏ.
-  if (said && card?.contentHash === key) { shown = said.axis; const w = worst(); cursor = w ? w.tUs : shown.rows.at(-1)?.[0] ?? 0; }
+  if (said && card?.contentHash === key) { shown = said.axis; const w = worst(); cursor = w ? when(w) : shown.rows.at(-1)?.[0] ?? 0; }
   if (card) draw();
 }
 
 /** Chỗ lệch lớn nhất: ưu tiên tầng hỏng, rồi tới tầng có số lớn nhất. Không có số nào thì null. */
 function worst() {
-  const all = Object.values(shown.report.layers).filter((l) => Number.isFinite(l.worst?.tUs));
+  const all = Object.entries(shown.report.layers).filter(([, l]) => Number.isFinite(l.worst?.tUs)).map(([id, l]) => ({ ...l, worst: { ...l.worst, layer: id } }));
   const bad = all.filter((l) => l.state === 'FAIL');
   return (bad.length ? bad : all).map((l) => l.worst).sort((a, b) => b.mm - a.mm)[0] ?? null;
 }
+
+/** Trễ thì lệch nhất ngay trước sườn: đứng đúng ở sườn thì trục đã bước xong và không còn thấy gì. */
+const when = (w) => (w.before ? Math.max(0, w.tUs - 1) : w.tUs);
+/** Góc của lịch lý tưởng lúc `us`: đi đều trong lượt quay, ngoài lượt thì không có lịch nào. */
+function idealAt(us) { const m = shown.report.ideal.find((x) => us >= x.fromUs && us <= x.toUs); return m ? m.fromDeg + ((us - m.fromUs) / (m.toUs - m.fromUs)) * (m.toDeg - m.fromDeg) : null; }
 
 function layers() {
   paint($('dr-layers'), [shown?.run, busy], () => {
@@ -76,7 +81,7 @@ function layers() {
     const c = audit.controller;
     return [h('h2', { textContent: 'Kết quả' }),
       h('p', { id: 'dr-overall', data: { state: r.overall }, className: STATE[r.overall][0], textContent: `Cả chuỗi mô phỏng: ${STATE[r.overall][1]}` }),
-      h('div', { className: 'wide' }, h('table', { id: 'dr-layer-list' }, h('tbody', {}, ...Object.entries(r.layers).map(([id, l]) => h('tr', { data: { layer: id, state: l.state } }, h('td', { textContent: LAYER[id] }), h('td', {}, h('b', { className: STATE[l.state][0], textContent: STATE[l.state][1] }), l.why.length > 0 && `: ${l.why.join('; ')}`, l.worst && h('div', { className: 'hint', textContent: `${l.worst.bound ? 'Nhiều nhất, cận cho mọi góc' : 'Lệch nhiều nhất'} ${number(l.worst.mm)} mm${l.limitMm === null ? '' : `, ngưỡng ${number(l.limitMm)} mm`}${Number.isFinite(l.worst.tUs) ? `, ở ${ms(l.worst.tUs)}` : ''}${Number.isFinite(l.worst.commandDeg) ? `, góc ${deg(l.worst.commandDeg)}` : ''}${Number.isFinite(l.rmsMm) ? `; RMS ${number(l.rmsMm)} mm` : ''}` }))))))),
+      h('div', { className: 'wide' }, h('table', { id: 'dr-layer-list' }, h('tbody', {}, ...Object.entries(r.layers).map(([id, l]) => h('tr', { data: { layer: id, state: l.state } }, h('td', { textContent: LAYER[id] }), h('td', {}, h('b', { className: STATE[l.state][0], textContent: STATE[l.state][1] }), l.why.length > 0 && `: ${l.why.join('; ')}`, l.worst && h('div', { className: 'hint', textContent: `${l.worst.bound ? 'Nhiều nhất, cận cho mọi góc' : 'Lệch nhiều nhất'} ${number(l.worst.mm)} mm${l.limitMm === null ? '' : `, ngưỡng ${number(l.limitMm)} mm`}${Number.isFinite(l.worst.tUs) ? `, ${l.worst.before ? 'ngay trước' : 'ở'} ${ms(l.worst.tUs)}` : ''}${Number.isFinite(l.worst.commandDeg) ? `, góc ${deg(l.worst.commandDeg)}` : ''}${Number.isFinite(l.rmsMm) ? `; RMS ${number(l.rmsMm)} mm` : ''}` }))))))),
       shown.proof && h('p', { id: 'dr-proof', className: 'hint', data: { state: shown.proof.status }, textContent: `Bằng chứng cơ khí gồm: ${Object.entries(shown.proof.layers).map(([k, v]) => `${MECH[k]} ${STATE[v][1].toLowerCase()}`).join(', ')}${shown.proof.unproved.degrees ? `; còn ${number(shown.proof.unproved.degrees)}° chưa chứng minh` : ''}.` }),
       h('ul', { id: 'dr-results', className: 'log' }, refused && h('li', { className: 'bad', textContent: `Firmware từ chối cấu hình: ${WHY[refused.reason] ?? refused.reason}. Không xung nào được phát.` }),
         ...results.map((x) => h('li', { data: { outcome: x.outcome }, className: ['failed', 'refused'].includes(x.outcome) ? 'bad' : '', textContent: `${DO[x.op.do]}${x.op.degrees ? ` ${number(x.op.degrees)}°` : ''}: ${OUT[x.outcome]}${x.reason ? `, ${WHY[x.reason] ?? x.reason}` : ''}, lúc ${ms(x.toUs)}` }))),
@@ -107,7 +112,7 @@ function time() {
     const figures = [offsets(to, end), tool(), logic()];
     marks.push(() => { slide.value = cursor; });
     return [h('h2', { textContent: 'Theo thời gian' }), slide,
-      h('div', { className: 'row' }, h('button', { type: 'button', id: 'dr-back', textContent: 'Xung trước', onclick: pulse(-1) }), h('button', { type: 'button', id: 'dr-next', textContent: 'Xung sau', onclick: pulse(1) }), h('button', { type: 'button', id: 'dr-worst', disabled: !w, textContent: w ? `Tới chỗ lệch nhất, ${number(w.mm)} mm` : 'Không có số nào để so', onclick: () => to(w.tUs) })),
+      h('div', { className: 'row' }, h('button', { type: 'button', id: 'dr-back', textContent: 'Xung trước', onclick: pulse(-1) }), h('button', { type: 'button', id: 'dr-next', textContent: 'Xung sau', onclick: pulse(1) }), h('button', { type: 'button', id: 'dr-worst', disabled: !w, textContent: w ? `Tới chỗ lệch nhất, ${number(w.mm)} mm` : 'Không có số nào để so', onclick: () => to(when(w)) })),
       h('div', { id: 'dr-now' }), h('div', { className: 'curves' }, ...figures)];
   });
   if (shown?.rows.length) place();
@@ -120,10 +125,13 @@ function place() {
   const [cmd, own] = [shown.tip.command[i], shown.tip.model[i]];
   const at = (p) => (p ? p.map((v) => number(v)).join('; ') : 'không có tư thế');
   const gap = cmd && own ? Math.hypot(cmd[0] - own[0], cmd[1] - own[1], cmd[2] - own[2]) : null;
+  const due = idealAt(cursor);
+  const w = worst();
   const facts = [
     ['Lúc', `${number(cursor / 1000)} ms`, 'time', cursor], ['Xung gần nhất', r ? `thứ ${i + 1}, lúc ${ms(r[0])}` : 'chưa có', 'pulse', i], ['Chân DIR và EN', `DIR ${levelAt('DIR', cursor)}, EN ${levelAt('EN', cursor)}${levelAt('EN', cursor) ? ' (không có điện)' : ' (có điện)'}`, 'pins', ''],
-    ['Góc đã lệnh, từ gốc', r ? `${deg(r[2])}${r[2] === null ? ', vì chưa về gốc' : `, trong vòng ${deg(r[3])}`}` : 'chưa biết', 'command', r?.[2] ?? ''], ['Góc thật của mô hình', r ? `${deg(r[4])}, trong vòng ${deg(r[5])}` : `${deg(shown.config.startDeg)} lúc bật nguồn`, 'model', r?.[4] ?? ''],
-    ['Công tắc gốc giả lập', levelAt('HOME', cursor) ? 'đóng' : 'mở', 'home', levelAt('HOME', cursor)], ['Đầu công tác theo lệnh, mm', at(cmd), 'tip-command', cmd ? JSON.stringify(cmd) : ''], ['Đầu công tác của mô hình, mm', at(own), 'tip-model', own ? JSON.stringify(own) : ''], ['Hai chỗ cách nhau', gap === null ? 'không có số' : `${number(gap)} mm`, 'gap', gap ?? ''],
+    ['Góc của lịch lý tưởng', due === null ? 'không có lịch lúc này' : deg(due), 'ideal', due ?? ''], ['Góc đã lệnh, từ gốc', r ? `${deg(r[2])}${r[2] === null ? ', vì chưa về gốc' : `, trong vòng ${deg(r[3])}`}` : 'chưa biết', 'command', r?.[2] ?? ''], ['Góc thật của mô hình', r ? `${deg(r[4])}, trong vòng ${deg(r[5])}` : `${deg(shown.config.startDeg)} lúc bật nguồn`, 'model', r?.[4] ?? ''],
+    ['Công tắc gốc giả lập', levelAt('HOME', cursor) ? 'đóng' : 'mở', 'home', levelAt('HOME', cursor)], ['Đầu công tác theo lệnh, mm', at(cmd), 'tip-command', cmd ? JSON.stringify(cmd) : ''], ['Đầu công tác của mô hình, mm', at(own), 'tip-model', own ? JSON.stringify(own) : ''], ['Lệnh và mô hình cách nhau', gap === null ? 'không có số' : `${number(gap)} mm`, 'gap', gap ?? ''],
+    ...(w && cursor === when(w) ? [['Vì sao đứng ở đây', `${LAYER[w.layer]}: ${number(w.mm)} mm`, 'worst', w.mm]] : []),
   ];
   $('dr-now').replaceChildren(h('dl', { className: 'facts' }, ...facts.flatMap(([k, v, id, exact]) => [h('dt', { textContent: k }), h('dd', { data: { now: id, exact: String(exact) }, textContent: v })])));
 }
@@ -215,7 +223,11 @@ const ASSUME = [
   'Đầu công tác do CAD3D giải trên khớp lý tưởng, theo hình danh nghĩa.',
 ];
 
-function draw() { form(); layers(); time(); }
+function assume() {
+  paint($('dr-assume'), [1, shown?.proof?.assumptions], () => [h('h2', { textContent: 'Những điều đã giả định' }), h('ul', {}, ...ASSUME.map((t) => h('li', { textContent: t })), ...(shown?.proof?.assumptions ?? []).map((t) => h('li', { textContent: `CAD3D: ${t}` })))]);
+}
+
+function draw() { form(); layers(); time(); assume(); }
 export function show(now, view, id) {
   state = now;
   const p = view === 'drive' ? now.workshop.projects.find((x) => x.id === id && x.motion?.ready) : null;
@@ -235,6 +247,5 @@ export function show(now, view, id) {
     if (!w.ok) return [h('p', { className: 'bad', textContent: w.why })];
     return [h('p', { textContent: `Đường mục tiêu có ${w.segments.length} đoạn, cho đầu công tác ${w.tool} trong trục tọa độ của ${w.frame}.` }), !now.workshop.way?.ok && h('p', { className: 'bad', textContent: `Bản CAD3D đi kèm chưa chứng minh được đường${now.workshop.way?.say?.length ? `, thiếu ${now.workshop.way.say.join(', ')}` : ''}. Tầng cơ khí sẽ ghi là bị chặn.` })];
   });
-  paint($('dr-assume'), [1, shown?.proof?.assumptions], () => [h('h2', { textContent: 'Những điều đã giả định' }), h('ul', {}, ...ASSUME.map((t) => h('li', { textContent: t })), ...(shown?.proof?.assumptions ?? []).map((t) => h('li', { textContent: `CAD3D: ${t}` })))]);
   draw();
 }

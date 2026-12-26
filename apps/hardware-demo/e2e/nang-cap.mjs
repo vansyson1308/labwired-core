@@ -205,10 +205,17 @@ try {
 
   // 4. Hồ sơ cũ dưới bản mới: chữ số được đối chiếu với đúng trace gốc trong kho cũ.
   const checks = {};
-  for (const [project, revision, sha] of [[made.plate, 'R1', rows[made.plate].exports.find(([r]) => r === 'R1')[1]], [made.plate, 'R2', rows[made.plate].exports.find(([r]) => r === 'R2')[1]], [made.digit, 'R1', made.flap], [made.light, 'R1', made.shell], ...(made.model ? [[made.model, 'R1', made.five]] : []), ...(made.mover ? [[made.mover, 'R1', made.trip]] : [])]) {
+  for (const [project, revision, sha] of [[made.plate, 'R1', rows[made.plate].exports.find(([r]) => r === 'R1')[1]], [made.plate, 'R2', rows[made.plate].exports.find(([r]) => r === 'R2')[1]], [made.digit, 'R1', made.flap], [made.light, 'R1', made.shell], ...(made.model ? [[made.model, 'R1', made.five]] : [])]) {
     await app('/api/check', { project, revision, sha256: sha });
     const r = await until('kết quả kiểm', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
     checks[`${r.kind} ${revision}`] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
+  }
+  if (made.mover) {
+    // Hồ sơ hành trình không nằm trong danh sách xuất của dự án, nên kiểm bằng cách đưa tệp vào.
+    const zip = Object.keys(files).find((p) => files[p] === made.trip);
+    const { package: sha } = await app('/api/package', readFileSync(join(kho, zip)));
+    const r = await until('kết quả kiểm hồ sơ hành trình', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
+    checks[`${r.kind} R1`] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
   }
   assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null], ...(made.model && { 'parametric R1': [true, 'still', null] }), ...(made.mover && { 'motion R1': [true, 'moving', null] }) });
   await same('Sau khi kiểm hồ sơ');

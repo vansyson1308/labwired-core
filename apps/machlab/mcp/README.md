@@ -89,10 +89,14 @@ Mọi kết quả có `apiVersion: 1` và `outputSchema`. Tham số lạ bị t�
 | `lab_run_digit` | Thử nghiệm [MORPH ONE](../morph-one/README.md): một chữ số bảy đoạn, mức bảy chân từng mẫu |
 | `lab_export_segment_trace` | Thử nghiệm: tín hiệu [hsa.segment-trace v1](../tests/contracts/segment-trace-v1/README.md) |
 | `lab_verify_segment_trace` | Thử nghiệm: chạy lại firmware chữ số theo một tín hiệu |
+| `lab_run_axis` | [Trục mô phỏng](../../../docs/truc-mo-phong.md): firmware phát STEP/DIR, mô hình trục và công tắc gốc đi theo từng xung |
+| `lab_read_axis_run` | Từng xung, từng sườn chân, hoặc các góc cần hỏi CAD, theo trang |
+| `lab_report_axis_run` | Báo cáo từng tầng từ tư thế CAD đã giải |
+| `lab_verify_axis_run` | Chạy lại trục theo cấu hình rồi so mã băm |
 
-Giới hạn: 24 mẫu mỗi lần, hai phiên chạy cùng lúc, tám phiên chờ, 20 giây mỗi lần, tin tối đa 1 MiB.
+Giới hạn: 24 mẫu mỗi lần, hai phiên chạy cùng lúc, tám phiên chờ, 20 giây mỗi lần, tin tối đa 1 MiB. Trục mô phỏng có hàng riêng: một phiên, 8 giây mô phỏng, 55 giây mỗi lần.
 
-Máy chủ không nhận mã, đường dẫn, địa chỉ hay lệnh; không ghi tệp và không đọc bài làm của học sinh. Nó chỉ chạy ELF trong `firmware/prebuilt` và `morph-one/firmware/prebuilt`, đã khớp mã băm. Log ra stderr.
+Máy chủ không nhận mã, đường dẫn, địa chỉ hay lệnh; không ghi tệp và không đọc bài làm của học sinh. Nó chỉ chạy ELF trong `firmware/prebuilt`, `morph-one/firmware/prebuilt` và `truc/firmware/prebuilt`, đã khớp mã băm. Log ra stderr.
 
 ## Vì sao không dùng `@labwired/mcp`
 

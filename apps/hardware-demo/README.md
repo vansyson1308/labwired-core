@@ -44,6 +44,19 @@ Màn **Chuyển động** hỏi CAD3D từng góc của trục dẫn và hiện 
 | `e2e/truc-buoc/` | Firmware một trục **chỉ để thử**, chạy trên engine LabWired của gói. Bước đếm trên chân STEP, thành lịch góc khai nguồn là firmware. Vẫn là lệnh, không phải phép đo |
 | [`dong-hoc/`](dong-hoc/README.md) | Bộ kiểm độc lập: công thức riêng và Open CASCADE, chấm những gì phép thử trên ghi ra |
 
+## Trục mô phỏng
+
+Từ màn Chuyển động, bấm **Chạy với trục và firmware mô phỏng**: firmware thật phát STEP/DIR trong engine, mô hình trục đi theo từng xung, CAD3D giải đầu công tác ở đúng các góc đó. Mô hình có đường mục tiêu `hsa.path-target/v1` thì báo cáo so từng tầng với đường đó, theo `docs/round10-contract.json` của `cad3d`. Lời "đạt" của tầng cơ khí là của CAD3D; ứng dụng chỉ chép khi mọi phần bên trong cũng nói vậy. Hướng dẫn: [`docs/truc-mo-phong.md`](../../docs/truc-mo-phong.md).
+
+| Tệp | Việc |
+|---|---|
+| `axis.mjs`, `web/drive.js` | Chạy trục, hỏi tư thế, và màn một con trỏ thời gian |
+| `path.mjs` | Chỗ duy nhất đọc đường mục tiêu và bằng chứng đường của CAD3D |
+| [`../machlab/truc/`](../machlab/truc) | Firmware, mô hình trục, công tắc giả lập, trace và báo cáo |
+| `test/truc.test.mjs` | Ứng dụng với máy chủ CAD **giả**: mâu thuẫn, số cũ, thiếu góc |
+| `e2e/truc.mjs` | Gói đã dựng, CAD3D thật, một client qua MCP rồi người dùng trên trang. X = 12·cos θ, tính tay |
+| [`ve-duong/`](ve-duong/README.md) | Bộ chấm đường độc lập, và bộ tái lập đường chỉ từ STEP, khớp và góc |
+
 ## Kiểm hồ sơ và trace gốc
 
 Trang **Kiểm hồ sơ** nhận ZIP đã xuất, kể cả ZIP do trang CAD3D tải về, và nói riêng từng tầng. Không tầng nào suy ra tầng khác.

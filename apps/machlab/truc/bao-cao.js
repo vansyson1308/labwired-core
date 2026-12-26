@@ -127,14 +127,14 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
     let worst = null;
     let bound = 0;
     let lacking = false;
-    for (const { a, b, tUs, commandDeg } of pairs) {
+    for (const { a, b, tUs, commandDeg, ...when } of pairs) {
       const [p, q] = [poseAt(a), poseAt(b)];
       if (key(a) === key(b)) { worst ??= { mm: 0, tUs, commandDeg }; continue; }
       const off = mod360(b - a);
       bound = Math.max(bound, Math.min(off, 360 - off));
       if (!p || !q) { lacking = true; continue; }
       const d = flat(p, q);
-      if (!worst || d > worst.mm) worst = { mm: d, zMm: Math.abs(p[2] - q[2]), tUs, commandDeg, modelDeg: b };
+      if (!worst || d > worst.mm) worst = { mm: d, zMm: Math.abs(p[2] - q[2]), tUs, commandDeg, modelDeg: b, ...when };
     }
     if (worst?.mm > limit) return layer('FAIL', [`${what} ${mm(worst.mm)}, quá ${so(limit)}`], { worst, limitMm: limit });
     if (!lacking) return layer('PASS', [], { worst, limitMm: limit });
@@ -149,7 +149,7 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
   layers.timing = !moves.length ? layer('INCONCLUSIVE', ['Không có lượt quay nào chạy trọn'])
     : between(moves.flatMap(({ rows: list, from, way, beatUs, t0 }) => list.flatMap((r, i) => {
       const due = from + way * Math.min(list.length, Math.max(0, Math.round((r[c.tUs] - t0) / beatUs))) * step;
-      return [i, i + 1].map((n) => ({ a: mod360(due), b: mod360(from + way * n * step), tUs: r[c.tUs], commandDeg: due }));
+      return [i, i + 1].map((n) => ({ a: mod360(due), b: mod360(from + way * n * step), tUs: r[c.tUs], commandDeg: due, ...(n === i && { before: true }) }));
     })), limits.xyMax, 'Đầu công tác trễ so với bước đáng lẽ đã tới');
 
   if (!goal) for (const name of ['geometry', 'total']) layers[name] = layer('BLOCKED', ['Chưa có đường mục tiêu để so']);
@@ -162,7 +162,9 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
     { worst: g.xy, limitMm: limits.xyMax, rmsMm: g.rms, z: g.z, zDraw: g.draw, zTravelLowest: g.travel, xyLift: g.lift });
     layers.total = total(run, c, poseAt, goal, limits, moves, judge);
   }
-  return { overall: worstOf(Object.values(layers).map((x) => x.state)), layers, wider: goal?.wider ?? [], angles: { asked: need.length, missing: missing.length }, schedule: moves.length === 1 && moves[0].way === 1 && Math.abs(moves[0].from) < 1e-9, physicallyMeasured: false };
+  // `before` ở chỗ lệch nhất nghĩa là ngay TRƯỚC sườn ở tUs, lúc trục còn đứng ở bước cũ.
+  const ideal = moves.map((m) => ({ fromUs: m.t0, toUs: m.t0 + m.rows.length * m.beatUs, fromDeg: m.from, toDeg: m.from + m.way * m.rows.length * step }));
+  return { overall: worstOf(Object.values(layers).map((x) => x.state)), layers, ideal, wider: goal?.wider ?? [], angles: { asked: need.length, missing: missing.length }, schedule: moves.length === 1 && moves[0].way === 1 && Math.abs(moves[0].from) < 1e-9, physicallyMeasured: false };
 }
 
 /** Các lượt quay đã chạy trọn, với lịch lý tưởng của từng lượt: rời chỗ cũ trước xung đầu đúng một nhịp. */
@@ -183,12 +185,12 @@ function total(run, c, poseOf, goal, limits, moves, judge) {
   const step = 360 / run.config.stepsPerTurn;
   for (const { rows, way, beatUs, from, t0, held: first } of moves) {
     const ideal = (us) => from + way * Math.min(rows.length, Math.max(0, (us - t0) / beatUs)) * step;
-    const at = (model, us, more) => { const p = poseOf(model); if (p) t.add(p, targetAt(goal, ideal(us)), { tUs: us, commandDeg: ideal(us), modelDeg: model }, more); };
+    const at = (model, us, more, when) => { const p = poseOf(model); if (p) t.add(p, targetAt(goal, ideal(us)), { tUs: us, commandDeg: ideal(us), modelDeg: model, ...when }, more); };
     let held = first;
     let next = Math.ceil(t0 / limits.gridUs) * limits.gridUs;
     for (const r of rows) {
       for (; next < r[c.tUs]; next += limits.gridUs) at(held, next);
-      at(held, r[c.tUs], { grid: false });
+      at(held, r[c.tUs], { grid: false }, { before: true });
       held = r[c.modelDegMod360];
       at(held, r[c.tUs], { grid: false });
     }
