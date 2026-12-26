@@ -70,7 +70,7 @@ const unknown = 'CAD3D không cho biết';
 const range = (x) => (x.min === null && x.max === null ? '' : `${x.min === null ? '' : `từ ${number(x.min)}`}${x.max === null ? '' : ` đến ${number(x.max)}`}`.trim());
 const withUnit = (v, unit) => (v === null ? unknown : `${mm(v)}${unit === '°' ? '°' : unit && ` ${unit}`}`);
 
-const GIVER = { page: { user: 'bạn gõ và áp dụng trên trang CAD3D' }, told: { user: 'AI khai là do người dùng đưa', agent: 'AI khai là tự chọn' } };
+const GIVER = { page: { user: 'bạn gõ và áp dụng trên trang CAD3D' }, told: { user: 'AI khai là do người dùng đưa', agent: 'AI khai là tự chọn' }, usual: { default: 'không ai cho, CAD3D lấy trị thường dùng' } };
 /** CAD3D chỉ tự chứng kiến số gõ trên trang của nó. Lời một chương trình khai thì nói rõ là lời khai. */
 const giver = (by) => (by ? h('small', { className: 'hint', data: { giver: by.by, evidence: by.kind } }, ` ${GIVER[by.kind]?.[by.by] ?? 'chưa rõ ai cho'}${by.words ? `: “${by.words}”` : ''}`) : null);
 

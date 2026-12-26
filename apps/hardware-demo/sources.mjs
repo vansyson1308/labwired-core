@@ -7,7 +7,7 @@ import { TIMED } from '../machlab/truc/theo-gio.js';
 export const SOURCES = { whole: 'hsa.sources/v1', places: 'hsa.sources/v2' };
 const FIELDS = ['kind', 'to', 'xy', 'z'];
 const TOLERANCES = ['xyMax', 'xyRms', 'zMax', 'zDrawing', 'xyLifting', 'closing'];
-/** Trị mà CAD3D tự lấy khi không ai cho. "default" chỉ đúng khi trị là đúng trị này. */
+/** Trị mà CAD3D tự lấy cho đường mục tiêu khi không ai cho. Ở đó "default" chỉ đúng khi trị là đúng trị này. */
 const USUAL = { 'target.law': 'poly345', 'target.turn': 'ccw_seen_from_plus_z', 'target.levels.drawing': 0, 'target.levels.clear': TIMED.zClear, ...Object.fromEntries(TOLERANCES.map((n) => [`target.tolerance.${n}`, TIMED[n]])) };
 const same = (a, b) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => v === b[i]) : a === b);
 const words = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : null);
@@ -66,7 +66,7 @@ export function sourcesFault(s, target, sha) {
   const of = Object.keys(all).filter((p) => p === 'target' || p.startsWith('target.'));
   if (of.length !== due.size + (target ? 1 : 0) || (target && !all.target) || [...due.keys()].some((p) => !all[p])) return 'sources_places';
   if (target && (all.target.value !== sha || [...due].some(([p, d]) => !same(all[p].value, d.value)))) return 'sources_value';
-  if ([...givers].some(([p, g]) => g.by === 'default' && !(p in USUAL && same(all[p].value, USUAL[p])))) return 'sources_usual';
+  if ([...givers].some(([p, g]) => g.by === 'default' && due.has(p) && !(p in USUAL && same(all[p].value, USUAL[p])))) return 'sources_usual';
   const from = new Map([...givers].filter(([, g]) => g.from).map(([p, g]) => [p, g.from]));
   if ([...from.values()].flat().some((p) => !all[p]) || circular(from)) return 'sources_from';
   if ([...givers].some(([p, g]) => g.kind === 'rule' && !(due.get(p)?.rule && same(g.from, [due.get(p).rule])))) return 'sources_rule';
@@ -102,8 +102,10 @@ export function targetOfAnswer(o, target) {
   const due = placesOf(target);
   const said = new Map();
   for (const g of Array.isArray(o.targetSources) ? o.targetSources : [{}]) {
-    const read = readGiver(g);
+    // Các chỗ theo luật đi chung một hàng không kèm `from`: chỗ nào theo chỗ nào thì chính luật nói.
+    const byRule = g?.by === 'derived' && g.evidence?.kind === 'rule' && g.from === undefined;
     for (const p of Array.isArray(g?.places) ? g.places.map((x) => `target.${x}`) : [null]) {
+      const read = readGiver(byRule ? { ...g, from: [due.get(p)?.rule].filter(Boolean) } : g);
       if (!read || !due.has(p) || said.has(p)) return { detail: 'broken', whole };
       said.set(p, read);
     }

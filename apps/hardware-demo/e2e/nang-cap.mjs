@@ -349,7 +349,10 @@ try {
     assert.deepEqual([now2.approval, now2.contentHash, now2.revisions], ['approved', rows[id].contentHash, rows[id].revisions]);
     const have = design(kho);
     assert.notEqual(have[name], files[name]);
-    const keptAt = Object.keys(have).find((p) => p.includes('/backup/models/') && p.includes(id));
+    // Kho vòng 10 đã có sẵn bản sao của dạng cũ hơn nữa. Chỉ bản vừa sinh ra mới là bản của lần ghi này.
+    const fresh = Object.keys(have).filter((p) => p.includes('/backup/models/') && p.includes(id) && !(p in files));
+    assert.equal(fresh.length, 1, `Cần đúng một bản sao mới, có ${fresh.length}`);
+    const [keptAt] = fresh;
     assert.equal(have[keptAt], files[name], 'Tệp dạng cũ không được giữ nguyên trước khi ghi dạng mới');
     log(`      đã duyệt lại; tệp dạng cũ nằm ở ${keptAt}`);
     // Phục hồi trên một bản chép: tệp cũ đặt về chỗ cũ là đúng tệp mà cặp cũ đã ghi. Chép từng tệp thiết kế:

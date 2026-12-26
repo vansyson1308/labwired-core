@@ -63,6 +63,22 @@ test('câu trả lời của công cụ: chỗ không nhắc tới là chưa rõ
   assert.equal(says({ by: 'user', places: ['start.xy'] }).detail, 'broken', 'nói của người dùng mà không có chứng cứ');
 });
 
+test('chỗ theo luật đi chung một hàng không kèm from: mỗi chỗ theo đúng chỗ mà luật chỉ', () => {
+  const rule = { by: 'derived', evidence: { kind: 'rule' } };
+  const t = targetOfAnswer({ targetSources: [{ ...rule, places: ['segments.net.z', 'segments.nhac.xy', 'segments.ve.xy'] }] }, TARGET);
+  assert.deepEqual([row(t, 'net').z.from, row(t, 'nhac').xy.from, row(t, 've').xy.from], [['target.levels.drawing'], ['target.segments.net.xy'], ['target.start.xy']]);
+  assert.equal(targetOfAnswer({ targetSources: [{ ...rule, places: ['start.xy'] }] }, TARGET).detail, 'broken', 'chỗ không có luật mà nói là theo luật');
+  assert.equal(targetOfAnswer({ targetSources: [{ ...rule, from: ['target.start.z'], places: ['segments.net.z'] }] }, TARGET).rows.length, 5);
+});
+
+test('trị thường dùng của một tham số không bị xét theo bảng trị của đường mục tiêu', () => {
+  const s = made();
+  s.figures['parameters.pressure_max'] = { kind: 'angle', how: 'direct', value: 30, source: { by: 'default', evidence: { kind: 'usual' } } };
+  assert.equal(sourcesFault(s, TARGET, SHA), null);
+  s.figures['target.start.z'].source = { by: 'default', evidence: { kind: 'usual' } };
+  assert.equal(sourcesFault(s, TARGET, SHA), 'sources_usual');
+});
+
 const src = process.env.CAD3D_SRC;
 const mau = src && join(src, 'apps/parametric/tests/fixtures/round10-1');
 test('mẫu của CAD3D: hồ sơ trộn nguồn qua, từng hồ sơ hỏng ra đúng luật mà họ ghi', { skip: !(mau && existsSync(mau)) && 'chưa đặt CAD3D_SRC tới checkout đã ghim' }, () => {

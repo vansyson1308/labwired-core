@@ -78,7 +78,7 @@ function readSources(zip, m) {
   // Tham số đếm riêng; từng chỗ của đường mục tiêu có bảng riêng, không gộp vào một con số.
   const figures = schema === SOURCES.places ? all.filter(([k]) => k !== 'target' && !k.startsWith('target.')) : all;
   const of = (who) => figures.filter(([, f]) => by(f) === who).map(([k]) => k.replace(/^parameters\./, '').slice(0, 80));
-  return { figures: figures.length, user: of('user').length, agent: of('agent').length, unknown: of('unknown').length, unknownIds: of('unknown').slice(0, 20), assumptions: [...new Set(s.assumptions.map((a) => a.says.slice(0, 300)))].slice(0, 20), target: targetOfPackage(s, target) };
+  return { figures: figures.length, user: of('user').length, agent: of('agent').length, usual: of('default').length, unknown: of('unknown').length, unknownIds: of('unknown').slice(0, 20), assumptions: [...new Set(s.assumptions.map((a) => a.says.slice(0, 300)))].slice(0, 20), target: targetOfPackage(s, target) };
 }
 
 /** Những gì gói nói về chính nó, đã lọc: trường lạ hay sai dạng thì là null. */
@@ -142,7 +142,7 @@ function ofTarget(t) {
 /** Ai cho các số và điều gì được coi là đúng mà chưa ai kiểm. Tách khỏi kết luận, để không lẫn vào chữ đạt. */
 function given(s) {
   if (!s) return [['Nguồn số', '', 'Gói dạng cũ, không kèm nguồn số và giả định.']];
-  const some = [[s.user, 'người dùng cho'], [s.agent, 'chương trình tự chọn'], [s.unknown, `CHƯA RÕ NGUỒN (${s.unknownIds.join(', ')}${s.unknown > s.unknownIds.length ? ', …' : ''})`]].filter(([n]) => n > 0).map(([n, say]) => `${n} ${say}`);
+  const some = [[s.user, 'người dùng cho'], [s.agent, 'chương trình tự chọn'], [s.usual, 'trị thường dùng của CAD3D'], [s.unknown, `CHƯA RÕ NGUỒN (${s.unknownIds.join(', ')}${s.unknown > s.unknownIds.length ? ', …' : ''})`]].filter(([n]) => n > 0).map(([n, say]) => `${n} ${say}`);
   return [
     ['Nguồn số', s.unknown ? 'notice' : '', s.figures ? `${s.figures} số: ${some.join(', ')}. Đây là lời ghi trong gói, chưa đối chiếu với vật thật.` : 'Mô hình không có tham số nào.'],
     ...(s.target ? [ofTarget(s.target)] : []),
