@@ -66,3 +66,10 @@ export function wrongPhase(model, cams) {
 
 /** Những cam mà path-proof nêu tên là gây lệch, chỗ lệch nhiều nhất trước. */
 export const blamed = (proof) => (proof.problems ?? []).filter((p) => p.code === 'path_off_target').flatMap((p) => (p.details?.cams ?? []).map((c) => c.cam));
+
+/** Con số tóm tắt của các góc đã hỏi phải đúng bằng chỗ lệch nhất trong chính các góc đó. @returns những chỗ sai */
+export function askedWrong({ asked, atAngles }) {
+  const off = atAngles.map(({ reached, wanted }) => reached.map((v, i) => v - wanted[i]));
+  const far = { farthestXyMm: Math.max(...off.map(([x, y]) => Math.hypot(x, y))), farthestZMm: Math.max(...off.map(([, , z]) => Math.abs(z))) };
+  return Object.entries(far).filter(([k, mm]) => !(Math.abs(asked[k] - mm) < 1e-9)).map(([k, mm]) => `${k}: nói ${asked[k]}, tính lại ${mm}`);
+}

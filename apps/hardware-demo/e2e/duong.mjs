@@ -107,8 +107,9 @@ await trial(async () => {
     const o = await now(a.project);
     assert.notEqual(o.approval.state, 'approved', 'Dựng xong mà đã được duyệt');
     const b = { ...problem(name), cad: await solve(name, o), moc: null };
-    const told = await one.call(duong.TOOL.check, { project: o.project, contentHash: o.contentHash, angles: [0.05, 123.457], tell: true });
+    const told = await one.call(duong.TOOL.check, { project: o.project, contentHash: o.contentHash, angles: [0.05, 45.6, 123.457], tell: true });
     put(`${name}.duong.json`, told);
+    assert.deepEqual(duong.askedWrong(told), [], `${name}: lời tóm tắt các góc đã hỏi không đúng với chính các góc đó`);
     put(`${name}.quet.json`, await scan(o));
     const kept = await keep(app, page, name, o.project, name === 'chuan' ? [0, 15, 37.3, 75, 105, 135, 190, 285.5] : [0, 90, 200]);
     assert.equal(kept.contentHash, o.contentHash);
