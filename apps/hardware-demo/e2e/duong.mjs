@@ -17,7 +17,7 @@ import { gone, log, manifest, newHome, openBrowser, openPage, out, program, repo
 import { approve, calls, connect, one, post, save, shown } from './khach.mjs';
 import { retold } from './mo-hinh.mjs';
 import * as duong from './noi-duong.mjs';
-import { zipEntry } from '../path.mjs';
+import { readZip } from '../package/audit-zip.mjs';
 
 const from = process.argv[4];
 const folder = join(out, 'duong');
@@ -261,7 +261,7 @@ await trial(async () => {
     const again = await post(app.port, '/api/travel', { project, revision: 'R1', steps: [0, 90, 200] });
     assert.equal(again.travel.sha256, made[name].goi_sha256, 'Đổi nguồn ở bản nháp mà gói của mốc đã lưu đổi theo');
     const zip = readFileSync(join(folder, made[name].goi));
-    const told = JSON.parse(zipEntry(zip, 'sources.json'));
+    const told = JSON.parse(readZip(zip).entries.find((e) => e.name === 'sources.json').data.toString('utf8'));
     assert.deepEqual([told.schema, told.identityVerified], ['hsa.sources/v2', false]);
     const verdicts = {};
     for (const [bend, change] of Object.entries({

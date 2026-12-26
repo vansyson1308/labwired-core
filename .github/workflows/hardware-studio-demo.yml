@@ -158,6 +158,8 @@ jobs:
           cp mcp/package.json "$driver/apps/machlab/mcp/"
           cp -r mcp/node_modules "$driver/apps/machlab/mcp/node_modules"
           cp -r node_modules/playwright-core "$driver/node_modules/"
+          # Bộ thử sang máy Windows không có repo: thiếu một tệp thì phải lộ ở đây, không phải sau nửa giờ.
+          node ../hardware-demo/package/du-tep.mjs "$driver"/apps/hardware-demo/e2e/{driver,design,ho-so,doi-chu,cold,clients,tham-so,chuyen-dong,truc,ket-luan,duong}.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tu-linux
