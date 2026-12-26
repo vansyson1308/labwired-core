@@ -154,7 +154,8 @@ await trial(async () => {
   const first = { contentHash: o.revisions[0].contentHash, zip: sha256(zip1), file: join(can.exportsFolder, o.exports[0].fileName) };
   assert.equal(o.exports[0].packageSha256, first.zip);
   hand('gia-do-R1', zip1, ...standJob(r1));
-  const [check] = (await stateOf(app.port)).workshop.evidence.list;
+  // Trang có link tải ngay khi gói đã ghi vào kho; kết quả kiểm gói đó tới sau một nhịp.
+  const check = await until('kết quả kiểm của gói vừa xuất', async () => (await stateOf(app.port)).workshop.evidence.list.find((e) => e.packageSha256 === first.zip));
   assert.deepEqual([check.packageSha256, check.kind, check.check], [first.zip, 'parametric', { verdict: 'PASS', geometryVerified: true, traceVerified: null, traceState: 'not-supported', notChecked: ['mechanism', 'observed-faces', 'author'] }]);
   await shot(page, '05-gia-do-R1-da-xuat');
   step('Cụm giá đỡ R1 (N=5, x=−6, D=20): 3 chi tiết gốc, 7 lần đặt, khe 0,2 mm, giá và bích chạm mặt. Duyệt, lưu, xuất và tải bằng nút trên trang', { project: id, r1: first });
