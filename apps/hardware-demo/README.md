@@ -41,6 +41,7 @@ Màn **Chuyển động** hỏi CAD3D từng góc của trục dẫn và hiện 
 | `angle-source.mjs` | Lịch bước thử cho một trục, tải về và tính lại SHA-256 được. Là lệnh, không phải phép đo |
 | `test/chuyen-dong.test.mjs` | Ứng dụng với máy chủ CAD **giả**, và dạng câu trả lời đối với hợp đồng thật của CAD3D |
 | `e2e/ket-luan.mjs` | Duyệt không phải là đạt: khe chưa chứng minh được mà người đã duyệt, đổi nguồn của số, đổi pha, sửa hồ sơ rồi tính lại mã băm. CAD3D chưa nói kết luận riêng thì mã thoát 3 |
+| `e2e/duong.mjs` | Từ đường mong muốn tới cơ cấu một trục, chạy bằng firmware mô phỏng. Chỉ ghi câu trả lời; [`ve-duong/bai.py`](ve-duong/README.md) mới chấm. CAD3D chưa dựng được cơ cấu từ đường thì mã thoát 3 |
 | `e2e/chuyen-dong.mjs` | Gói đã dựng, CAD3D thật, MCP và trình duyệt, biến thể theo seed. Tự nó không nói tư thế nào đúng. CAD3D thiếu công cụ thì mã thoát 3 |
 | `e2e/truc-buoc/` | Firmware một trục **chỉ để thử**, chạy trên engine LabWired của gói. Bước đếm trên chân STEP, thành lịch góc khai nguồn là firmware. Vẫn là lệnh, không phải phép đo |
 | [`dong-hoc/`](dong-hoc/README.md) | Bộ kiểm độc lập: công thức riêng và Open CASCADE, chấm những gì phép thử trên ghi ra |
