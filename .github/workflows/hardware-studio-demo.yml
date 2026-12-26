@@ -16,7 +16,7 @@ name: hardware-studio-demo
 
 on:
   push:
-    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8]
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9]
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json" # đổi bằng chứng không phải là đổi gói
@@ -145,7 +145,7 @@ jobs:
           retention-days: 7
 
   bo-cham:
-    name: bộ chấm hình học tự thử (Open CASCADE)
+    name: bộ chấm hình học và bộ kiểm động học tự thử (Open CASCADE)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -163,6 +163,8 @@ jobs:
           "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r requirements.txt
       - name: Khối đúng phải qua, mỗi điều sai phải bị bắt đúng chỗ
         run: '"$RUNNER_TEMP/occ/bin/python" -I test_cham.py'
+      - name: "Động học: câu trả lời đúng phải qua, mỗi điều sai phải bị bắt đúng chỗ"
+        run: '"$RUNNER_TEMP/occ/bin/python" -I ../dong-hoc/test_kiem.py'
 
   package:
     name: đóng gói (Windows)

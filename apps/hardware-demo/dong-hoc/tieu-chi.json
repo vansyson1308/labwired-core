@@ -1,0 +1,19 @@
+{
+  "schema": "hardware-studio.tieu-chi-dong-hoc",
+  "version": 1,
+  "chot": "Viết và đẩy lên nhánh trước khi Lab thấy bất kỳ kết quả chuyển động nào của CAD3D. Không nới theo kết quả.",
+  "vi_tri_mm": 1e-5,
+  "vi_tri_la": "sai số toán học của bài lý tưởng, không phải dung sai chế tạo; áp cho tọa độ đầu đo, mọi điểm của mọi lần đặt, và đặc trưng đo trong STEP",
+  "tay_don_mm": 40,
+  "lap_lai_mm": 1e-9,
+  "goc_do": 1e-9,
+  "the_tich_tuong_doi": 1e-9,
+  "the_tich_lan_tuong_doi": 1e-6,
+  "diem_thu_moi_khoi": 400,
+  "sat_be_mat_mm": 1e-3,
+  "goc_nguyen": [0, 360],
+  "so_goc_le_it_nhat": 37,
+  "step_goc_bat_buoc": [0, 90, 180, 270],
+  "step_goc_le_it_nhat": 2,
+  "day_bat_buoc": ["xuoi", "dao", "dung", "lap", "nhay", "le"]
+}
