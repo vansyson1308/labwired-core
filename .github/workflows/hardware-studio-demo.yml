@@ -86,12 +86,18 @@ jobs:
           git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round9-contract.json" 2>/dev/null && dong_hoc=true
           # Phép thử của ứng dụng đọc đúng hợp đồng của commit này, không phải bản chép trong repo: lệch dạng là hỏng ngay.
           if $dong_hoc; then git -C "$RUNNER_TEMP/cad3d.git" show "$sha:docs/round9-contract.json" > "$RUNNER_TEMP/hop-dong-r9.json"; echo "HOP_DONG_R9=$RUNNER_TEMP/hop-dong-r9.json" >> "$GITHUB_ENV"; fi
+          # Hợp đồng vòng 10: chép nguyên tệp của commit này ra chỗ tạm, phép thử đọc schema và ví dụ từ đó.
+          if git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round10-contract.json" 2>/dev/null; then
+            mkdir "$RUNNER_TEMP/cad3d-nguon" && git -C "$RUNNER_TEMP/cad3d.git" archive "$sha" | tar x -C "$RUNNER_TEMP/cad3d-nguon"
+            echo "CAD3D_SRC=$RUNNER_TEMP/cad3d-nguon" >> "$GITHUB_ENV"
+            sha256sum "$RUNNER_TEMP/cad3d-nguon/docs/round10-contract.json"
+          fi
           phep="$(jq -cn --argjson co "$tham_so" --argjson dong "$dong_hoc" '
             [{phep: "driver", phong: "Phòng STEM 8"}, {phep: "design", phong: "Phòng STEM 8"},
              {phep: "ho-so", phong: "Phòng Ân'"'"'s 8"}, {phep: "doi-chu", phong: "Phòng Ân'"'"'s 8"},
              {phep: "cold", phong: "Phòng STEM 8"}, {phep: "clients", phong: "Phòng Ân'"'"'s 8"}]
             + if $co then [{phep: "tham-so", phong: "Phòng Ân'"'"'s 8"}] else [] end
-            + if $dong then [{phep: "chuyen-dong", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
+            + if $dong then [{phep: "chuyen-dong", phong: "Phòng Ân'"'"'s 8"}, {phep: "truc", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
           echo "Thiết kế tham số trong commit này: $tham_so. Chuyển động: $dong_hoc"
           { echo "sha=$sha"; echo "tham_so=$tham_so"; echo "dong_hoc=$dong_hoc"; echo "phep=$phep"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -112,6 +118,8 @@ jobs:
       - name: "Hồi quy engine: 155 câu trả lời của firmware không đổi"
         working-directory: apps/machlab/mcp
         run: node --test test/hoi-quy.test.mjs
+      - name: "Trục mô phỏng: firmware, mô hình, báo cáo và hợp đồng của cad3d"
+        run: node --test test/truc*.test.mjs
       - name: "Firmware một trục của phép thử: dịch lại từ nguồn ra đúng từng byte"
         working-directory: apps/hardware-demo
         run: |
@@ -177,6 +185,10 @@ jobs:
         run: '"$RUNNER_TEMP/occ/bin/python" -I test_cham.py'
       - name: "Động học: câu trả lời đúng phải qua, mỗi điều sai phải bị bắt đúng chỗ"
         run: '"$RUNNER_TEMP/occ/bin/python" -I ../dong-hoc/test_kiem.py'
+      - name: "Đường vẽ: bộ chấm, rồi máy tự dựng đọc lại từ STEP, đúng và cố ý hỏng"
+        run: |
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_ve_duong.py
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_tai_lap.py
 
   package:
     name: đóng gói (Windows)
@@ -402,6 +414,7 @@ jobs:
         with:
           name: kiem-thu-${{ matrix.phep }}
           path: |
+            ${{ runner.temp }}/kiem-thu/truc
             ${{ runner.temp }}/kiem-thu/*.txt
             ${{ runner.temp }}/kiem-thu/*.json
             ${{ runner.temp }}/kiem-thu/*.png
