@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { conclude, levels, readAnswer, verdict } from '../evidence.mjs';
 import { readSeen, readSweep } from '../motion.mjs';
-import { wayVerdict } from '../web/way.js';
+import { readConclusion, wayVerdict } from '../web/way.js';
 
 const HOP_DONG = JSON.parse(readFileSync(process.env.HOP_DONG_R9 || new URL('./cad-gia/hop-dong-r9.json', import.meta.url), 'utf8'));
 const whole = () => {
@@ -56,6 +56,9 @@ describe('lời duyệt', () => {
     assert.equal(wayVerdict(seen({})).state, 'PASS');
     assert.equal(wayVerdict(seen({ coverage: 'partial', verdict: 'inconclusive', unprovedIntervals: 3 })).state, 'INCONCLUSIVE');
     assert.equal(wayVerdict(seen({ to: 90 })).state, 'INCONCLUSIVE');
+    // Quét đủ cả khoảng mà còn chỗ bỏ ngỏ thì không được nói là mới quét một phần.
+    assert.doesNotMatch(wayVerdict(seen({ coverage: 'partial', verdict: 'inconclusive', unprovedIntervals: 3 })).why.join(), /một phần/);
+    assert.match(wayVerdict(seen({ to: 90 })).why.join(), /một phần/);
   });
   test('đổi pha, tức là mã nội dung khác, thì phép quét cũ không còn là bằng chứng', () => {
     assert.equal(seen({}, 'stale'), null);
@@ -95,5 +98,40 @@ describe('gói hồ sơ hành trình', () => {
     const r = made(said({}, { coverage: 'partial', verdict: 'inconclusive', unproved: { intervals: 1, degrees: 0.2 } }, { verdict: 'INCOMPLETE', exitCode: 3, geometryVerified: false }));
     const rows = Object.fromEntries(levels(r).map(([k, tone]) => [k, tone]));
     assert.deepEqual([rows['Duyệt'], rows['Cả hành trình'] === 'good', conclude(r).verdict], ['good', false, 'INCOMPLETE']);
+  });
+});
+
+describe('kết luận của CAD3D vòng 10', () => {
+  const told = (state, codes = [], more = {}) => ({ status: state, of: 'wholeRange', layers: { freedom: { status: 'PASS', codes: [] }, clearance: { status: state, codes } }, ...more });
+  const withTold = (c) => { const a = whole(); a.conclusion = c; return wayVerdict(readSweep(a, { from: 0, to: 360, model: a.contentHash })); };
+  test('lấy bên xấu hơn, nêu lý do bằng tiếng Việt', () => {
+    assert.deepEqual(withTold(told('PASS')), { state: 'PASS', why: [] });
+    assert.deepEqual(withTold(told('INCONCLUSIVE', ['bounds_unproven'])), { state: 'INCONCLUSIVE', why: ['có khớp chưa chứng minh nằm trong giới hạn'] });
+    assert.deepEqual(withTold(told('FAIL', ['ma_moi'])), { state: 'FAIL', why: ['CAD3D báo ma_moi'] });
+    assert.equal(withTold(told('BLOCKED', ['path_unchecked'])).state, 'BLOCKED');
+    // CAD3D nói PASS cũng không kéo được số của phép quét lên thành đạt.
+    const a = whole(); a.conclusion = told('PASS'); a.result.unproved = { intervals: 1, degrees: 0.1 };
+    assert.equal(wayVerdict(readSweep(a, { from: 0, to: 360, model: a.contentHash })).state, 'INCONCLUSIVE');
+  });
+  for (const [name, c] of [
+    ['null', null], ['PASS mà một tầng không PASS', told('PASS', [], { layers: { freedom: { status: 'PASS', codes: [] }, clearance: { status: 'INCONCLUSIVE', codes: ['x'] } } })],
+    ['thiếu tầng', told('PASS', [], { layers: { freedom: { status: 'PASS', codes: [] } } })], ['không đạt mà không có mã', told('INCONCLUSIVE')], ['trạng thái lạ', told('OK')], ['nói về một phần', told('PASS', [], { of: 'part' })],
+  ]) test(`${name}: sai dạng, không thành đạt`, () => {
+    assert.equal(readConclusion(c), null);
+    assert.equal(withTold(c).state, 'INCONCLUSIVE');
+  });
+  test('bản cũ không có trường này thì như trước', () => { assert.equal(readConclusion(undefined), undefined); });
+  test('ghi cùng lời duyệt: chỉ một chữ', () => {
+    const path = { from: 0, to: 360, coverage: 'continuous', verdict: 'clear', unprovedIntervals: 0 };
+    const seen = (conclusion) => wayVerdict(readSeen({ contentHash: 'a', evaluation: { motion: { driver: { from: 0, to: 360 } } }, approval: { state: 'approved', contentHash: 'a', path: { ...path, conclusion } } })).state;
+    assert.deepEqual(['PASS', 'INCONCLUSIVE', 'FAIL', 'la'].map(seen), ['PASS', 'INCONCLUSIVE', 'FAIL', 'INCONCLUSIVE']);
+  });
+  test('trong gói: kết luận của bộ kiểm không đạt thì không nhãn nào là đạt', () => {
+    const sha = 'c'.repeat(64);
+    const scan = { from: 0, to: 360, coverage: 'continuous', verdict: 'clear', wholeRange: true, unproved: { intervals: 0, degrees: 0 } };
+    const a = readAnswer(JSON.stringify({ schema: 'cad3d.verify/v1', kind: 'motion', exitCode: 3, verdict: 'INCOMPLETE', geometryVerified: false, traceVerified: null, traceState: 'not-supported', package: { sha256: sha }, problems: [{ code: 'path_not_proven', message: 'x' }], holds: { motion: { approved: true, angles: 361, poses: [], conclusion: told('INCONCLUSIVE', ['bounds_unproven']), scan } } }), 3, [sha]);
+    const r = { kind: 'motion', revision: 'R1', cad: 'none', traceStatus: 'moving', geometryVerified: false, motion: a.motion };
+    assert.equal(conclude(r).verdict, 'INCOMPLETE');
+    assert.match(levels(r).find(([k]) => k === 'Cả hành trình')[2], /giới hạn/);
   });
 });

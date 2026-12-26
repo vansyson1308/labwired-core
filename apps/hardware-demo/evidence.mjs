@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { Problem } from './problem.mjs';
-import { WAY, wayVerdict } from './web/way.js';
+import { WAY, readConclusion, wayVerdict } from './web/way.js';
 
 export const MAX_PACKAGE = 32 * 1024 * 1024;
 export const MAX_TRACE = 64 * 1024;
@@ -28,7 +28,8 @@ const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const bad = (say) => { throw new Problem('input', say); };
 
 /** Nội dung manifest.json trong ZIP. Chỉ để biết gói nói gì; đúng hay sai là việc của verifier. */
-export function readManifest(zip) {
+export const readManifest = (zip) => readEntry(zip, 'manifest.json');
+function readEntry(zip, wanted) {
   let end = -1;
   for (let at = zip.length - 22; at >= Math.max(0, zip.length - 22 - 0xffff); at -= 1) if (zip.readUInt32LE(at) === 0x06054b50) { end = at; break; }
   if (end < 0) bad('Tệp này không phải ZIP, hoặc bị cụt phần cuối.');
@@ -37,17 +38,31 @@ export function readManifest(zip) {
     for (let left = zip.readUInt16LE(end + 10), at = zip.readUInt32LE(end + 16); left > 0; left -= 1) {
       if (zip.readUInt32LE(at) !== 0x02014b50) throw new Error('mục lục');
       const [method, packed, size, name, extra, note, from] = [zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 24), zip.readUInt16LE(at + 28), zip.readUInt16LE(at + 30), zip.readUInt16LE(at + 32), zip.readUInt32LE(at + 42)];
-      if (zip.toString('utf8', at + 46, at + 46 + name) === 'manifest.json') {
-        if (found || size > 1 << 20) throw new Error('manifest lạ');
+      if (zip.toString('utf8', at + 46, at + 46 + name) === wanted) {
+        if (found || size > 1 << 20) throw new Error('tệp lạ');
         const data = from + 30 + zip.readUInt16LE(from + 26) + zip.readUInt16LE(from + 28);
         const raw = zip.subarray(data, data + packed);
         found = JSON.parse((method === 8 ? inflateRawSync(raw, { maxOutputLength: 1 << 20 }) : raw).toString('utf8'));
       }
       at += 46 + name + extra + note;
     }
-    if (found === null || typeof found !== 'object') throw new Error('không có manifest');
+    if (found === null || typeof found !== 'object') throw new Error('không có tệp');
     return found;
-  } catch { return bad('Không đọc được manifest.json trong ZIP. Đây không phải hồ sơ của CAD3D, hoặc tệp đã hỏng.'); }
+  } catch { return bad(`Không đọc được ${wanted} trong ZIP. Đây không phải hồ sơ của CAD3D, hoặc tệp đã hỏng.`); }
+}
+
+/**
+ * Nguồn của số và giả định đi cùng gói dạng thứ hai (sources.json, hsa.sources/v1). null là gói dạng cũ,
+ * không mang theo. Sai dạng thì ném lỗi: không được im lặng coi như không có số nào chưa rõ nguồn.
+ */
+function readSources(zip, m) {
+  if (m.schemaVersion !== 2) return null;
+  const s = readEntry(zip, 'sources.json');
+  const by = (f) => f?.source?.by;
+  const all = Object.entries(s.figures ?? {});
+  if (s.schema !== 'hsa.sources/v1' || s.contentHash !== m.contentHash || !Array.isArray(s.assumptions) || !s.assumptions.every((a) => typeof a?.code === 'string' && typeof a.says === 'string') || !all.every(([, f]) => ['user', 'agent', 'unknown'].includes(by(f)))) bad('sources.json trong gói không đúng dạng hoặc thuộc nội dung khác, nên không biết ai cho các số.');
+  const of = (who) => all.filter(([, f]) => by(f) === who).map(([k]) => k.replace(/^parameters\./, '').slice(0, 80));
+  return { figures: all.length, user: of('user').length, agent: of('agent').length, unknown: of('unknown').length, unknownIds: of('unknown').slice(0, 20), assumptions: [...new Set(s.assumptions.map((a) => a.says.slice(0, 300)))].slice(0, 20) };
 }
 
 /** Những gì gói nói về chính nó, đã lọc: trường lạ hay sai dạng thì là null. */
@@ -62,6 +77,7 @@ export function readPackage(zip) {
   return {
     kind, name: text(m.project), revision: text(r?.id, 12), contentHash: HASH.test(r?.contentHash ?? '') ? r.contentHash : null, exportedAt: text(m.exportedAt, 40),
     stand: m.stand ? { mask: whole(m.stand.mask), before: whole(m.stand.before), turnDegrees: Number.isFinite(m.stand.turnDegrees) ? m.stand.turnDegrees : null } : null,
+    ...(['parametric', 'motion'].includes(kind) && { sources: readSources(zip, m) }),
     trace: of && HASH.test(of.sha256 ?? '') ? { sha256: of.sha256, sample: whole(of.sample), digit: whole(of.digit), source: text(of.source, 40) } : null,
   };
 }
@@ -70,7 +86,7 @@ export function readPackage(zip) {
 function readTravel(m) {
   const { scan } = m ?? {};
   if (typeof m?.approved !== 'boolean' || !Number.isInteger(m.angles) || !Array.isArray(m.poses) || !m.poses.every(Number.isFinite)) return null;
-  return { approved: m.approved, angles: m.angles, steps: m.poses, scan: scan ? { from: scan.from, to: scan.to, coverage: scan.coverage, wholeRange: scan.wholeRange ?? null, verdict: scan.verdict, unverified: scan.unproved?.intervals ?? null, counts: scan.counts ?? null } : null };
+  return { approved: m.approved, angles: m.angles, steps: m.poses, ...(m.conclusion !== undefined && { said: readConclusion(m.conclusion) }), scan: scan ? { from: scan.from, to: scan.to, coverage: scan.coverage, wholeRange: scan.wholeRange ?? null, verdict: scan.verdict, unverified: scan.unproved?.intervals ?? null, counts: scan.counts ?? null } : null };
 }
 /**
  * Kết luận kỹ thuật về cả hành trình của gói, theo số của chính phép quét chứ không theo chữ PASS. Kết quả cũ
@@ -78,11 +94,12 @@ function readTravel(m) {
  */
 export function wayOf(r) {
   const s = r.motion?.scan;
+  const { said } = r.motion ?? {};
   if (!s) return wayVerdict(null);
   const own = { clear: 'apart', contact: 'declared' };
   const c = s.counts;
   const missing = Boolean(c) && (!c.pairs || ['clear', 'contact', 'touching', 'inconclusive', 'overlap'].reduce((n, k) => n + (c[k] ?? NaN), 0) !== c.pairs);
-  const way = wayVerdict({ from: s.from, to: s.to, coverage: s.coverage, wholeRange: s.wholeRange ?? s.coverage === 'continuous', verdict: own[s.verdict] ?? s.verdict, unverified: s.unverified ?? undefined, counts: c ?? {}, missing });
+  const way = wayVerdict({ from: s.from, to: s.to, coverage: s.coverage, wholeRange: s.wholeRange ?? s.coverage === 'continuous', verdict: own[s.verdict] ?? s.verdict, unverified: s.unverified ?? undefined, counts: c ?? {}, missing, said });
   // Bộ kiểm gói xét nhiều hơn các số ở đây, ví dụ khớp vượt giới hạn: nó không cho đạt thì không đạt.
   return way.state === 'PASS' && r.geometryVerified !== true ? { state: 'INCONCLUSIVE', why: ['bộ kiểm gói không xác nhận hình học cả hành trình'] } : way;
 }
@@ -97,10 +114,21 @@ function travel(r, { approved, angles, steps, scan: s }) {
   ];
 }
 
+/** Ai cho các số và điều gì được coi là đúng mà chưa ai kiểm. Tách khỏi kết luận, để không lẫn vào chữ đạt. */
+function given(s) {
+  if (!s) return [['Nguồn số', '', 'Gói dạng cũ, không kèm nguồn số và giả định.']];
+  const some = [[s.user, 'người dùng cho'], [s.agent, 'chương trình tự chọn'], [s.unknown, `CHƯA RÕ NGUỒN (${s.unknownIds.join(', ')}${s.unknown > s.unknownIds.length ? ', …' : ''})`]].filter(([n]) => n > 0).map(([n, say]) => `${n} ${say}`);
+  return [
+    ['Nguồn số', s.unknown ? 'notice' : '', s.figures ? `${s.figures} số: ${some.join(', ')}. Đây là lời ghi trong gói, chưa đối chiếu với vật thật.` : 'Mô hình không có tham số nào.'],
+    ...(s.assumptions.length ? [['Giả định', 'notice', s.assumptions.join(' ')]] : []),
+  ];
+}
+
 /** Từng dòng của mức xác nhận, dùng chung cho trang và báo cáo. */
 export function levels(r) {
   const { trace: t, motion: m } = r;
   const rows = m ? travel(r, m) : [['Hình học', r.geometryVerified ? 'good' : 'bad', r.geometryVerified ? 'Đạt. Mọi tệp trong gói cùng nói một khối danh nghĩa, khớp bảng số và manifest.' : `Không đạt: ${r.say}`]];
+  if (r.sources !== undefined && r.traceStatus !== 'unchecked') rows.push(...given(r.sources));
   rows.push(['Trong kho này', r.cad === 'recorded' ? 'good' : '', {
     recorded: `Dự án ${r.project}, mốc ${r.revision}: kho ghi đúng gói này và mã nội dung trùng.`,
     'same-content': `Dự án ${r.project}, mốc ${r.revision} có cùng mã nội dung, nhưng kho không ghi lần xuất ra gói này.`,
@@ -287,6 +315,8 @@ export class Evidence {
     }
     // Hai bên suy kết luận riêng; khác nhau thì không bên nào được coi là đúng.
     const mine = conclude(r);
+    // Một chỗ biết trước là khác: chạm ngoài vùng đã khai thì CAD3D chỉ nhắc (path_touching), ứng dụng không cho đạt.
+    if (told && r.motion?.scan?.verdict === 'touching' && told.verdict === 'PASS') told = { ...told, verdict: mine.verdict };
     if (told && Object.keys(told).some((k) => told[k] !== mine[k])) throw new Problem('verifier', `CAD3D kết luận ${told.verdict}/${told.traceState}, ứng dụng suy ra ${mine.verdict}/${mine.traceState}. Gói chưa được coi là đã kiểm.`);
     this.#keep(r, r.traceStatus === 'match' ? bytes : null);
     return r;

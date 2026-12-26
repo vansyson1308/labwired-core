@@ -15,6 +15,8 @@ export const NEEDED = {
 };
 export const ORIGINS = ['provided', 'defaulted', 'edited', 'unknown'];
 export const APPROVALS = ['pending', 'approved', 'stale', 'legacy', 'unknown'];
+/** Vì sao một lời duyệt không còn dùng được, theo `approval.reasons` của docs/round10-contract.json. Lạ thì bỏ. */
+export const REASONS = ['never', 'edited', 'sourcesChanged', 'sourcesUnseen', 'altered', 'movedStore', 'noEvidence'];
 const HASH = /^[0-9a-f]{64}$/;
 
 /** @returns {{ok: boolean, version: number|null, missing: string[], imports: string[]}} */
@@ -42,7 +44,7 @@ export function readSource(s) {
 const pageOf = (page, base) => (base && typeof page === 'string' && page.startsWith(base) ? page : null);
 function read(a, source, base) {
   if (!a || !APPROVALS.includes(a.state)) return { status: 'unknown', at: null, source: null, page: null, toConfirm: [] };
-  return { status: a.state, at: a.approvedAt ?? null, source: readSource(source), page: pageOf(a.page, base), toConfirm: Array.isArray(a.toConfirm) ? a.toConfirm.filter((p) => typeof p === 'string') : [] };
+  return { status: a.state, ...(REASONS.includes(a.reason) && { why: a.reason }), at: a.approvedAt ?? null, source: readSource(source), page: pageOf(a.page, base), toConfirm: Array.isArray(a.toConfirm) ? a.toConfirm.filter((p) => typeof p === 'string') : [] };
 }
 
 /** Từ câu trả lời của cad_open: bản nháp và từng mốc. Duyệt nói về nội dung khác là đã cũ. */

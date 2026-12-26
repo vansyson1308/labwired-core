@@ -4,6 +4,7 @@
 // và đổi nó thành thứ trang hiện được. Không giải khớp nào, không suy ra tọa độ, không điền số thiếu.
 import { createHash } from 'node:crypto';
 import { Problem } from './problem.mjs';
+import { readConclusion } from './web/way.js';
 
 export const SCHEMA = 'hsa.motion/v1';
 export const RESULT = 'hsa.motion-result/v1';
@@ -193,7 +194,7 @@ export function readSweep(a, { from, to, model, scan = null, bodies = null }) {
   const missing = r.withoutSolid.length > 0 || r.counts.pairs === 0 || told !== r.counts.pairs || r.pairs.length > r.counts.pairs || (bodies !== null && r.counts.pairs !== (bodies * (bodies - 1)) / 2);
   const open = missing || r.unproved.intervals || r.noPose.length || r.counts.inconclusive || r.pairs.some((p) => p.status === 'inconclusive' || p.unproved?.intervals > 0);
   return {
-    ...now, coverage: open ? 'inconclusive' : 'continuous', wholeRange: r.wholeRange === true, unverified: r.unproved.intervals, unverifiedDegrees: r.unproved.degrees, pairsInAll: r.counts.pairs, counts, verdict: PAIR[r.verdict] ?? 'unknown', missing, outOfBudget: r.work?.ranOutOfTime === true, scanner: text(r.scanner, 40),
+    ...now, coverage: open ? 'inconclusive' : 'continuous', wholeRange: r.wholeRange === true, unverified: r.unproved.intervals, unverifiedDegrees: r.unproved.degrees, pairsInAll: r.counts.pairs, counts, verdict: PAIR[r.verdict] ?? 'unknown', said: readConclusion(a.conclusion), missing, outOfBudget: r.work?.ranOutOfTime === true, scanner: text(r.scanner, 40),
     withoutSolid: words(r.withoutSolid), gaps: r.noPose.length, notChecked: words(r.notChecked),
     pairs: r.pairs.map((p) => ({
       between: [p.a, p.b], state: PAIR[p.status], gap: num(p.gapAtLeastMm), shared: num(p.overlaps[0]?.sharedMm3), witness: num(p.overlaps[0]?.witness ?? p.touches?.at),
@@ -215,7 +216,7 @@ export function readSeen(o) {
 /** Phép quét ghi cùng một lời duyệt. "continuous" của CAD3D là mọi cặp trên cả khoảng của trục dẫn; ở đây còn đối lại hai đầu. */
 function seenPath(path, driver) {
   const continuous = path.coverage === 'continuous' && path.unprovedIntervals === 0;
-  return { from: path.from, to: path.to, coverage: continuous ? 'continuous' : 'inconclusive', wholeRange: continuous && Number.isFinite(driver?.from) && Number.isFinite(driver.to) && path.from <= driver.from && path.to >= driver.to, unverified: path.unprovedIntervals, verdict: PAIR[path.verdict] ?? 'unknown' };
+  return { from: path.from, to: path.to, coverage: continuous ? 'continuous' : 'inconclusive', wholeRange: Number.isFinite(driver?.from) && Number.isFinite(driver.to) && path.from <= driver.from && path.to >= driver.to, unverified: path.unprovedIntervals, verdict: PAIR[path.verdict] ?? 'unknown', ...(path.conclusion !== undefined && { said: ['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED'].includes(path.conclusion) ? { state: path.conclusion, codes: [] } : null }) };
 }
 /** Như trên, của một mốc đã lưu. Trục dẫn của mốc có thể khác bản nháp, nên đoạn đã quét được nói ra kèm theo. */
 export function readSeenOf(revision) {

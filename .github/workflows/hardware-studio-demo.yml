@@ -92,13 +92,15 @@ jobs:
             echo "CAD3D_SRC=$RUNNER_TEMP/cad3d-nguon" >> "$GITHUB_ENV"
             sha256sum "$RUNNER_TEMP/cad3d-nguon/docs/round10-contract.json"
           fi
-          phep="$(jq -cn --argjson co "$tham_so" --argjson dong "$dong_hoc" '
+          ket_luan="$(git -C "$RUNNER_TEMP/cad3d.git" show "$sha:docs/round10-contract.json" 2>/dev/null | jq 'has("conclusion")' 2>/dev/null || true)"; [ "$ket_luan" = true ] || ket_luan=false
+          phep="$(jq -cn --argjson co "$tham_so" --argjson dong "$dong_hoc" --argjson ket "$ket_luan" '
             [{phep: "driver", phong: "Phòng STEM 8"}, {phep: "design", phong: "Phòng STEM 8"},
              {phep: "ho-so", phong: "Phòng Ân'"'"'s 8"}, {phep: "doi-chu", phong: "Phòng Ân'"'"'s 8"},
              {phep: "cold", phong: "Phòng STEM 8"}, {phep: "clients", phong: "Phòng Ân'"'"'s 8"}]
             + if $co then [{phep: "tham-so", phong: "Phòng Ân'"'"'s 8"}] else [] end
-            + if $dong then [{phep: "chuyen-dong", phong: "Phòng Ân'"'"'s 8"}, {phep: "truc", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
-          echo "Thiết kế tham số trong commit này: $tham_so. Chuyển động: $dong_hoc"
+            + if $dong then [{phep: "chuyen-dong", phong: "Phòng Ân'"'"'s 8"}, {phep: "truc", phong: "Phòng Ân'"'"'s 8"}] else [] end
+            + if $ket then [{phep: "ket-luan", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
+          echo "Thiết kế tham số trong commit này: $tham_so. Chuyển động: $dong_hoc. Kết luận riêng: $ket_luan"
           { echo "sha=$sha"; echo "tham_so=$tham_so"; echo "dong_hoc=$dong_hoc"; echo "phep=$phep"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

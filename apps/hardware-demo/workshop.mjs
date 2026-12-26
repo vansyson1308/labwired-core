@@ -234,7 +234,7 @@ export class Workshop extends EventEmitter {
   #approved(approval, what, kind = 'plate') {
     if (!this.#signs(kind)) throw new Problem('outdated', `Bản CAD3D đi kèm chưa có: ${(kind === 'plate' ? this.contract?.missing.map((k) => NEEDED[k]) : this.parametric?.missing.map((k) => NEEDED_PARAMETRIC[k]))?.join(', ') || 'hợp đồng duyệt phiên bản này'}. Xem và đo được, nhưng chưa ${what} được từ ứng dụng.`);
     if (approval?.status === 'approved') return;
-    if (approval?.status === 'stale') throw new Problem('stale_approval', `Số hoặc ảnh gốc đã đổi sau lần duyệt trước. Duyệt lại trên trang CAD3D rồi mới ${what}.`);
+    if (approval?.status === 'stale') throw new Problem('stale_approval', `${{ sourcesChanged: 'Nguồn của số liệu hoặc giả định đã đổi sau lần duyệt trước', sourcesUnseen: 'Lần duyệt trước chưa kèm nguồn số và giả định' }[approval.why] ?? 'Số hoặc ảnh gốc đã đổi sau lần duyệt trước'}. Duyệt lại trên trang CAD3D rồi mới ${what}.`);
     if (['pending', 'legacy'].includes(approval?.status)) throw new Problem('approval_required', `Nội dung này chưa được duyệt trên trang CAD3D, nên chưa ${what} được.`);
     throw new Problem('approval_required', `Không có dữ liệu cho biết nội dung này đã được duyệt, nên chưa ${what} được.`);
   }

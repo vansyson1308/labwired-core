@@ -89,7 +89,7 @@ function pose() {
 /** Xét hết mọi góc là một chuyện, sạch hay không là chuyện khác: đã xét hết mà có lấn thì phải nói là có lấn. */
 function covered(r) {
   if (!r) return COVER.none;
-  const { state: found, why } = wayVerdict({ ...r, wholeRange: true }); // chỉ nói về đoạn đã quét; cả hành trình là dòng riêng
+  const { state: found, why } = wayVerdict({ ...r, wholeRange: true, said: undefined }); // chỉ nói về đoạn đã quét; cả hành trình là dòng riêng
   if (found === 'PASS') return COVER.continuous;
   return found === 'FAIL' ? ['bad', `${r.coverage === 'continuous' ? 'Đã xét hết mọi góc, ' : ''}CÓ CHỖ KHÔNG ĐẠT: ${why.join('; ')}`] : ['bad', `${COVER.inconclusive[1]}: ${why.join('; ')}`];
 }

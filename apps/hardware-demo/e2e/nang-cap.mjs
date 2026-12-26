@@ -54,10 +54,12 @@ async function until(what, check) {
   for (const end = Date.now() + 20000; Date.now() < end; await new Promise((r) => { setTimeout(r, 150); })) { const v = await check(); if (v) return v; }
   throw new Error(`Hết giờ chờ: ${what}`);
 }
+/** Từ vòng 10, lời duyệt đi kèm nguồn số và giả định. Bản nháp duyệt trước đó được hỏi lại; mốc đã lưu thì không. */
+const CU = 'duyệt trước khi có nguồn số';
 /** Bảng mốc và hồ sơ của các dự án, đọc qua MCP. */
 const table = (ids) => store(async (s) => {
   const rows = {};
-  for (const id of ids) { const o = await s.call('cad_open', { project: id }); rows[id] = { version: o.version, contentHash: o.contentHash, approval: o.approval?.state, revisions: o.revisions.map((r) => [r.id, r.contentHash, r.approval?.state]), exports: o.exports.map((e) => [e.revision, e.packageSha256]) }; }
+  for (const id of ids) { const o = await s.call('cad_open', { project: id }); rows[id] = { version: o.version, contentHash: o.contentHash, approval: o.approval?.reason === 'sourcesUnseen' ? CU : o.approval?.state, revisions: o.revisions.map((r) => [r.id, r.contentHash, r.approval?.state]), exports: o.exports.map((e) => [e.revision, e.packageSha256]) }; }
   return rows;
 });
 const timed = async (name, ...args) => { const r = await expect(...args); report.times[name] = r.ms; return r; };
@@ -151,7 +153,6 @@ try {
     const { contentHash } = await s.call('cad_open', { project: mover });
     return { ...old, mover, trip: (await travel(s, { project: mover, contentHash }, { revision: 'R1', steps: [0, 37.5] })).sha256 };
   });
-  await browser.close();
   const ids = [made.plate, made.digit, made.light, ...(made.model ? [made.model] : []), ...(made.mover ? [made.mover] : [])];
   await until('ảnh được gắn với dự án', async () => (await app()).workshop.drawings.find((d) => d.id === drawing)?.project === made.plate);
   const rows = await table(ids);
@@ -177,10 +178,15 @@ try {
   });
   const b = state().current;
   assert.deepEqual([b.lab, b.cad, state().previous.id], [now, cadNow, a.id]);
-  const same = async (what) => {
+  // Chỉ bản nháp có tham số mới có thể bị hỏi lại, và chỉ vì đúng lý do đó. Bản cũ thì phải y nguyên.
+  const modelled = [made.model, made.mover].filter(Boolean);
+  const asksAgain = (await table(modelled))[modelled[0]]?.approval === CU;
+  const after = Object.fromEntries(Object.entries(rows).map(([id, r]) => [id, asksAgain && modelled.includes(id) ? { ...r, approval: CU } : r]));
+  report.asksAgain = asksAgain;
+  const same = async (what, want = after) => {
     const have = design(kho);
     for (const [p, sha] of Object.entries(files)) assert.equal(have[p], sha, `${what}: ${p} đã đổi hoặc mất`);
-    assert.deepEqual(await table(ids), rows, what);
+    assert.deepEqual(await table(ids), want, what);
     const shop = (await app()).workshop;
     assert.equal(shop.drawings.find((d) => d.id === drawing)?.project, made.plate, `${what}: mất liên kết ảnh`);
     assert.equal(sha256(readFileSync(shop.drawings.find((d) => d.id === drawing).path)), sha256(png));
@@ -281,7 +287,7 @@ try {
   assert.deepEqual(design(snapshot), files, 'Bản sao lưu lúc nâng cấp không đúng từng byte');
   const wentBack = await timed('rollback', 0, 'Rollback', { who: null });
   assert.deepEqual([state().current.id, state().previous.id], [a.id, b.id]);
-  await same('Sau khi quay lại');
+  await same('Sau khi quay lại', rows);
   assert.ok(!existsSync(join(kho, 'v1/cad/projects', `${later.project}.json`)), 'Bản cũ đang mở kho mà bản mới đã ghi');
   const listed = await store((s) => s.call('cad_list_projects'));
   for (const gone of [later, model]) assert.ok(!gone || !listed.projects.some((p) => p.project === gone.project), 'Bản cũ thấy dự án của bản mới');
@@ -305,6 +311,28 @@ try {
   untouched();
   sameMachine();
   step(`Rollback lần nữa: về bản mới với đúng kho của nó, dự án làm sau còn nguyên${model ? ', kể cả mô hình tham số' : ''}`, `${report.times.forward} ms`);
+
+  // 9. Duyệt lại bằng bản mới: tệp dự án sang dạng mới, tệp dạng cũ được giữ nguyên từng byte trước khi ghi.
+  if (asksAgain) {
+    const id = made.mover ?? made.model;
+    const name = Object.keys(files).find((p) => p.endsWith(`/models/${id}.json`) && !p.includes('/backup/'));
+    await (await browser.newPage()).goto(`http://127.0.0.1:${lock().port}/`);
+    await approveModel(id);
+    const now2 = (await table([id]))[id];
+    assert.deepEqual([now2.approval, now2.contentHash, now2.revisions], ['approved', rows[id].contentHash, rows[id].revisions]);
+    const have = design(kho);
+    assert.notEqual(have[name], files[name]);
+    const keptAt = Object.keys(have).find((p) => p.includes('/backup/models/') && p.includes(id));
+    assert.equal(have[keptAt], files[name], 'Tệp dạng cũ không được giữ nguyên trước khi ghi dạng mới');
+    // Phục hồi trên một bản chép: tệp cũ đặt về chỗ cũ là đúng tệp mà cặp cũ đã ghi.
+    const copy = join(out, 'phuc-hoi');
+    cpSync(kho, copy, { recursive: true });
+    cpSync(join(copy, keptAt), join(copy, name));
+    assert.equal(design(copy)[name], files[name]);
+    for (const [p, sha] of Object.entries(files)) assert.equal(design(copy)[p], sha, `phục hồi: ${p}`);
+    step('Duyệt lại một dự án cũ: tệp dạng cũ được giữ nguyên trong kho trước lần ghi đầu; chép về chỗ cũ trên một bản sao thì đủ từng byte', keptAt);
+  }
+  await browser.close();
   cpSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));
   finish();
 } catch (error) { finish(error); }

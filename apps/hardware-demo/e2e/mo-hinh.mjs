@@ -101,3 +101,12 @@ export function rezip(files) {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
   return Buffer.concat([...body, dir, end]);
 }
+/** Sửa bên trong một gói rồi tính lại mọi mã băm trong manifest cho khớp, như một người cố giấu chỗ sửa. */
+export function retold(zip, bend) {
+  const files = new Map(unzip(zip));
+  const m = JSON.parse(files.get('manifest.json').toString('utf8'));
+  bend(files, m);
+  for (const f of m.files) { const bytes = files.get(f.path); f.bytes = bytes.length; f.sha256 = createHash('sha256').update(bytes).digest('hex'); }
+  files.set('manifest.json', Buffer.from(`${JSON.stringify(m, null, 2)}\n`));
+  return rezip([...files]);
+}
