@@ -53,13 +53,13 @@ def _hoi(noi, b):
 def _goi(viec):
     noi, b = Path(viec[0]), viec[1]
     de, hoi = _hoi(noi, b)
-    return kd.kiem((noi / b["goi"]).read_bytes(), de, hoi, cad=cham.doc_duong(noi / b["cad"]), moc=b["moc"], goi_sha=b["goi_sha256"])
+    return kd.kiem((noi / b["goi"]).read_bytes(), de, hoi, cad=cham.doc_duong(noi / b["cad"]), moc=b["moc"], goi_sha=b["goi_sha256"], nguon_khai=b.get("nguon_khai"))
 
 
 def _pha(viec):
     noi, b, cu = Path(viec[0]), viec[1], viec[2]
     de, hoi = _hoi(noi, b)
-    return kd.pha((noi / b["goi"]).read_bytes(), de, hoi, (noi / cu).read_bytes() if cu else None)
+    return kd.pha((noi / b["goi"]).read_bytes(), de, hoi, (noi / cu).read_bytes() if cu else None, nguon_khai=b.get("nguon_khai"))
 
 
 def _duong(viec):

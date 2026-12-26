@@ -3,7 +3,7 @@
 // nâng lên commit đang thử, đổi client, đổi phạm vi, quay lại, và đi tới lần nữa. Mọi thứ nằm
 // trong một hồ sơ người dùng tạm; không đụng bản cài, kho hay cấu hình nào của máy đang chạy.
 //
-//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2|8|9]
+//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2|8|9|10]
 //
 // Client đầu là Claude Desktop, sau đó thêm Claude Code. Không đăng nhập, không gọi AI. Trang
 // duyệt của CAD3D do phép thử bấm thay người. Cần playwright-core, xem harness.mjs.
@@ -23,6 +23,13 @@ const PAIRS = {
   7.2: { lab: '038826f247bd25e55fc877fb0a5c1f9a2433d9e1', cad: 'bb2e5b8cb6cc6799dff623092983e37ce004f59f', trace: true },
   8: { lab: 'f6e00575c08fbc3f93c141d07b7d2fcf5de717ee', cad: '1ee641896dc4c731adff2a60ca924a8215c6e637', trace: true, model: true },
   9: { lab: 'ebd8803df77f19732e8b12c89035b798795f3c97', cad: '7627a2774b43c6f652308255710e2e666381e238', trace: true, model: true, motion: true },
+  10: { lab: '13a7c61b4936e1095e18b7e25e42abc216995faf', cad: 'e8ae2bdeeb4cbfe3747f501568bdaf694f5b9a7a', trace: true, model: true, motion: true, path: true },
+};
+/** Chữ L của tài liệu, để kho cũ có một cơ cấu tổng hợp từ đường. */
+const CHU_L = {
+  schema: 'hsa.path-target/v1', title: 'Chữ L của Ân', frame: 'khung', tool: 'dau', units: { length: 'mm', angle: 'deg' }, turn: 'ccw_seen_from_plus_z', law: 'poly345', start: { angle: 0, at: [-2, 3, 2.5] },
+  segments: [{ id: 'ha', kind: 'lower', to: 40, at: [-2, 3, 0] }, { id: 'net_doc', kind: 'draw', to: 110, at: [-2, -3, 0] }, { id: 'net_ngang', kind: 'draw', to: 170, at: [2, -3, 0] }, { id: 'nhac', kind: 'lift', to: 210, at: [2, -3, 2.5] }, { id: 've', kind: 'travel', to: 330, at: [-2, 3, 2.5] }, { id: 'nghi', kind: 'dwell', to: 360, at: [-2, 3, 2.5] }],
+  levels: { drawing: 0, clear: 2 }, tolerance: { xyMax: 0.1, xyRms: 0.05, zMax: 0.1, zDrawing: 0.05, xyLifting: 0.05, closing: 0.01 },
 };
 const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
 
@@ -152,9 +159,16 @@ try {
     await approveModel(mover);
     await save(mover, 'Mốc đầu');
     const { contentHash } = await s.call('cad_open', { project: mover });
-    return { ...old, mover, trip: (await travel(s, { project: mover, contentHash }, { revision: 'R1', steps: [0, 37.5] })).sha256 };
+    const moved = { ...old, mover, trip: (await travel(s, { project: mover, contentHash }, { revision: 'R1', steps: [0, 37.5] })).sha256 };
+    if (!OLD.path) return moved;
+    // Cặp vòng 10 đã tổng hợp cơ cấu từ đường, với một lời nguồn cho cả đường.
+    const drawn = (await s.call('cad_path_synthesize', { name: 'Chữ L của Ân', target: CHU_L, sources: { target: { by: 'user', evidence: 'cả bảng là của người dùng' } } })).project;
+    await approveModel(drawn);
+    await save(drawn, 'Mốc đầu');
+    const at10 = await s.call('cad_open', { project: drawn });
+    return { ...moved, drawn, way: (await travel(s, { project: drawn, contentHash: at10.contentHash }, { revision: 'R1', steps: [0, 75] })).sha256 };
   });
-  const ids = [made.plate, made.digit, made.light, ...(made.model ? [made.model] : []), ...(made.mover ? [made.mover] : [])];
+  const ids = [made.plate, made.digit, made.light, ...(made.model ? [made.model] : []), ...(made.mover ? [made.mover] : []), ...(made.drawn ? [made.drawn] : [])];
   await until('ảnh được gắn với dự án', async () => (await app()).workshop.drawings.find((d) => d.id === drawing)?.project === made.plate);
   const rows = await table(ids);
   assert.deepEqual(rows[made.plate].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
@@ -163,7 +177,7 @@ try {
   const original = Object.entries(files).find(([p, sha]) => p.includes('/segment-traces/') && sha === signal.sha256);
   assert.ok(original, 'Kho cũ không giữ trace đúng từng byte');
   report.before = { rows, files };
-  step(`Kho của cặp cũ có dữ liệu thật: ảnh gắn dự án, HS-06 R1 và R2, chữ số có trace, vỏ đèn${made.model ? `, cụm tham số R1 và R2${made.mover ? ', cơ cấu có khớp, bảy' : ', sáu'} hồ sơ` : ', bốn hồ sơ'}`, `${Object.keys(files).length} tệp`);
+  step(`Kho của cặp cũ có dữ liệu thật: ảnh gắn dự án, HS-06 R1 và R2, chữ số có trace, vỏ đèn${made.model ? `, cụm tham số R1 và R2${made.mover ? `, cơ cấu có khớp${made.drawn ? ', cơ cấu từ đường vẽ, tám' : ', bảy'}` : ', sáu'} hồ sơ` : ', bốn hồ sơ'}`, `${Object.keys(files).length} tệp`);
 
   // 3. Nâng cấp: chỉ đổi commit rồi chạy Setup.
   git('checkout', '-q', '--detach', now);
@@ -180,7 +194,7 @@ try {
   const b = state().current;
   assert.deepEqual([b.lab, b.cad, state().previous.id], [now, cadNow, a.id]);
   // Chỉ bản nháp có tham số mới có thể bị hỏi lại, và chỉ vì đúng lý do đó. Bản cũ thì phải y nguyên.
-  const modelled = [made.model, made.mover].filter(Boolean);
+  const modelled = [made.model, made.mover, made.drawn].filter(Boolean);
   const asksAgain = (await table(modelled))[modelled[0]]?.approval === CU;
   const after = Object.fromEntries(Object.entries(rows).map(([id, r]) => [id, asksAgain && modelled.includes(id) ? { ...r, approval: CU } : r]));
   report.asksAgain = asksAgain;
@@ -217,14 +231,17 @@ try {
     const r = await until('kết quả kiểm', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
     checks[`${r.kind} ${revision}`] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
   }
-  if (made.mover) {
-    // Hồ sơ hành trình không nằm trong danh sách xuất của dự án, nên kiểm bằng cách đưa tệp vào.
-    const zip = Object.keys(files).find((p) => files[p] === made.trip);
+  // Hồ sơ hành trình không nằm trong danh sách xuất của dự án, nên kiểm bằng cách đưa tệp vào.
+  for (const [name, sent] of Object.entries({ 'motion R1': made.trip, 'motion từ đường R1': made.way })) {
+    if (!sent) continue;
+    const zip = Object.keys(files).find((p) => files[p] === sent);
     const { package: sha } = await app('/api/package', readFileSync(join(kho, zip)));
     const r = await until('kết quả kiểm hồ sơ hành trình', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
-    checks[`${r.kind} R1`] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
+    checks[name] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
+    // Hồ sơ vòng 10 chỉ có một lời cho cả đường: phải nói thiếu chi tiết, không được bịa ra từng đoạn.
+    if (sent === made.way) assert.equal(r.sources?.target?.detail, 'whole', JSON.stringify(r.sources));
   }
-  assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null], ...(made.model && { 'parametric R1': [true, 'still', null] }), ...(made.mover && { 'motion R1': [true, 'moving', null] }) });
+  assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null], ...(made.model && { 'parametric R1': [true, 'still', null] }), ...(made.mover && { 'motion R1': [true, 'moving', null] }), ...(made.drawn && { 'motion từ đường R1': [true, 'moving', null] }) });
   await same('Sau khi kiểm hồ sơ');
   report.checks = checks;
   step('Hồ sơ xuất từ bản cũ, kiểm bằng bản mới: tấm và đèn đạt hình học, chữ số khớp trace gốc, đèn ghi chưa hỗ trợ trace');
@@ -314,10 +331,18 @@ try {
   step(`Rollback lần nữa: về bản mới với đúng kho của nó, dự án làm sau còn nguyên${model ? ', kể cả mô hình tham số' : ''}`, `${report.times.forward} ms`);
 
   // 9. Duyệt lại bằng bản mới: tệp dự án sang dạng mới, tệp dạng cũ được giữ nguyên từng byte trước khi ghi.
-  if (asksAgain) {
-    const id = made.mover ?? made.model;
+  // Kho vòng 10 đã có nguồn số; ở đó dạng mới là nguồn từng đoạn, và chỉ có từ lần khai đầu tiên.
+  if (asksAgain || made.drawn) {
+    const id = made.drawn ?? made.mover ?? made.model;
     const name = Object.keys(files).find((p) => p.endsWith(`/models/${id}.json`) && !p.includes('/backup/'));
     await (await browser.newPage()).goto(`http://127.0.0.1:${lock().port}/`);
+    if (made.drawn) {
+      const was = await store((s) => s.call('cad_open', { project: id }));
+      assert.equal(was.targetSources, undefined, 'Kho cũ không ghi từng đoạn mà bản mới tự kể ra');
+      await store(async (s) => { const p = await s.call('cad_propose', { project: id, version: was.version, set: {}, sources: { 'target.segments.net_doc.xy': { by: 'user', evidence: 'điểm (-2; -3)' } }, label: 'khai một điểm' }); await s.call('cad_apply', { project: id, proposal: p.proposal, version: p.baseVersion }); });
+      const told = Object.fromEntries((await store((s) => s.call('cad_open', { project: id }))).targetSources.flatMap((g) => g.places.map((p) => [p, g.by])));
+      assert.deepEqual([told['segments.net_doc.xy'], told['segments.net_ngang.xy']], ['user', 'unknown'], 'Lời cho cả đường bị chia thành lời cho từng đoạn');
+    }
     await approveModel(id);
     const now2 = (await table([id]))[id];
     assert.deepEqual([now2.approval, now2.contentHash, now2.revisions], ['approved', rows[id].contentHash, rows[id].revisions]);

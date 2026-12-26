@@ -1,7 +1,9 @@
-# Bộ chấm đường đầu công tác, vòng 10
+# Bộ chấm đường đầu công tác
 
 Đề là lịch góc và tọa độ của một chu kỳ 360°. Bộ chấm so từng góc với đúng lịch đó, viết riêng từ đề,
-không gọi hay chép mã của CAD3D. Không nằm trong ứng dụng hay bộ cài.
+không gọi hay chép mã của CAD3D hay của ứng dụng. Không nằm trong ứng dụng hay bộ cài.
+
+Có bằng chứng tải từ CI và muốn chấm lại: [CHAM-LAI.md](CHAM-LAI.md).
 
 | Tệp | Việc |
 |---|---|
@@ -9,14 +11,15 @@ không gọi hay chép mã của CAD3D. Không nằm trong ứng dụng hay bộ
 | `de_bai.py` | Lịch bài chuẩn 10B, bộ sinh biến thể theo seed, hai bài không thể làm được |
 | `cham.py` | Sinh các góc phải trả lời, rồi chấm CSV `goc,x,y,z` |
 | `kiem_duong.py` | Chấm một hồ sơ hành trình từng tầng: mã băm, đúng đề, bằng chứng tự nói ngược, đường tính lại từ STEP, bảng tọa độ, STEP từng góc. Lệnh `pha` làm hỏng hồ sơ từng chỗ, có và không băm lại, rồi nói tầng nào thấy |
-| `cham_truc.py` | Chấm lần chạy trục theo thời gian từ chính trace xung và đường tính lại từ STEP, tách bốn sai số |
+| `cham_truc.py` | Chấm lần chạy trục theo thời gian từ chính trace xung và đường tính lại từ STEP. Một bảng điều kiện, mục nào cũng bắt buộc, đúng chính sách `hsa.timed-policy/v1`; viết riêng với [`theo-gio.js`](../../machlab/truc/theo-gio.js) của ứng dụng để hai bên bắt lỗi của nhau |
+| `nguon.py` | Ai cho từng đoạn của đường mục tiêu: đủ chỗ, đúng trị, có chứng cứ, đúng điều đã khai |
 | `bai.py` | Chấm trọn một lượt của [`e2e/duong.mjs`](../e2e/duong.mjs): đề bị từ chối, từng hồ sơ, phá hồ sơ, từng lần chạy trục, và ứng dụng có nói đúng số không |
 | `noi_cum.py` | Chỗ duy nhất biết tên trường trong gói của CAD3D |
 | `tai_lap.py` | Tính lại đường chỉ từ STEP từng chi tiết, khớp và góc. Vách cam lấy từ mặt cắt của khối, bán kính con lăn đo trên khối. Chạy trong tiến trình riêng, không nhận đề hay bảng tọa độ |
 | `mau_may.py` | Chỉ để thử `tai_lap.py`: một máy ba cam tự dựng, đúng hoặc cố ý sai |
 | `test_tai_lap.py` | Máy đúng phải ra lại đúng đường; lệch pha, tráo trục, mất đoạn, sai đơn vị, thiếu khớp phải bị thấy |
 | `test_kiem_duong.py` | Thử `kiem_duong.py` bằng một hồ sơ giả dựng từ máy của `mau_may.py` |
-| `test_cham_truc.py`, `test_bai.py` | Thử hai tệp trên bằng trace và câu trả lời tự viết |
+| `test_cham_truc.py`, `test_bai.py`, `test_nguon.py` | Thử ba tệp trên bằng trace, câu trả lời và nguồn tự viết; đặt `CAD3D_SRC` thì chạy thêm đáp số của CAD3D |
 | `test_ve_duong.py` | Thử chính bộ chấm bằng đường sinh từ lịch rồi làm hỏng từng chỗ |
 
 ```bash

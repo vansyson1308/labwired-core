@@ -211,7 +211,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cu: ["7.1", "7.2", "8", "9"]
+        cu: ["7.1", "7.2", "8", "9", "10"]
     env:
       CU: ${{ matrix.cu }}
       KHOA_POWERSHELL: "1"

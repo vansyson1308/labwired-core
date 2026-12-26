@@ -15,7 +15,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gone, log, manifest, newHome, openBrowser, openPage, out, program, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections } from './harness.mjs';
 import { approve, calls, connect, one, post, save, shown } from './khach.mjs';
+import { retold } from './mo-hinh.mjs';
 import * as duong from './noi-duong.mjs';
+import { zipEntry } from '../path.mjs';
 
 const from = process.argv[4];
 const folder = join(out, 'duong');
@@ -87,12 +89,11 @@ await trial(async () => {
   bai.seed = seed; report.seed = seed;
   put('kha-nang.json', can.projectKinds.find((k) => k.kind === 'parametric').path);
   const synth = async (args) => { const at = performance.now(); const a = await one.call(duong.TOOL.synthesize, args); (report.timings.synth ??= []).push({ ms: Math.round(performance.now() - at), search: a.search }); return a; };
-  const sources = { target: { by: 'user', evidence: `đề của Mạch Lab, seed ${seed}` } };
 
   // 1. Đề không làm được thì phải bị từ chối, nêu lý do và chỗ.
   const before = (await one.call('cad_list_projects')).projects.length;
   for (const { de, doan, goc, vi_sao } of khong_the) {
-    const said = await refusal(duong.TOOL.synthesize, { name: `Không thể: ${de.ten}`, target: duong.target(de), sources });
+    const said = await refusal(duong.TOOL.synthesize, { name: `Không thể: ${de.ten}`, target: duong.target(de), sources: duong.givers(duong.target(de), seed).sources });
     bai.tu_choi.push({ ten: de.ten, vi_sao, doan, goc, cad: said });
     assert.ok(said.problems.length && said.problems.every((p) => p.reason), `${de.ten}: từ chối mà không nói vì sao`);
   }
@@ -102,12 +103,15 @@ await trial(async () => {
   // 2. Bài công khai và các biến thể: dựng, giải ở mọi góc bộ chấm đòi, quét, người duyệt, lưu, xuất.
   const made = {};
   for (const name of lam_duoc.filter((n) => n !== 'chuan-r2')) {
-    const a = await synth({ name: `Bài vẽ ${name}`, target: duong.target(load(`${name}.json`)), sources });
+    const wanted = duong.target(load(`${name}.json`));
+    const { sources, khai } = duong.givers(wanted, seed);
+    const a = await synth({ name: `Bài vẽ ${name}`, target: wanted, sources });
     assert.equal(a.status, 'synthesized');
     put(`${name}.dung.json`, a);
     const o = await now(a.project);
     assert.notEqual(o.approval.state, 'approved', 'Dựng xong mà đã được duyệt');
-    const b = { ...problem(name), cad: await solve(name, o), moc: null };
+    assert.deepEqual(duong.gaveWrong(khai, duong.toldGivers(o)), [], `${name}: kho ghi nguồn khác điều đã khai`);
+    const b = { ...problem(name), cad: await solve(name, o), moc: null, nguon_khai: khai };
     const told = await one.call(duong.TOOL.check, { project: o.project, contentHash: o.contentHash, angles: [0.05, 45.6, 123.457], tell: true });
     put(`${name}.duong.json`, told);
     assert.deepEqual(duong.askedWrong(told), [], `${name}: lời tóm tắt các góc đã hỏi không đúng với chính các góc đó`);
@@ -206,13 +210,15 @@ await trial(async () => {
   // 5. R2 đổi đúng một điểm: đề xuất, áp, duyệt lại, xuất, tắt hết rồi mở lại; R1 còn nguyên từng byte.
   const r1 = { ...first, zip: readFileSync(join(folder, first.goi)) };
   const seen = await now(first.project);
-  const q = await synth({ project: first.project, version: seen.version, target: duong.target(load('chuan-r2.json')), sources });
+  const r2 = duong.target(load('chuan-r2.json'));
+  const g2 = duong.givers(r2, seed);
+  const q = await synth({ project: first.project, version: seen.version, target: r2, sources: g2.sources });
   assert.equal((await now(first.project)).contentHash, seen.contentHash, 'Đề xuất mà bản nháp đã đổi');
   await one.call('cad_apply', { project: first.project, proposal: q.proposal, version: seen.version });
   const o2 = await now(first.project);
   assert.equal(o2.approval.state, 'stale');
   assert.ok(await one.refusal('cad_save_revision', { project: o2.project, version: o2.version, contentHash: o2.contentHash, name: 'chưa duyệt lại' }));
-  const b2 = { ...problem('chuan-r2'), cad: await solve('chuan-r2', o2) };
+  const b2 = { ...problem('chuan-r2'), cad: await solve('chuan-r2', o2), nguon_khai: g2.khai };
   put('chuan-r2.quet.json', await scan(o2));
   const second = await keep(app, page, 'chuan-r2', o2.project, [0, 90, 200]);
   bai.bai.push({ ...b2, moc: second.contentHash, goi: second.goi, goi_sha256: second.goi_sha256, cu: r1.goi });
@@ -231,6 +237,58 @@ await trial(async () => {
   assert.equal(travel.sha256, r1.goi_sha256, 'Mở lại rồi xuất R1 ra gói khác');
   bai.r1 = { goi_sha256: r1.goi_sha256, xuat_lai_sau_khi_mo_lai: travel.sha256 };
   step('R2 đổi một điểm: đòi duyệt lại; tắt hết rồi mở lại, R1 xuất lại đúng từng byte');
+
+  // 6. Ai cho đoạn nào: trang nói đúng từng ô, đổi nguồn mà không đổi hình thì mất lời duyệt, sửa trong gói thì bị bắt.
+  {
+    const name = lam_duoc.find((n) => !n.startsWith('chuan'));
+    const { project } = made[name];
+    const khai = bai.bai.find((b) => b.ten === name).nguon_khai;
+    const cells = () => page.locator('#pm-target [data-place]').evaluateAll((all) => Object.fromEntries(all.map((c) => [c.dataset.place, c.dataset.by])));
+    await page.goto(`http://127.0.0.1:${app.port}/#/tham-so/${project}`);
+    await page.locator('#pm-target-segments').waitFor({ timeout: 20000 });
+    assert.deepEqual(duong.gaveWrong(khai, await cells()), [], 'Trang hiện nguồn khác điều đã khai');
+    await page.locator('#pm-target').screenshot({ path: join(out, 'nguon-tung-doan.png') });
+    const was6 = await now(project);
+    const [swapped] = Object.keys(khai).filter((p) => p.endsWith('.xy') && khai[p] === 'user' && p.startsWith('segments.'));
+    const p = await one.call('cad_propose', { project, version: was6.version, set: {}, sources: { [`target.${swapped}`]: { by: 'agent', evidence: 'thật ra là chương trình chọn' } }, label: 'chỉ đổi ai cho một điểm' });
+    await one.call('cad_apply', { project, proposal: p.proposal, version: p.baseVersion });
+    const o6 = await now(project);
+    assert.deepEqual([o6.contentHash, o6.approval.state, o6.approval.reason, o6.revisions[0].approval.state], [was6.contentHash, 'stale', 'sourcesChanged', 'approved']);
+    assert.deepEqual(duong.gaveWrong({ ...khai, [swapped]: 'agent' }, duong.toldGivers(o6)), [], 'Đổi nguồn của một chỗ mà chỗ khác đổi theo');
+    assert.equal(await one.refusal('cad_save_revision', { project, version: o6.version, contentHash: o6.contentHash, name: 'chưa duyệt lại' }), 'stale_approval');
+    await page.locator(`#pm-target [data-place="${swapped}"][data-by=agent]`).waitFor({ timeout: 20000 });
+    await page.locator('#pm-approval[data-approval="stale"][data-why="sourcesChanged"]').waitFor({ timeout: 20000 });
+    const again = await post(app.port, '/api/travel', { project, revision: 'R1', steps: [0, 90, 200] });
+    assert.equal(again.travel.sha256, made[name].goi_sha256, 'Đổi nguồn ở bản nháp mà gói của mốc đã lưu đổi theo');
+    const zip = readFileSync(join(folder, made[name].goi));
+    const told = JSON.parse(zipEntry(zip, 'sources.json'));
+    assert.deepEqual([told.schema, told.identityVerified], ['hsa.sources/v2', false]);
+    const verdicts = {};
+    for (const [bend, change] of Object.entries({
+      'dong-lai': () => {},
+      'doi-nguoi-cho': (f) => { f[`target.${swapped}`].source = { by: 'agent', evidence: { kind: 'told', words: 'x' } }; },
+      'gia-go-tren-trang': (f) => { f[`target.${swapped}`].source = { by: 'user', evidence: { kind: 'page' } }; },
+      'sua-tri': (f) => { f[`target.${swapped}`].value[0] += 1; },
+      'bo-mot-cho': (f) => { delete f[`target.${swapped}`]; },
+    })) {
+      // Tính lại mọi mã băm, cả mã mà path-proof.json ghi, để chỉ nội dung còn nói lên chỗ sai.
+      const file = put(`${name}.nguon-${bend}.zip`, retold(zip, (files) => {
+        const put2 = (n, j) => files.set(n, Buffer.from(`${JSON.stringify(j, null, 2)}\n`));
+        const s = JSON.parse(files.get('sources.json').toString('utf8'));
+        change(s.figures);
+        put2('sources.json', s);
+        const proof = JSON.parse(files.get('path-proof.json').toString('utf8'));
+        proof.sources.sha256 = sha256(files.get('sources.json'));
+        put2('path-proof.json', proof);
+      }));
+      const r = spawnSync(program('plate-studio'), ['verify', join(folder, file), '--json'], { encoding: 'utf8' });
+      const v = JSON.parse(r.stdout);
+      verdicts[bend] = { verdict: v.verdict, codes: v.problems.map((x) => x.code) };
+      assert.equal(v.verdict, bend === 'dong-lai' ? 'PASS' : 'FAIL', `${bend}: ${r.stdout.slice(0, 600)}`);
+    }
+    bai.nguon = { ten: name, doi: swapped, sua_goi: verdicts };
+    step('Nguồn từng đoạn: người cho điểm, chương trình chia góc và tự thêm đoạn về; chỉ đổi nguồn thì phải duyệt lại, sửa nguồn trong gói thì bị bắt', bai.nguon);
+  }
 
   put('bai.json', bai);
   await one.close();

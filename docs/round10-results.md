@@ -6,6 +6,8 @@ Hợp đồng chung là `docs/round10-contract.json` của đúng commit cad3d �
 
 **Mọi con số là mô phỏng trên hình danh nghĩa.** Không có động cơ, bo mạch hay phép đo nào trên vật thật.
 
+> **Đọc kèm [vòng 10.1](round10-1-results.md).** Bộ chấm theo thời gian của vòng này tính Z lệch lịch và khép vòng nhưng không đưa vào kết luận, nên một trace sai Z 0,187 mm vẫn được gọi là đạt. Các số dưới đây không đổi; chữ "đạt" ở phần chạy theo firmware chỉ đúng cho lần chạy đã ghi, và phải chấm lại bằng bản 10.1.
+
 ## Bảng kết quả
 
 | Việc | Trạng thái | Bằng chứng |
@@ -84,11 +86,13 @@ Trong [lượt 51980391270](https://github.com/vansyson1308/labwired-core/action
 | `bang-chung-dong-hoc` | Hồi quy vòng 9: tư thế, CSV, STEP ở từng góc | 25/01/2027 |
 | `hinh-hoc-cum-tham-so`, `cham-hinh-cum-tham-so` | Hồi quy vòng 8: ZIP, STEP, báo cáo đo | 25/01/2027 |
 
-Chấm lại trên bằng chứng đã tải, cần Python có `cadquery-ocp==8.0.1.1.0`:
+Chấm lại trên bằng chứng đã tải, cần Python 3.13 và các gói ở [`requirements.txt`](../apps/hardware-demo/cham-hinh/requirements.txt), nhất là `cadquery-ocp==8.0.1.1.0`:
 
 ```bash
-python -I chuong-trinh/ve-duong/bai.py du-lieu
+python -I chuong-trinh/ve-duong/bai.py du-lieu --ghi ket-qua.json
 ```
+
+Bản đầu của tệp này thiếu `--ghi`, nên lệnh dừng ngay. Hướng dẫn đầy đủ cho Linux và Windows: [chấm lại](../apps/hardware-demo/ve-duong/CHAM-LAI.md).
 
 ## Lỗi tìm ra trong vòng này, đã sửa trước khi chốt
 

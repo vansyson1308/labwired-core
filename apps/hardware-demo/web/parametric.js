@@ -85,6 +85,33 @@ function parameters({ parameters: list, locks, knowsGivers }) {
   ];
 }
 
+const PLACE = { user: ['', 'người dùng'], agent: ['', 'AI tự chọn'], derived: ['', 'suy ra'], default: ['', 'thường dùng'], unknown: ['bad', 'chưa rõ'] };
+const DRAWN = { draw: 'vẽ', travel: 'chuyển', lift: 'nhấc', lower: 'hạ', dwell: 'dừng' };
+const LEVEL = { 'levels.drawing': 'Cao khi vẽ', 'levels.clear': 'Cao ít nhất khi chuyển', law: 'Luật chuyển động', turn: 'Chiều quay', 'tolerance.xyMax': 'XY lệch nhiều nhất', 'tolerance.xyRms': 'XY RMS', 'tolerance.zMax': 'Z lệch lịch', 'tolerance.zDrawing': 'Z khi vẽ', 'tolerance.xyLifting': 'XY khi nhấc hạ', 'tolerance.closing': 'Khép vòng' };
+const spot = (p) => p.slice('target.'.length);
+/** Một trị và ai cho nó. Ai cho là lời khai có kèm chứng cứ, không phải điều đã xác minh. */
+const placed = (c, say) => h('td', { data: { place: spot(c.place), by: c.by, evidence: c.kind ?? '' } }, say, ' ', h('small', { className: PLACE[c.by][0] || 'hint', textContent: c.by === 'user' ? (c.kind === 'page' ? 'gõ trên trang' : 'AI khai: người dùng') : PLACE[c.by][1] }));
+const at2 = (c) => placed(c, `(${c.value.map(mm).join('; ')})`);
+
+/** Đường mục tiêu trước khi duyệt: điểm, độ cao, góc và loại của từng đoạn, mỗi thứ kèm ai cho. */
+function goal({ sources: s, tool, frame }) {
+  const head = [h('h2', { textContent: 'Đường mục tiêu và ai cho từng đoạn' }), h('p', { textContent: `Đường của ${tool} trong trục tọa độ của ${frame}. Đọc từng dòng trước khi duyệt: AI được phép tự thêm đoạn nhấc, hạ và quay về, nhưng phải khai.` })];
+  if (s.detail !== 'places') return [...head, h('p', { id: 'pm-target-whole', className: s.detail === 'broken' ? 'bad' : 'notice', data: { detail: s.detail }, textContent: s.detail === 'broken' ? 'CAD3D trả nguồn của các đoạn không khớp đường mục tiêu, nên trang không hiện nguồn nào.'
+    : `Mô hình này lưu từ bản cũ: ${s.whole ? `chỉ có một lời cho cả đường (${s.whole.by === 'user' ? 'AI khai là do người dùng đưa' : 'AI khai là tự chọn'})` : 'không ghi nguồn của đường'}, không có chi tiết từng đoạn. Không biết điểm, góc hay đoạn nào do ai cho.` })];
+  const cells = s.rows.flatMap((r) => [r.angle, r.kind, r.to, r.xy, r.z].filter(Boolean)).concat(s.rest);
+  const said = new Map();
+  for (const c of cells) if (c.words) { const k = JSON.stringify([c.by, c.words, c.from]); said.set(k, [...(said.get(k) ?? []), spot(c.place)]); }
+  return [...head,
+    s.unknown.length > 0 && h('p', { id: 'pm-target-unknown', className: 'notice', textContent: `Chưa rõ ai cho ${s.unknown.length} chỗ: ${s.unknown.slice(0, 12).map(spot).join(', ')}${s.unknown.length > 12 ? ', …' : ''}.` }),
+    grid('pm-target-segments', ['Đoạn', 'Loại', 'Tới góc', 'Tới điểm X; Y, mm', 'Tới độ cao, mm'], s.rows.map((r) => (r.id === null
+      ? h('tr', { data: { segment: '' } }, h('td', { textContent: 'Điểm đầu' }), h('td', {}), placed(r.angle, `${mm(r.angle.value)}°`), at2(r.xy), placed(r.z, mm(r.z.value)))
+      : h('tr', { data: { segment: r.id } }, h('td', {}, h('code', { textContent: r.id })), placed(r.kind, DRAWN[r.kind.value] ?? r.kind.value), placed(r.to, `${mm(r.to.value)}°`), at2(r.xy), placed(r.z, mm(r.z.value)))))),
+    h('details', {}, h('summary', { textContent: 'Mức cao, giới hạn và luật chuyển động' }), grid('pm-target-rest', ['Tên', 'Trị'], s.rest.map((c) => h('tr', {}, h('td', { textContent: LEVEL[spot(c.place)] ?? spot(c.place) }), placed(c, typeof c.value === 'number' ? mm(c.value) : c.value))))),
+    said.size > 0 && h('details', { open: true }, h('summary', { textContent: 'Lời kèm theo, chép nguyên văn' }), h('ul', { id: 'pm-target-words', className: 'log' }, ...[...said].map(([k, places]) => { const [by, words, from] = JSON.parse(k); return h('li', {}, h('b', { textContent: `${PLACE[by][1]}: ` }), `“${words}”${from ? `, theo ${from.map(spot).join(', ')}` : ''}. `, h('small', { className: 'hint', textContent: places.join(', ') })); }))),
+    h('p', { className: 'hint', textContent: 'Đây là lời khai, chưa ai xác minh danh tính. Chỉ “gõ trên trang” là CAD3D tự thấy.' }),
+  ];
+}
+
 function partsOf({ definitions, occurrences, notChecked, contacts }) {
   return [
     h('h2', { textContent: 'Chi tiết và lần đặt' }),
@@ -167,6 +194,7 @@ function one(id) {
   const p = shop().projects.find((x) => x.id === id && x.parametric);
   for (const part of ['pm-model', 'pm-parameters', 'pm-parts', 'pm-revisions', 'pm-changes']) $(part).hidden = !p;
   $('pm-requirements').hidden = !p?.parametric.requirements.length;
+  if (!p) $('pm-target').hidden = true;
   paint($('pm-head'), p ? [p, shop().folder] : shop().readAt, () => {
     if (!p) return [h('p', {}, shop().readAt ? 'Không có mô hình này trong kho. ' : 'Đang đọc kho. ', h('a', { href: '#/tham-so', textContent: 'Xem danh sách' }), '.')];
     const [tone, say] = p.parametric.status === 'ready' || p.approval.status === 'approved' ? SIGNED[p.approval.status](p.approval) : ['notice', 'Chưa duyệt được: mô hình còn lỗi, xem dưới hình. Sửa xong mới duyệt trên trang CAD3D.'];
@@ -185,6 +213,8 @@ function one(id) {
     m.size && h('p', { className: 'hint', id: 'pm-size', textContent: `Hộp bao ${m.size.map(mm).join(' × ')} mm. Thể tích danh nghĩa ${m.volume === null ? unknown : `${number(m.volume)} mm³`}.` }),
   ]);
   paint($('pm-parameters'), [m.parameters, m.locks, m.knowsGivers], () => parameters(m));
+  $('pm-target').hidden = !p.wanted?.ok;
+  if (p.wanted?.ok) paint($('pm-target'), p.wanted, () => goal(p.wanted));
   if (m.requirements.length) paint($('pm-requirements'), m.requirements, () => required(m));
   paint($('pm-parts'), [m.definitions, m.occurrences, m.contacts, m.notChecked], () => partsOf(m));
   paint($('pm-revisions'), [p, shop().parametric, compared], () => revisions(p));

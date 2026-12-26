@@ -37,6 +37,36 @@ export function target(de, title = de.ten) {
   };
 }
 
+/**
+ * Ai cho từng chỗ của đề, như một chương trình làm thật phải khai: người cho điểm và nét, chương trình chia
+ * góc, tự thêm nhấc, hạ, chuyển và đoạn quay về. Góc của nét đầu là người cho, để có đủ mọi cách trộn.
+ * @returns {sources: tham số của công cụ, khai: {chỗ: ai}} chỗ ghi không có "target." như trong gói
+ */
+export function givers(t, seed) {
+  const user = (evidence) => ({ by: 'user', evidence });
+  const agent = (evidence) => ({ by: 'agent', evidence });
+  const of = (p) => p.startsWith('d') ? `segments.${p}` : p;
+  const said = { 'start.xy': user(`đề ${seed}: điểm đầu`), 'start.angle': agent('chọn gốc góc ở điểm đầu'), 'start.z': agent('chọn mức nhấc') };
+  const first = t.segments.find((s) => s.kind === 'draw');
+  for (const s of t.segments) {
+    const last = s === t.segments.at(-1);
+    said[`${s.id}.kind`] = s.kind === 'draw' ? user(`đề ${seed}: một nét`) : agent('tự thêm giữa các nét và để quay về');
+    if (!last) said[`${s.id}.to`] = s === first ? user(`đề ${seed}: nét đầu xong ở ${s.to} độ`) : agent('tự chia góc');
+    if (s.kind === 'draw') said[`${s.id}.xy`] = user(`đề ${seed}: điểm cuối nét`);
+    if (s.kind === 'travel' && !last) {
+      const home = s.at[0] === t.start.at[0] && s.at[1] === t.start.at[1];
+      said[`${s.id}.xy`] = home ? { by: 'derived', from: ['target.start.xy'], evidence: 'quay về điểm đầu' } : user(`đề ${seed}: đầu nét sau`);
+    }
+    if (s.kind === 'lift') said[`${s.id}.z`] = agent('chọn mức nhấc');
+  }
+  const sources = Object.fromEntries(Object.entries(said).map(([p, s]) => [`target.${of(p)}`, s]));
+  return { sources, khai: Object.fromEntries(Object.entries(said).map(([p, s]) => [of(p), s.by])) };
+}
+/** Nguồn của từng chỗ như cad_open trả: {chỗ: ai}. */
+export const toldGivers = (o) => Object.fromEntries((o.targetSources ?? []).flatMap((g) => g.places.map((p) => [p, g.by])));
+/** Chỗ nào nói khác điều đã khai. */
+export const gaveWrong = (khai, told) => Object.entries(khai).filter(([p, by]) => told[p] !== by).map(([p, by]) => `${p}: đã khai ${by}, thấy ${told[p]}`);
+
 /** Đầu công tác trong trục tọa độ của khung, ở từng tư thế; tư thế nào không giải được thì null. */
 export const tips = (a) => a.poses.map((p) => [p.angle, ...(p.solved === true ? p.probes?.find((x) => x.id === 'dau')?.at ?? [null, null, null] : [null, null, null])]);
 

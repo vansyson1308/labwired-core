@@ -13,7 +13,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { readTarget } from '../machlab/truc/bao-cao.js';
+import { zipEntry } from './path.mjs';
 import { Problem } from './problem.mjs';
+import { SOURCES, sourcesFault, targetOfPackage } from './sources.mjs';
 import { WAY, readConclusion, wayVerdict } from './web/way.js';
 
 export const MAX_PACKAGE = 32 * 1024 * 1024;
@@ -51,18 +54,31 @@ function readEntry(zip, wanted) {
   } catch { return bad(`Không đọc được ${wanted} trong ZIP. Đây không phải hồ sơ của CAD3D, hoặc tệp đã hỏng.`); }
 }
 
+/** Luật nguồn mà gói phạm, nói cho người đọc. */
+const FAULT = {
+  shape: 'không đúng dạng', sources_places: 'thiếu hoặc thừa chỗ so với đường mục tiêu', sources_value: 'ghi trị khác đường mục tiêu trong gói', sources_usual: 'ghi "trị thường dùng" cho một trị không phải vậy',
+  sources_from: 'suy ra từ chỗ không có hoặc suy vòng tròn', sources_rule: 'nói theo luật mà không đúng luật',
+};
 /**
- * Nguồn của số và giả định đi cùng gói dạng thứ hai (sources.json, hsa.sources/v1). null là gói dạng cũ,
- * không mang theo. Sai dạng thì ném lỗi: không được im lặng coi như không có số nào chưa rõ nguồn.
+ * Nguồn của số và giả định đi cùng gói (sources.json): hsa.sources/v1 ở gói dạng thứ hai, hsa.sources/v2 ở
+ * dạng thứ ba, có thêm nguồn từng chỗ của đường mục tiêu. null là gói dạng cũ, không mang theo. Sai dạng thì
+ * ném lỗi: không được im lặng coi như không có số nào chưa rõ nguồn.
  */
 function readSources(zip, m) {
-  if (m.schemaVersion !== 2) return null;
+  const schema = { 2: SOURCES.whole, 3: SOURCES.places }[m.schemaVersion];
+  if (!schema) return null;
   const s = readEntry(zip, 'sources.json');
   const by = (f) => f?.source?.by;
   const all = Object.entries(s.figures ?? {});
-  if (s.schema !== 'hsa.sources/v1' || s.contentHash !== m.contentHash || !Array.isArray(s.assumptions) || !s.assumptions.every((a) => typeof a?.code === 'string' && typeof a.says === 'string') || !all.every(([, f]) => ['user', 'agent', 'unknown'].includes(by(f)))) bad('sources.json trong gói không đúng dạng hoặc thuộc nội dung khác, nên không biết ai cho các số.');
-  const of = (who) => all.filter(([, f]) => by(f) === who).map(([k]) => k.replace(/^parameters\./, '').slice(0, 80));
-  return { figures: all.length, user: of('user').length, agent: of('agent').length, unknown: of('unknown').length, unknownIds: of('unknown').slice(0, 20), assumptions: [...new Set(s.assumptions.map((a) => a.says.slice(0, 300)))].slice(0, 20) };
+  const wrong = (what) => bad(`sources.json trong gói ${what}, nên không biết ai cho các số.`);
+  if (s.schema !== schema || s.contentHash !== m.contentHash || !Array.isArray(s.assumptions) || !s.assumptions.every((a) => typeof a?.code === 'string' && typeof a.says === 'string')) wrong('không đúng dạng hoặc thuộc nội dung khác');
+  let [raw, target] = [null, null];
+  try { raw = zipEntry(zip, 'target.json'); target = raw && JSON.parse(raw); if (target) readTarget(target); } catch { bad('Không đọc được target.json trong gói.'); }
+  if (schema === SOURCES.places) { const fault = sourcesFault(s, target, raw && sha256(Buffer.from(raw))); if (fault) wrong(FAULT[fault]); } else if (!all.every(([, f]) => ['user', 'agent', 'unknown'].includes(by(f)))) wrong('không đúng dạng hoặc thuộc nội dung khác');
+  // Tham số đếm riêng; từng chỗ của đường mục tiêu có bảng riêng, không gộp vào một con số.
+  const figures = schema === SOURCES.places ? all.filter(([k]) => k !== 'target' && !k.startsWith('target.')) : all;
+  const of = (who) => figures.filter(([, f]) => by(f) === who).map(([k]) => k.replace(/^parameters\./, '').slice(0, 80));
+  return { figures: figures.length, user: of('user').length, agent: of('agent').length, unknown: of('unknown').length, unknownIds: of('unknown').slice(0, 20), assumptions: [...new Set(s.assumptions.map((a) => a.says.slice(0, 300)))].slice(0, 20), target: targetOfPackage(s, target) };
 }
 
 /** Những gì gói nói về chính nó, đã lọc: trường lạ hay sai dạng thì là null. */
@@ -115,12 +131,21 @@ function travel(r, { approved, angles, steps, scan: s, path }) {
   ];
 }
 
+const WHO = [['user', 'người dùng cho'], ['agent', 'chương trình tự chọn'], ['derived', 'suy từ chỗ khác'], ['default', 'trị thường dùng của CAD3D'], ['unknown', 'CHƯA RÕ NGUỒN']];
+/** Một dòng cho đường mục tiêu; bảng từng đoạn ở trang mô hình. Gói cũ chỉ nói được về cả đường. */
+function ofTarget(t) {
+  if (t.detail !== 'places') return ['Nguồn đường mục tiêu', 'notice', `Gói dạng cũ: ${t.whole ? `chỉ có một lời cho cả đường (${WHO.find(([k]) => k === t.whole.by)[1]})` : 'không ghi nguồn của đường'}, KHÔNG có chi tiết từng đoạn. Không biết điểm, góc hay đoạn nào do ai cho.`];
+  const some = WHO.filter(([k]) => t.count[k]).map(([k, say]) => `${t.count[k]} ${say}`);
+  return ['Nguồn đường mục tiêu', t.unknown.length ? 'notice' : '', `${Object.values(t.count).reduce((a, b) => a + b, 0)} chỗ, đúng trị trong target.json: ${some.join(', ')}.${t.unknown.length ? ` Chưa rõ: ${t.unknown.slice(0, 12).map((p) => p.slice(7)).join(', ')}${t.unknown.length > 12 ? ', …' : ''}.` : ''} Là lời khai ghi trong gói, chưa ai xác minh danh tính.`];
+}
+
 /** Ai cho các số và điều gì được coi là đúng mà chưa ai kiểm. Tách khỏi kết luận, để không lẫn vào chữ đạt. */
 function given(s) {
   if (!s) return [['Nguồn số', '', 'Gói dạng cũ, không kèm nguồn số và giả định.']];
   const some = [[s.user, 'người dùng cho'], [s.agent, 'chương trình tự chọn'], [s.unknown, `CHƯA RÕ NGUỒN (${s.unknownIds.join(', ')}${s.unknown > s.unknownIds.length ? ', …' : ''})`]].filter(([n]) => n > 0).map(([n, say]) => `${n} ${say}`);
   return [
     ['Nguồn số', s.unknown ? 'notice' : '', s.figures ? `${s.figures} số: ${some.join(', ')}. Đây là lời ghi trong gói, chưa đối chiếu với vật thật.` : 'Mô hình không có tham số nào.'],
+    ...(s.target ? [ofTarget(s.target)] : []),
     ...(s.assumptions.length ? [['Giả định', 'notice', s.assumptions.join(' ')]] : []),
   ];
 }
