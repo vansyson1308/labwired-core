@@ -80,7 +80,7 @@ class Tally {
   get rms() { return this.n ? Math.sqrt(this.sum / this.n) : null; }
 }
 /** Lời PASS của CAD3D không nói gì về then, chốt hay vít, nên câu này đi cùng nó tới mọi nơi. */
-export const RIGID = 'Với khớp lý tưởng. Chưa kiểm hai chi tiết khai là gắn cứng có hình nối thật';
+export const RIGID = 'Với khớp lý tưởng. Hai chi tiết khai là gắn cứng được coi là không trượt trên nhau; chưa kiểm then, chốt hay lực kẹp nào';
 const layer = (state, why, more = {}) => ({ state, why, worst: null, limitMm: null, ...more });
 const over = (what, x, limit) => (x && x.mm > limit ? [`${what} ${mm(x.mm)}, quá ${so(limit)}`] : []);
 const ORDER = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'];
