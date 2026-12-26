@@ -12,7 +12,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gone, log, manifest, newHome, openBrowser, openPage, out, program, report, sha256, start, stateOf, step, trial, until, untouched, watchConnections } from './harness.mjs';
+import { pathToFileURL } from 'node:url';
+import { gone, log, manifest, newHome, openBrowser, openPage, out, program, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections } from './harness.mjs';
 import { approve, calls, connect, one, post, save, shown } from './khach.mjs';
 import * as duong from './noi-duong.mjs';
 
@@ -122,6 +123,7 @@ await trial(async () => {
   // 3. Chạy trục có firmware trên mốc đã xuất: hai mức bước, ba vòng, cùng tốc độ đã chốt trong tieu-chi.json.
   const { chay_theo_thoi_gian: truc } = JSON.parse(readFileSync(new URL('../ve-duong/tieu-chi.json', import.meta.url), 'utf8'));
   const first = made.chuan;
+  let sound = null;
   await page.goto(`http://127.0.0.1:${app.port}/#/truc/${first.project}`);
   await page.locator('#dr-run:enabled').waitFor({ timeout: 20000 });
   for (const stepsPerTurn of truc.buoc_moi_vong) {
@@ -139,8 +141,28 @@ await trial(async () => {
       }
       const bao = put(`truc-${stepsPerTurn}-${ten}.bao.json`, axis.report);
       bai.truc.push({ ten: `${stepsPerTurn} bước, ${ten}`, buoc: stepsPerTurn, loi: fault, lenh: axis.commandSha256, tang: Object.fromEntries(Object.entries(axis.report.layers).map(([n, l]) => [n, l.state])), chung: axis.report.overall, tep, bao });
+      if (!fault) sound = axis; // lần sạch sau cùng là mức bước mịn nhất
       (report.timings.axis ??= []).push({ stepsPerTurn, ten, ms: Math.round(performance.now() - at) });
     }
+  }
+  // Lịch mà firmware không bao giờ phát: dời giờ một cụm xung của vòng đầu, lúc bút đang hạ. Chính mã chấm trong gói
+  // đọc trace đó và phải thấy Z lệch lịch. Đây là NGUỒN THỬ, dựng ngoài ứng dụng; ứng dụng không có chỗ nào nhận nó.
+  {
+    const lab = (name) => import(pathToFileURL(join(root, 'app/lab/apps/machlab/truc', name)));
+    const [{ integration, poseTable, report: judge }, { named, runOf }] = [await lab('bao-cao.js'), await lab('hsa-trace.js')];
+    const spt = truc.buoc_moi_vong.at(-1);
+    const [trace, config, sheet] = ['trace', 'config', 'integration'].map((w) => readFileSync(join(folder, `truc-${spt}-sach.${w}.json`), 'utf8'));
+    const late = duong.lateBunch(JSON.parse(trace));
+    const text = `${JSON.stringify(late)}\n`;
+    const poseOf = poseTable(sound.rows.flatMap((r, i) => (r[2] !== null && sound.tip.command[i] ? [[r[3], ...sound.tip.command[i]]] : [])));
+    const told = judge(runOf(late, config, sha256), { poseOf, target: duong.target(load('chuan.json')), proof: sound.proof });
+    const was = JSON.parse(sheet);
+    const name = `truc-${spt}-tre-133`;
+    const made = integration(told, { proof: was.proof, programs: was.programs, traces: [named(late, `${name}.trace.json`, sha256(text))] });
+    const tep = { trace: put(`${name}.trace.json`, text), config: put(`${name}.config.json`, config), integration: put(`${name}.integration.json`, made.text) };
+    bai.truc.push({ ten: `${spt} bước, TEST dời cụm xung quanh bước 133`, buoc: spt, loi: null, nguon: 'schedule', tang: Object.fromEntries(Object.entries(told.layers).map(([n, l]) => [n, l.state])), chung: told.overall, tep, bao: put(`${name}.bao.json`, told) });
+    assert.deepEqual([made.doc.overall, Object.entries(made.doc.checks).filter(([, c]) => c.status !== 'PASS').map(([n]) => n)], ['FAIL', ['zMax']], 'Dời giờ lúc hạ bút mà mã trong gói không bắt đúng vì Z');
+    assert.equal(JSON.parse(sheet).overall, 'PASS', 'đối chứng cùng cấu hình phải đạt');
   }
   const run = (ten) => bai.truc.find((t) => t.ten === `${truc.buoc_moi_vong[0]} bước, ${ten}`);
   // Mất bước chỉ nằm trong mô hình. Mọi xung trước lần qua gốc đầu tiên phải trùng từng micro giây; sau đó công
@@ -159,7 +181,15 @@ await trial(async () => {
   await page.click('#dr-run');
   await page.locator('#dr-overall').waitFor({ timeout: 120000 });
   assert.match(await page.locator('#dr-layer-list [data-layer=mechanical]').innerText(), /chưa kiểm then, chốt hay lực kẹp/, 'Trang gọi cơ khí là đạt mà không nói phần chưa kiểm');
+  // Người đọc phải thấy từng điều kiện, không chỉ một chữ đạt: bước mịn đạt cả bảng, bước thô trượt đúng ở XY.
+  const table = () => page.locator('#dr-checks tbody tr').evaluateAll((rows) => rows.filter((r) => r.dataset.state !== 'PASS').map((r) => r.dataset.check));
+  assert.deepEqual([await page.locator('#dr-checks tbody tr').count(), await table()], [9, []], 'Trang không nói đạt đủ chín điều kiện ở bước mịn');
   await page.screenshot({ path: join(out, 'truc-bai-ve.png'), fullPage: true });
+  await page.fill('#dr-spt', String(oneTurn));
+  await page.click('#dr-run');
+  await page.locator('#dr-checks [data-check=xyMax][data-state=FAIL]').waitFor({ timeout: 120000 });
+  assert.deepEqual(await table(), ['xyMax'], 'Trang phải nói bước thô trượt đúng vì XY');
+  await page.screenshot({ path: join(out, 'truc-bai-ve-800.png'), fullPage: true });
   step('Firmware mô phỏng chạy ba vòng trên cơ cấu vừa dựng', bai.truc.map(({ ten, chung, tang }) => ({ ten, chung, tang })));
 
   // 4. Lệch pha một cam mà giữ nguyên đường mục tiêu: đường thật phải bị báo sai.

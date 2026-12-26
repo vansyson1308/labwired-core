@@ -73,3 +73,16 @@ export function askedWrong({ asked, atAngles }) {
   const far = { farthestXyMm: Math.max(...off.map(([x, y]) => Math.hypot(x, y))), farthestZMm: Math.max(...off.map(([, , z]) => Math.abs(z))) };
   return Object.entries(far).filter(([k, mm]) => !(Math.abs(asked[k] - mm) < 1e-9)).map(([k, mm]) => `${k}: nói ${asked[k]}, tính lại ${mm}`);
 }
+
+/**
+ * TEST ONLY: bản sao của một hsa.drive-trace/v1, chỉ dời giờ cụm xung quanh bước `at` của vòng đầu, nhiều nhất
+ * `us` micro giây. Số bước, thứ tự và góc còn nguyên. Nguồn ghi "schedule", không có mã firmware.
+ */
+export function lateBunch(trace, { at = 133, wide = 30, us = 3000 } = {}) {
+  const t = structuredClone(trace);
+  let last = 0;
+  for (const e of t.events) { e.tUs = Math.max(last, e.tUs + Math.round(us * Math.max(0, 1 - Math.abs(e.steps - at) / wide))); last = e.tUs; }
+  t.id = `${t.id}_test`;
+  Object.assign(t.source, { commands: 'schedule', firmwareSha256: null, simulator: 'TEST ONLY: giờ phát xung do phép thử dời' });
+  return t;
+}

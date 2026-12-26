@@ -386,4 +386,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for x in (sys.stdout, sys.stderr):  # python -I bỏ qua PYTHONIOENCODING; Windows mặc định không có chữ Việt
+        x.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

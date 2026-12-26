@@ -5,7 +5,7 @@ import * as z from 'zod/v4';
 import { sha256 } from '../tools/lab-files.mjs';
 import { INTEGRATION_SCHEMA, TARGET_SCHEMA, anglesOf, integration, poseTable, readTarget, report } from '../truc/bao-cao.js';
 import { COLUMNS, LIMITS, RUN_SCHEMA, RUN_VERSION, audit } from '../truc/drive-trace.js';
-import { TRACE_SCHEMA, driveTrace } from '../truc/hsa-trace.js';
+import { TRACE_SCHEMA, driveTrace, named } from '../truc/hsa-trace.js';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 import { EnginePool } from './pool.mjs';
 
@@ -118,7 +118,7 @@ export function axisTools(tool, lab) {
     const whole = programs && made && proofSha256 && packageSha256 && revision;
     return {
       run, overall: told.overall, layers: told.layers, wider: told.wider, angles: told.angles, missing: anglesOf(t).filter((g) => !poseOf(g)).slice(0, 10), schedule: told.schedule, physicallyMeasured: false, trace: names, traceProblem,
-      integration: whole ? integration(told, { proof: { sha256: proofSha256, packageSha256, contentHash, targetSha256, revision }, programs, traces: [{ file: `${made.trace.id}.json`, sha256: names.sha256 }] }).doc : null,
+      integration: whole ? integration(told, { proof: { sha256: proofSha256, packageSha256, contentHash, targetSha256, revision }, programs, traces: [named(made.trace, `${made.trace.id}.json`, names.sha256)] }).doc : null,
     };
   });
 
@@ -131,6 +131,6 @@ export function axisTools(tool, lab) {
   return {
     dispose: () => pool.dispose(),
     about: { status: STATUS, contract: RUN_SCHEMA, exchange: [TRACE_SCHEMA, INTEGRATION_SCHEMA], stepsPerTurn: [...LIMITS.stepsPerTurn], maxStepsPerSecond: 5000, maxSimulatedSeconds: LIMITS.simulatedSeconds, timeoutSeconds: TIMEOUT_S, keptRuns: KEEP, elfSha256: axisLab.release.elfSha256, boardSha256: axisLab.release.boardSha256 },
-    contracts: [{ schema: RUN_SCHEMA, version: RUN_VERSION, produces: true }, { schema: TRACE_SCHEMA, version: 1, produces: true }, { schema: TARGET_SCHEMA, version: 1, produces: false }, { schema: INTEGRATION_SCHEMA, version: 1, produces: true }],
+    contracts: [{ schema: RUN_SCHEMA, version: RUN_VERSION, produces: true }, { schema: TRACE_SCHEMA, version: 1, produces: true }, { schema: TARGET_SCHEMA, version: 1, produces: false }, { schema: INTEGRATION_SCHEMA, version: 2, produces: true }],
   };
 }

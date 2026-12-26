@@ -83,5 +83,43 @@ export function breaks(t) {
   if (events.some((e, k) => k > 0 && (events[k - 1].steps !== e.steps) !== (e.kind === 'step'))) return 'trace_steps';
   if (t.drive.losesSteps === false && events.some((e) => e.model !== null)) return 'trace_model';
   if (events.some((e) => e.observed !== null && !t.sensors.some((s) => s.id === e.observed.sensor))) return 'trace_sensor';
+  // Công tắc gốc là một bit. Nó không biết góc nào cả.
+  if (events.some((e) => e.observed !== null && e.observed.angleDeg !== null && t.sensors.find((s) => s.id === e.observed.sensor).kind === 'home')) return 'trace_home';
   return null;
+}
+
+/** Phần của một trace mà báo cáo tích hợp phải nêu, để báo cáo không gắn nhầm vào lần chạy khác. */
+export const named = (trace, file, sha256) => ({ file, sha256, commands: trace.source.commands, firmwareSha256: trace.source.firmwareSha256, configSha256: trace.source.configSha256 });
+
+/**
+ * Đọc ngược: từ hsa.drive-trace/v1 và tệp cấu hình của nó thành bản ghi mà report() chấm được. Để kiểm lại một
+ * trace đã lưu, và để thử những lịch mà firmware không phát; lịch đó mang dấu testSchedule và không bao giờ đạt.
+ */
+export function runOf(trace, text, hash) {
+  const wrong = breaks(trace);
+  if (wrong) fail('trace-rule', `Trace phạm luật ${wrong}`);
+  if (hash(text) !== trace.source.configSha256) fail('trace-config', 'Tệp cấu hình không phải tệp mà trace nêu mã');
+  const { config, firmware } = JSON.parse(text);
+  const test = trace.source.commands !== 'firmware_simulated';
+  if (!test && firmware.sha256 !== trace.source.firmwareSha256) fail('trace-config', 'Firmware ở cấu hình khác firmware ở trace');
+  const { step } = trace.drive;
+  if (step.den * 360 !== step.num * config.stepsPerTurn || trace.clock.cycleUs !== (config.ticks / 2) * config.stepsPerTurn) fail('trace-config', 'Cấu hình nói số bước hoặc tốc độ khác trace');
+  if (trace.events.some((e) => e.model === null)) fail('trace-model', 'Trace không có góc của mô hình nên không chấm được');
+  let home = 0;
+  const rows = [];
+  for (const e of trace.events) {
+    if (e.observed?.sensor === 'home') home = e.observed.active ? 1 : 0;
+    if (e.kind === 'step') rows.push([e.tUs, e.steps, e.angleDeg, e.angleMod360Deg, e.model.angleDeg, e.model.angleMod360Deg, home, 0]);
+  }
+  const [first, last] = [trace.events[0], trace.events.at(-1)];
+  // Trace chỉ kể từ lần về gốc cuối. Chương trình có thêm việc gì sau lượt quay đầu thì không dựng lại được ở đây.
+  const after = config.program.slice(config.program.findLastIndex((o) => o.do === 'home') + 1);
+  const [op] = after;
+  if (!['turn', 'move'].includes(op?.do) || after.length > 1) fail('trace-program', 'Chỉ đọc lại được trace của một lượt quay sau khi về gốc');
+  const asked = Math.abs(op.steps ?? Math.round((op.degrees * config.stepsPerTurn) / 360));
+  return {
+    columns: ['tUs', 'commandStep', 'commandDeg', 'commandDegMod360', 'modelDeg', 'modelDegMod360', 'home', 'stepLost'], rows, events: [], refused: null, testSchedule: test,
+    config: { ...config, startDeg: first.model.angleMod360Deg }, // chỗ trục đứng ngay sau khi về gốc
+    results: [{ op: { do: 'home' }, outcome: 'homed', fromUs: 0, toUs: first.tUs }, { op, outcome: rows.length === asked ? 'done' : 'failed', reason: rows.length === asked ? undefined : 'home_not_where_expected', fromUs: first.tUs, toUs: last.tUs }],
+  };
 }

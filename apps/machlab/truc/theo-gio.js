@@ -8,6 +8,8 @@
 import { mod360 } from './truc-bench.js';
 
 export const POLICY = 'hsa.timed-policy/v1';
+/** Mã của docs/timed-policy.v1.json ở commit CAD3D đã ghim; lúc đóng gói và lúc thử đều đối lại với tệp đó. */
+export const POLICY_SHA256 = '0000000000000000000000000000000000000000000000000000000000000000';
 /** Mức của chính sách. Đề chỉ được chặt hơn; phép thử so bảng này với tieu-chi.json của bài vẽ. */
 export const TIMED = Object.freeze({ xyMax: 0.10, xyRms: 0.05, zMax: 0.10, zDrawing: 0.05, zClear: 2.0, xyLifting: 0.05, closing: 0.01, turns: 3 });
 export const CHECKS = ['order', ...Object.keys(TIMED)];

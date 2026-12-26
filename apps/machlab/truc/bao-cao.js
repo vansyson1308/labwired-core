@@ -9,11 +9,11 @@
 // tính lại độc lập với CAD) và total (tổng mọi sai số theo thời gian). Mỗi tầng là PASS, FAIL, INCONCLUSIVE hoặc
 // BLOCKED; thiếu bằng chứng không bao giờ là PASS, và số chưa có là null chứ không phải 0.
 import { BenchError } from '../src/core/bench.js';
-import { TIMED, timed, unjudged } from './theo-gio.js';
+import { CHECKS, POLICY, POLICY_SHA256, TIMED, timed, unjudged } from './theo-gio.js';
 import { mod360 } from './truc-bench.js';
 
 export const TARGET_SCHEMA = 'hsa.path-target/v1';
-export const INTEGRATION_SCHEMA = 'hsa.path-integration/v1';
+export const INTEGRATION_SCHEMA = 'hsa.path-integration/v2';
 /** Ngưỡng của bài vẽ, chốt trước trong apps/hardware-demo/ve-duong/tieu-chi.json; phép thử so hai nơi. */
 export const LIMITS_MM = Object.freeze({ xyMax: TIMED.xyMax, xyRms: TIMED.xyRms, zDraw: TIMED.zDrawing, zTravel: TIMED.zClear, zSchedule: TIMED.zMax, xyLift: TIMED.xyLifting, closing: TIMED.closing, lostStep: 0.10 });
 const key = (deg) => Math.round(mod360(deg) * 1e6) % 360e6;
@@ -89,6 +89,7 @@ export const RIGID = 'Với khớp lý tưởng. Hai chi tiết khai là gắn c
 const layer = (state, why, more = {}) => ({ state, why, worst: null, limitMm: null, ...more });
 const over = (what, x, limit) => (x && x.mm > limit ? [`${what} ${beside(x.mm, limit)}, quá ${so(limit)}`] : []);
 const ORDER = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'];
+const STATUS = [...ORDER, 'PASS'];
 export const worstOf = (states) => ORDER.find((s) => states.includes(s)) ?? 'PASS';
 
 /**
@@ -104,7 +105,8 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
   const rows = run.rows.filter((r) => r[c.commandDeg] !== null);
   const layers = {};
   const bad = run.refused ? [run.refused] : run.results.filter((r) => ['failed', 'refused'].includes(r.outcome));
-  layers.drive = bad.length ? layer('FAIL', bad.map((r) => `Bộ điều khiển ${r.outcome === 'failed' ? 'dừng vì' : 'từ chối'}: ${r.reason}`)) : run.results.length ? layer('PASS', []) : layer('INCONCLUSIVE', ['Chưa chạy việc nào']);
+  // Lịch của phép thử (xem runOf trong hsa-trace.js) không do firmware phát, nên không nói được firmware chạy đúng.
+  layers.drive = run.testSchedule ? layer('BLOCKED', ['Giờ phát xung do phép thử đặt, không do firmware phát']) : bad.length ? layer('FAIL', bad.map((r) => `Bộ điều khiển ${r.outcome === 'failed' ? 'dừng vì' : 'từ chối'}: ${r.reason}`)) : run.results.length ? layer('PASS', []) : layer('INCONCLUSIVE', ['Chưa chạy việc nào']);
 
   const poseAt = (deg) => poseOf?.(deg) ?? null;
   const need = anglesOf(run);
@@ -177,7 +179,7 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
     layers.total = total(run, c, poseAt, goal, limits, moves);
   }
   // `before` ở chỗ lệch nhất nghĩa là ngay TRƯỚC sườn ở tUs, lúc trục còn đứng ở bước cũ.
-  const ideal = moves.map((m) => ({ fromUs: m.t0, toUs: m.t0 + m.rows.length * m.beatUs, fromDeg: m.from, toDeg: m.from + m.way * m.rows.length * step }));
+  const ideal = moves.map((m) => ({ fromUs: m.t0, toUs: m.t0 + m.asked * m.beatUs, fromDeg: m.from, toDeg: m.from + m.way * m.asked * step, cycleUs: m.beatUs * run.config.stepsPerTurn, stepsPerTurn: run.config.stepsPerTurn }));
   return { overall: worstOf(Object.values(layers).map((x) => x.state)), layers, ideal, wider: goal?.wider ?? [], angles: { asked: need.length, missing: missing.length }, schedule: standard(moves), physicallyMeasured: false };
 }
 
@@ -223,21 +225,57 @@ function total(run, c, poseOf, goal, limits, moves) {
 }
 
 /**
- * hsa.path-integration/v1: một bằng chứng cơ khí và các trace đã đối với nó. Hợp đồng chỉ có bốn tầng; ba tầng
- * thêm của Mạch Lab không đạt thì cả báo cáo cũng không được đạt, và `why` của tầng thời gian nói vì sao.
+ * hsa.path-integration/v2: một bằng chứng cơ khí, các trace đã đối với nó, và từng điều kiện theo thời gian.
+ * Bản 1 không có bảng điều kiện, nên lời PASS của nó không phải PASS của bản này.
+ * @param traces [{file, sha256, commands, firmwareSha256, configSha256}]
  */
 export function integration(told, { proof, programs, traces }) {
-  const extra = ['drive', 'geometry', 'total'].filter((n) => told.layers[n].state !== 'PASS').map((n) => `${{ drive: 'Firmware', geometry: 'So lại mục tiêu ở các góc có bước', total: 'Tổng sai số theo thời gian' }[n]}: ${told.layers[n].state}${told.layers[n].why.length ? `, ${told.layers[n].why.join('; ')}` : ''}`);
   const one = (name) => {
     const { state, why, worst, limitMm } = told.layers[name];
-    const say = [...why, ...(worst?.bound ? [`Cận cho mọi góc, từ fastest của bằng chứng: ${mm(worst.mm)}`] : []), ...(name === 'timing' ? extra : [])];
+    const say = [...why, ...(worst?.bound ? [`Cận cho mọi góc, từ fastest của bằng chứng: ${mm(worst.mm)}`] : [])];
     return { status: state, why: say.join('. '), worstMm: worst?.mm ?? null, limitMm, atUs: worst?.tUs === undefined || worst?.tUs === null ? null : Math.round(worst.tUs), angleDeg: worst?.commandDeg ?? null };
   };
-  const layers = Object.fromEntries(['mechanical', 'quantization', 'timing', 'stepLoss'].map((n) => [n, one(n)]));
-  // Lịch của hợp đồng là một lượt quay đều, chiều dương, bắt đầu ở 0°. Chương trình khác không có góc lý tưởng nào để so.
-  if (!told.schedule) layers.timing = { status: 'BLOCKED', why: 'Lần chạy này không phải một lượt quay đều theo chiều dương từ 0°, nên không có lịch lý tưởng để so', worstMm: null, limitMm: layers.timing.limitMm, atUs: null, angleDeg: null };
-  // Báo cáo của hợp đồng chỉ đạt khi có một trace thật kèm theo.
-  if (!traces.length) for (const n of ['quantization', 'timing', 'stepLoss']) layers[n] = { status: 'BLOCKED', why: 'Chưa có drive trace', worstMm: null, limitMm: null, atUs: null, angleDeg: null };
-  const doc = { schema: INTEGRATION_SCHEMA, physicallyMeasured: false, proof, programs, traces, layers, overall: worstOf([told.overall, ...Object.values(layers).map((l) => l.status)]) };
+  const layers = Object.fromEntries(Object.entries(LAYERS).map(([mine, name]) => [name, one(mine)]));
+  let checks = told.layers.total.checks;
+  const block = (names, why) => { for (const n of names) layers[n] = { status: 'BLOCKED', why, worstMm: null, limitMm: null, atUs: null, angleDeg: null }; };
+  // Không có trace nào thì mọi thứ nói về lần chạy đều không có bằng chứng kèm theo.
+  if (!traces.length) { block(['drive', 'geometry', 'quantization', 'timing', 'stepLoss', 'timed'], 'Chưa có drive trace'); checks = unjudged(Object.fromEntries(Object.entries(checks).map(([n, x]) => [n, x.limit])), 'Chưa có drive trace'); }
+  // Lịch do phép thử đặt không nói gì về firmware, dù trục có đi đúng tới đâu.
+  if (traces.some((t) => t.commands !== 'firmware_simulated')) block(['drive'], 'Giờ phát xung không do firmware phát ra');
+  const [i] = told.schedule ? told.ideal : [];
+  const schedule = i && traces.length ? { startUs: i.fromUs, cycleUs: i.cycleUs, turns: Math.floor((i.toDeg - i.fromDeg) / 360 + 1e-9), stepsPerTurn: i.stepsPerTurn } : null;
+  const doc = { schema: INTEGRATION_SCHEMA, physicallyMeasured: false, policy: { id: POLICY, sha256: POLICY_SHA256 }, proof, programs, schedule, traces, layers, checks, overall: worstOf([...Object.values(layers), ...Object.values(checks)].map((l) => l.status)) };
+  const wrong = contradictsWhole(doc);
+  if (wrong) throw new BenchError('integration-rule', `Báo cáo tích hợp tự mâu thuẫn ở ${wrong}`);
   return { doc, text: `${JSON.stringify(doc, null, 1)}\n` };
+}
+/** Tên tầng ở đây và tên tương ứng trong hợp đồng. */
+const LAYERS = { mechanical: 'mechanical', drive: 'drive', geometry: 'geometry', quantization: 'quantization', timing: 'timing', stepLoss: 'stepLoss', total: 'timed' };
+
+/**
+ * Chỗ đầu tiên một báo cáo tích hợp nói quá những gì nó có, hoặc null. Bản 1 luôn là 'schema': đọc được,
+ * nhưng không kết luận được theo chính sách hiện nay.
+ */
+export function contradictsWhole(d) {
+  if (d?.schema !== INTEGRATION_SCHEMA) return 'schema';
+  if (d.physicallyMeasured !== false) return 'physicallyMeasured';
+  if (d.policy?.id !== POLICY || d.policy.sha256 !== POLICY_SHA256) return 'policy';
+  const states = [];
+  for (const name of Object.values(LAYERS)) { const l = d.layers?.[name]; if (!STATUS.includes(l?.status) || (l.status !== 'PASS' && !l.why)) return `layers.${name}`; states.push(l.status); }
+  for (const name of CHECKS) {
+    const c = d.checks?.[name];
+    if (!STATUS.includes(c?.status) || (c.status !== 'PASS' && !c.why)) return `checks.${name}`;
+    if (name !== 'order') {
+      const base = TIMED[name];
+      const least = c.bound === 'least';
+      if (!Number.isFinite(c.limit) || least !== ['zClear', 'turns'].includes(name) || (least ? c.limit < base : c.limit > base)) return `checks.${name}`;
+      const kept = c.value === null ? Boolean(c.why) && ['zDrawing', 'zClear', 'xyLifting'].includes(name) : Number.isFinite(c.value) && (least ? c.value >= c.limit : c.value <= c.limit);
+      if (c.status === 'PASS' && !kept) return `checks.${name}`;
+    }
+    states.push(c.status);
+  }
+  const all = CHECKS.map((n) => d.checks[n].status);
+  if (d.layers.timed.status !== worstOf(all)) return 'layers.timed';
+  if (d.layers.drive.status === 'PASS' && !(d.traces?.length && d.traces.every((t) => t.commands === 'firmware_simulated' && t.firmwareSha256))) return 'layers.drive';
+  return d.overall === worstOf(states) ? null : 'overall';
 }

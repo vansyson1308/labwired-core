@@ -89,7 +89,7 @@ describe('tách sai số', { concurrency: 3 }, () => {
     // Bằng chứng cơ khí thiếu hoặc chưa đạt thì không tầng nào của Mạch Lab bù được.
     assert.equal(report(fine, { poseOf: onTarget, target: TARGET }).overall, 'BLOCKED');
     assert.equal(report(fine, { poseOf: onTarget, target: TARGET, proof: { ...PROOF, status: 'INCONCLUSIVE' } }).overall, 'INCONCLUSIVE');
-    const names = { proof: { revision: 'R1' }, programs: {}, traces: [{ file: 'a.json', sha256: '0'.repeat(64) }] };
+    const names = { proof: { revision: 'R1' }, programs: {}, traces: [{ file: 'a.json', sha256: '0'.repeat(64), commands: 'firmware_simulated', firmwareSha256: '1'.repeat(64), configSha256: '2'.repeat(64) }] };
     assert.deepEqual([integration(b, names).doc.overall, integration(b, { ...names, traces: [] }).doc.overall, integration(a, names).doc.layers.timing.status], ['PASS', 'BLOCKED', 'FAIL']);
   });
 

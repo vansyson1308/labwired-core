@@ -1,5 +1,12 @@
-# Open CASCADE để đọc STEP, độc lập với kernel của CAD3D. Python 3.13, Linux x86-64.
+# Open CASCADE để đọc STEP, độc lập với kernel của CAD3D. Python 3.13, 64-bit; mã băm của Linux x86-64 rồi Windows.
 #   pip install --require-hashes --no-deps --only-binary :all: -r requirements.txt
-cadquery-ocp==8.0.1.1.0 --hash=sha256:8b1e9c0acb8767193648577197e66790fe0f32e806d63ffcf73e55cf885bcf40
-cadquery-ocp-proxy==8.0.1.1.0 --hash=sha256:98c71bb60cfb651afe179b134ab88580fd75384fce0cc6d633f727002cd18abd
-vtk==9.6.2 --hash=sha256:fb85c7fbad59209a08e428479defbdf96f974a9f39d4212960fb1a24a919613c
+# Phải đúng dòng 8.0: doc_step.py dùng OCP.collections, bản 7.x chưa có. --no-deps bỏ matplotlib mà vtk khai, vì
+# không chỗ nào ở đây vẽ gì.
+cadquery-ocp==8.0.1.1.0 \
+    --hash=sha256:8b1e9c0acb8767193648577197e66790fe0f32e806d63ffcf73e55cf885bcf40 \
+    --hash=sha256:a21260616755d0f7a28faaae0fc277d96636188d0cbbf0cd6b69aee22ae5270e
+cadquery-ocp-proxy==8.0.1.1.0 \
+    --hash=sha256:98c71bb60cfb651afe179b134ab88580fd75384fce0cc6d633f727002cd18abd
+vtk==9.6.2 \
+    --hash=sha256:fb85c7fbad59209a08e428479defbdf96f974a9f39d4212960fb1a24a919613c \
+    --hash=sha256:4e9ad047a2b658550d5099dc808b26e331a9c94c3226c28453873035b8b48b41

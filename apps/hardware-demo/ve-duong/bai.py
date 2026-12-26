@@ -3,14 +3,18 @@
 
     python -I bai.py THƯ_MỤC_DUONG --ghi KQ.json
 
-Mã thoát: 0 mọi việc như phải có, 1 có việc sai, 2 còn việc chưa chấm được. Lần chạy 800 bước mỗi vòng được
-phép không đạt ngưỡng: điều phải đúng là ứng dụng nói y như bộ chấm, và có ít nhất một mức bước đạt.
+Mã thoát: 0 mọi việc như phải có, 1 có việc sai, 2 còn việc chưa chấm được. Kết quả phải có của từng lần chạy trục
+được ghi trước trong PHAI_CO và xét riêng: 3200 bước sạch phải đạt, 800 bước sạch phải trượt đúng vì XY. Một mức
+đạt không bù cho mức kia. Ứng dụng phải nói đúng từng dòng của bảng, không chỉ đúng câu kết luận.
 """
 
 import argparse
+import hashlib
 import json
+import platform
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from importlib.metadata import version
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -21,6 +25,11 @@ import kiem_duong as kd  # noqa: E402
 
 P, F, B = "PASS", "FAIL", "BLOCKED"
 GAN = 2e-3  # mm: hai cách tính cùng một số, một bên từ bộ giải của CAD3D, một bên từ mặt cắt STEP
+#: dòng của bộ chấm -> tên điều kiện trong báo cáo của ứng dụng
+DOI = {"xy_max": "xyMax", "xy_rms": "xyRms", "z_theo_lich": "zMax", "z_ve": "zDrawing", "z_chuyen": "zClear", "xy_nhac_ha": "xyLifting", "khep": "closing", "so_vong": "turns"}
+#: Kết quả chốt trước cho bài chuẩn: (số bước, lỗi chèn, nguồn) -> các dòng phải trượt; rỗng là phải đạt.
+PHAI_CO = {(3200, None, "firmware_simulated"): set(), (800, None, "firmware_simulated"): {"xy_max"}, (3200, None, "schedule"): {"z_theo_lich"}}
+TICH_HOP = "hsa.path-integration/v2"
 
 
 def tu_choi(t):
@@ -62,21 +71,88 @@ def _duong(viec):
     return {p[0]: tuple(p[1:4]) for p in duong}
 
 
+def ban_cu(bao, tich):
+    """Câu nói báo cáo của ứng dụng thuộc bản cũ, hoặc None. Lời đạt của bản cũ không trả lời câu hỏi hiện nay:
+    không phải sai, mà là thiếu, nên việc đó là CHƯA chấm được chứ không thành ĐẠT."""
+    if tich.get("schema") == TICH_HOP and bao["layers"]["total"].get("checks"):
+        return None
+    return f"báo cáo của ứng dụng là {tich.get('schema')}, chưa có bảng điều kiện theo thời gian; phải chạy lại bằng bản mới"
+
+
 def so_ung_dung(t, k, bao):
-    """Ứng dụng tự nói gì về lần chạy này, có đúng với số vừa tính không. @returns [câu lỗi]"""
-    ra = []
-    for tang, dong in (("total", k["dong"][0]), ("stepLoss", k["dong"][2])):
-        l = bao["layers"][tang]
-        so = (l["worst"] or {}).get("mm")
-        if so is None or abs(so - dong["lech"]) > GAN:
-            ra.append(f"{tang}: ứng dụng {so}, tính lại {dong['lech']:.5f} mm")
-    dat = k["dong"][0]["dat"] and k["dong"][1]["dat"] and k["dong"][3]["dat"]
-    if (bao["layers"]["total"]["state"] == P) != dat:
-        ra.append(f"total: ứng dụng {bao['layers']['total']['state']}, tính lại {'đạt' if dat else 'không đạt'}")
-    if t["loi"] and k["dong"][2]["lech"] <= 0:
+    """Ứng dụng tự nói gì về lần chạy này, có đúng với số vừa tính không, từng dòng một. @returns [câu lỗi]"""
+    tang = bao["layers"]
+    ra = _so_bang(tang["total"]["checks"], k)
+    tat = [d["trang_thai"] for ten, d in k["dong"].items() if ten in DOI]
+    can = F if F in tat else cham_truc.I if cham_truc.I in tat else P
+    if tang["total"]["state"] != can:
+        ra.append(f"total: ứng dụng {tang['total']['state']}, tính lại {can}")
+    so, mat = (tang["stepLoss"]["worst"] or {}).get("mm"), k["dong"]["mat_buoc"]
+    if so is None or abs(so - mat["lech"]) > GAN or (tang["stepLoss"]["state"] == P) != mat["dat"]:
+        ra.append(f"stepLoss: ứng dụng {tang['stepLoss']['state']} {so}, tính lại {mat['lech']:.5f} mm")
+    if t["loi"] and mat["lech"] <= 0:
         ra.append("chèn mất bước mà không thấy lệch")
-    if not k["dat"] and bao["overall"] == P:
+    if k["ket_luan"] != P and bao["overall"] == P:
         ra.append("không đạt mà ứng dụng vẫn nói đạt cả chuỗi")
+    return ra
+
+
+def _so_bang(bang, k):
+    """Bảng của ứng dụng đặt cạnh bảng tính lại: cùng ngưỡng, cùng số, cùng trạng thái ở từng dòng."""
+    ra = [] if (bang.get("order") or {}).get("status") == P else ["order: ứng dụng không xác nhận xung nối tiếp"]
+    for ten, khoa in DOI.items():
+        d, c = k["dong"][ten], bang.get(khoa)
+        if not c:
+            ra.append(f"{khoa}: ứng dụng không có dòng này")
+            continue
+        if c["limit"] != d["nguong"]:
+            ra.append(f"{khoa}: ứng dụng dùng ngưỡng {c['limit']}, phải là {d['nguong']}")
+        if c["status"] != d["trang_thai"]:
+            ra.append(f"{khoa}: ứng dụng {c['status']}, tính lại {d['trang_thai']}")
+        if (c["value"] is None) != (d["lech"] is None) or (d["lech"] is not None and abs(c["value"] - d["lech"]) > GAN):
+            ra.append(f"{khoa}: ứng dụng {c['value']}, tính lại {d['lech']}")
+    return ra
+
+
+def so_mong_doi(t, k):
+    """Lần chạy này có ra đúng kết quả đã chốt trước không. Lần không chốt trước thì không nói gì."""
+    can = PHAI_CO.get((t["buoc"], None if not t["loi"] else "", t.get("nguon", "firmware_simulated")))
+    if can is None:
+        return []
+    co = {ten for ten, d in k["dong"].items() if d["trang_thai"] == F}
+    if co == can and (k["ket_luan"] == P) == (not can):
+        return []
+    return [f"phải trượt đúng ở {sorted(can)}, thực tế trượt ở {sorted(co)}" if can else f"phải đạt mọi dòng, thực tế trượt ở {sorted(co)} ({k['ket_luan']})"]
+
+
+def so_tich_hop(t, chuan, ban, chu, trace, cau_hinh, bao, k, goi):
+    """Báo cáo tích hợp: đúng những tệp nó nêu tên, đúng số, và kết luận không cao hơn phần thấp nhất của nó.
+
+    Mã băm chỉ nói tệp chưa đổi. Sửa một số rồi băm lại thì mã vẫn khớp, nên từng số cũng được tính lại.
+    """
+    d = json.loads(chu)
+    ra, sha = [], lambda x: hashlib.sha256(x).hexdigest()
+    can = lambda dung, sao: dung or ra.append(f"tích hợp: {sao}")
+    pr, tr = d["proof"], d["traces"]
+    can(d["physicallyMeasured"] is False, "tự nhận là đo thật")
+    can(pr["packageSha256"] == chuan["goi_sha256"] and pr["contentHash"] == chuan["moc"], "của hồ sơ khác")
+    can(pr["sha256"] == sha(goi["path-proof.json"]) and pr["targetSha256"] == sha(goi["target.json"]), "bằng chứng hoặc đường mục tiêu khác tệp trong hồ sơ")
+    can(d["programs"]["cad3dCommit"] == ban["cad3d"] and d["programs"]["labCommit"] == ban["labwired"], "của cặp chương trình khác")
+    can(d["policy"]["id"] == "hsa.timed-policy/v1", "chính sách ngưỡng lạ")
+    khai = json.loads(trace)["source"]
+    can(len(tr) == 1 and tr[0]["sha256"] == sha(trace) and tr[0]["configSha256"] == sha(cau_hinh) and tr[0]["commands"] == khai["commands"] and tr[0]["firmwareSha256"] == khai["firmwareSha256"], "trace nêu trong báo cáo không phải tệp này")
+    tang = d["layers"]
+    can(tang["mechanical"]["status"] == json.loads(goi["path-proof.json"])["status"], "tầng cơ khí khác path-proof.json")
+    can({n: x["status"] for n, x in tang.items()} == {("timed" if n == "total" else n): x["state"] for n, x in bao["layers"].items()}, "các tầng khác báo cáo hiện trên trang")
+    can(khai["commands"] == "firmware_simulated" or tang["drive"]["status"] != P, "trace thử mà tầng firmware vẫn đạt")
+    if k:
+        ra += [f"tích hợp: {x}" for x in _so_bang(d["checks"], k)]
+        lich = d["schedule"]
+        can(lich and lich["stepsPerTurn"] == t["buoc"] and lich["turns"] * lich["stepsPerTurn"] == k["so_xung"] and abs(lich["startUs"] - k["khoang_xet_us"][0]) <= 1, f"lịch {lich}")
+    thay = {x["status"] for x in tang.values()} | {x["status"] for x in d["checks"].values()}
+    thap = next((s for s in (F, B, cham_truc.I) if s in thay), P)
+    can(d["overall"] == thap, f"kết luận {d['overall']}, phần thấp nhất là {thap}")
+    can(d["overall"] == bao["overall"], f"kết luận {d['overall']}, trang nói {bao['overall']}")
     return ra
 
 
@@ -86,7 +162,7 @@ def so_lan_dung(t, k, bao):
     l = bao["layers"]
     if l["drive"]["state"] != F or bao["overall"] != F:
         ra.append(f"dừng giữa chừng mà ứng dụng nói drive {l['drive']['state']}, chung {bao['overall']}")
-    if l["total"]["state"] == P or l["timing"]["state"] == P:
+    if l["total"]["state"] == P:
         ra.append("chưa chạy đủ vòng mà ứng dụng vẫn cho đạt theo thời gian")
     if abs((l["stepLoss"]["worst"] or {}).get("mm", 1e9) - k["mat_buoc_mm"]) > GAN:
         ra.append(f"stepLoss: ứng dụng {l['stepLoss']['worst']}, tính lại {k['mat_buoc_mm']:.5f} mm")
@@ -100,9 +176,15 @@ def main(argv):
     p.add_argument("noi")
     p.add_argument("--ghi", required=True)
     a = p.parse_args(argv)
+    sys.path.append(str(HERE.parent / "cham-hinh"))
+    try:
+        import doc_step  # noqa: F401
+    except ImportError as e:
+        print(f"CHƯA CHẤM: không dùng được Open CASCADE ({e}). Cần Python 3.13 và đúng các bản trong cham-hinh/requirements.txt", file=sys.stderr)
+        return 2
     noi = Path(a.noi)
     bai = json.loads((noi / "bai.json").read_text(encoding="utf-8"))
-    ra = {"schema": "hardware-studio.cham-bai-ve/v1", "seed": bai["seed"], "ban": bai["ban"], "viec": []}
+    ra = {"schema": "hardware-studio.cham-bai-ve/v1", "seed": bai["seed"], "ban": bai["ban"], "chinh_sach": {"tieu_chi": cham.TC["phien_ban"], "ma": hashlib.sha256((HERE / "tieu-chi.json").read_bytes()).hexdigest()}, "may_cham": {"python": platform.python_version(), "he": f"{platform.system()} {platform.machine()}", **{x: version(x) for x in ("cadquery-ocp", "vtk")}}, "viec": []}
     ma = 0
 
     def viec(ten, sao, loi, them=None, chua=False):
@@ -133,27 +215,40 @@ def main(argv):
         lot = [h["cach"] for h in k["hang"] if not h["bi_bat"]]
         viec("làm hỏng hồ sơ từng chỗ", f"bắt được {len(k['hang'])}/{len(k['hang'])}", f"lọt {', '.join(lot)}" if lot else None if k["dat"] else "đối chứng đã hỏng sẵn", {"pha": k})
         duong = f_duong.result() if f_duong else None
-    dich = kd.sha(kd.mo((noi / chuan["goi"]).read_bytes())["target.json"])
+    goi = kd.mo((noi / chuan["goi"]).read_bytes())
+    dich = kd.sha(goi["target.json"])
     de, _ = _hoi(noi, chuan)
-    dat = []
+    da_chay = set()
     for t in bai["truc"]:
         doc = lambda x: (noi / x).read_bytes().decode("utf-8")
+        da_chay.add((t["buoc"], None if not t["loi"] else "", t.get("nguon", "firmware_simulated")))
+        nguon = t.get("nguon", "firmware_simulated")
+        bao, tich = json.loads(doc(t["bao"])), doc(t["tep"]["integration"])
+        cu_qua = ban_cu(bao, json.loads(tich))
+        them_tich = lambda k: [] if cu_qua else so_tich_hop(t, chuan, bai["ban"], tich, doc(t["tep"]["trace"]).encode(), doc(t["tep"]["config"]).encode(), bao, k, goi)
         try:
-            xung, n, _ = cham_truc.doc_trace(doc(t["tep"]["trace"]), doc(t["tep"]["config"]), chuan["moc"], dich)
+            xung, n, _ = cham_truc.doc_trace(doc(t["tep"]["trace"]), doc(t["tep"]["config"]), chuan["moc"], dich, nguon)
             dung = cham_truc.dung_giua_chung(xung, n, cham_truc.tra(duong))
             if dung:
-                loi = so_lan_dung(t, dung, json.loads(doc(t["bao"])))
+                loi = so_lan_dung(t, dung, bao) + them_tich(None)
+                if cu_qua and not loi:
+                    viec(f"trục {t['ten']}", "", f"firmware dừng ở xung {dung['so_xung']} đúng như ứng dụng nói; {cu_qua}", {"dung": dung}, chua=True)
+                    continue
                 viec(f"trục {t['ten']}", f"mất {dung['buoc_mat']} bước, lệch tới {dung['mat_buoc_mm']:.4f} mm; firmware dừng ở xung {dung['so_xung']}, ứng dụng nói đúng như vậy", "; ".join(loi) or None, {"dung": dung})
                 continue
-            k = cham_truc.cham(de, xung, n, cham_truc.tra(duong), json.loads(doc(t["tep"]["trace"]))["events"][0]["model"]["steps"])
+            k = cham_truc.cham(de, xung, n, cham_truc.tra(duong), json.loads(doc(t["tep"]["trace"]))["events"][0]["model"]["steps"], json.loads(goi["target.json"]))
         except cham_truc.TraceSai as e:
             viec(f"trục {t['ten']}", "", str(e))
             continue
-        loi = so_ung_dung(t, k, json.loads(doc(t["bao"])))
-        viec(f"trục {t['ten']}", f"{'ĐẠT' if k['dat'] else 'KHÔNG ĐẠT'} ngưỡng, XY lớn nhất {k['dong'][0]['lech']:.4f} mm; ứng dụng nói đúng như vậy", "; ".join(loi) or None, {"cham": k})
-        if k["dat"] and not t["loi"]:
-            dat.append(t["buoc"])
-    viec("bài vẽ chạy bằng firmware mô phỏng", f"đạt ở {dat} bước mỗi vòng", None if dat else "không mức bước nào đạt ngưỡng")
+        loi = so_mong_doi(t, k) + ([] if cu_qua else so_ung_dung(t, k, bao)) + them_tich(k)
+        truot = [d["viec"] for d in k["dong"].values() if not d["dat"]]
+        if cu_qua and not loi:
+            viec(f"trục {t['ten']}", "", f"tính lại từ trace: {'ĐẠT' if k['dat'] else 'KHÔNG ĐẠT'}{': ' + ', '.join(truot) if truot else ''}; {cu_qua}", {"cham": k}, chua=True)
+            continue
+        viec(f"trục {t['ten']}", f"{'ĐẠT' if k['dat'] else 'KHÔNG ĐẠT'}{': ' + ', '.join(truot) if truot else ''}; XY {k['dong']['xy_max']['lech']:.4f}, Z {k['dong']['z_theo_lich']['lech']:.4f} mm; ứng dụng nói đúng từng dòng", "; ".join(loi) or None, {"cham": k})
+    # Mỗi kết quả chốt trước phải có đúng một lần chạy đứng sau nó; thiếu một lần là chưa chấm xong, không phải đạt.
+    thieu = [k for k in PHAI_CO if k not in da_chay]
+    viec("đủ các lần chạy đã chốt kết quả trước", f"{len(PHAI_CO)} lần", f"thiếu {thieu}" if thieu else None, chua=bool(thieu))
     ra["ket_luan"] = {0: P, 1: F}.get(ma, B)
     Path(a.ghi).write_text(json.dumps(ra, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{ra['ket_luan']}: {len(ra['viec'])} việc, seed {bai['seed']}")
@@ -161,4 +256,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for x in (sys.stdout, sys.stderr):  # python -I bỏ qua PYTHONIOENCODING; Windows mặc định không có chữ Việt
+        x.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

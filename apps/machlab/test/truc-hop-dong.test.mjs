@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { anglesOf, integration, report } from '../truc/bao-cao.js';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
-import { breaks, driveTrace } from '../truc/hsa-trace.js';
+import { breaks, driveTrace, named } from '../truc/hsa-trace.js';
 
 const sha = (x) => createHash('sha256').update(x).digest('hex');
 const engine = axisEngine({ lab: readAxisLab(), watchdogMs: 60000 });
@@ -46,7 +46,7 @@ test('đúng lược đồ và luật của CAD3D, và bắt được mọi ví 
   const { files } = JSON.parse(readFileSync(contract, 'utf8'));
   const read = (p) => JSON.parse(readFileSync(join(src, p), 'utf8'));
   const shape = (name) => new Ajv({ strict: false }).compile(read(files.schemas[name]));
-  const [traceOk, reportOk] = ['hsa.drive-trace/v1', 'hsa.path-integration/v1'].map(shape);
+  const [traceOk, reportOk] = ['hsa.drive-trace/v1', 'hsa.path-integration/v2'].map(shape);
   const at = (n) => Object.keys(files.fixtures).find((f) => f.endsWith(n));
   const good = read(at('drive.trace.json'));
   assert.deepEqual([traceOk(good), breaks(good)], [true, null]);
@@ -61,7 +61,7 @@ test('đúng lược đồ và luật của CAD3D, và bắt được mọi ví 
   const { trace, run: r, text } = await made({ stepsPerTurn: 800, speedDegPerS: 360 });
   assert.ok(traceOk(trace), JSON.stringify(traceOk.errors));
   assert.ok(anglesOf(r).length >= 800);
-  const told = integration(report(r, { target }), { proof: { sha256: 'c'.repeat(64), packageSha256: 'd'.repeat(64), contentHash: mechanism.contentHash, targetSha256: mechanism.targetSha256, revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: sha(readFileSync(contract)) }, traces: [{ file: 'trace.json', sha256: sha(text) }] });
+  const told = integration(report(r, { target }), { proof: { sha256: 'c'.repeat(64), packageSha256: 'd'.repeat(64), contentHash: mechanism.contentHash, targetSha256: mechanism.targetSha256, revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: sha(readFileSync(contract)) }, traces: [named(trace, 'trace.json', sha(text))] });
   assert.ok(reportOk(told.doc), JSON.stringify(reportOk.errors));
   assert.deepEqual([told.doc.overall, told.doc.layers.mechanical.status], ['BLOCKED', 'BLOCKED']);
 });

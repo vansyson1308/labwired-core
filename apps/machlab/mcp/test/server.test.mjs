@@ -79,7 +79,7 @@ describe('máy chủ thật, client viết tay', () => {
     assert.deepEqual([full.layers.stepLoss.state, full.layers.mechanical.state, full.overall, full.angles.missing, full.trace, full.integration], ['PASS', 'BLOCKED', 'BLOCKED', 0, null, null]);
     assert.equal((await ok('lab_report_axis_run', { run: bad.run, mechanism: { contentHash: 'd'.repeat(64) } })).angles.missing, need.length, 'tư thế của cơ cấu khác không được dùng lẫn');
     const named = await ok('lab_report_axis_run', { run: bad.run, mechanism: { ...mechanism, targetSha256: 'e'.repeat(64), proofSha256: 'f'.repeat(64), packageSha256: '1'.repeat(64), revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: '2'.repeat(64) } });
-    assert.deepEqual([named.trace.schema, named.integration.schema, named.integration.overall, named.integration.traces[0].sha256], ['hsa.drive-trace/v1', 'hsa.path-integration/v1', 'BLOCKED', named.trace.sha256]);
+    assert.deepEqual([named.trace.schema, named.integration.schema, named.integration.overall, named.integration.traces[0].sha256], ['hsa.drive-trace/v1', 'hsa.path-integration/v2', 'BLOCKED', named.trace.sha256]);
     await refused('lab_report_axis_run', { run: bad.run, mechanism, target: { schema: 'hsa.path-target/v2' } }, /bad-target/);
     assert.equal((await ok('lab_verify_axis_run', { ...config, run: good.run })).status, 'match');
     assert.equal((await ok('lab_verify_axis_run', { ...config, speedDegPerS: 700, run: good.run })).status, 'mismatch');
@@ -91,7 +91,7 @@ describe('máy chủ thật, client viết tay', () => {
   test('khả năng và danh sách cấu hình', async () => {
     const caps = await ok('lab_capabilities');
     assert.deepEqual(caps.tools.toSorted(), TOOLS);
-    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }, { schema: 'hsa.segment-trace', version: 1, produces: true }, { schema: 'machlab.axis-run', version: 1, produces: true }, { schema: 'hsa.drive-trace/v1', version: 1, produces: true }, { schema: 'hsa.path-target/v1', version: 1, produces: false }, { schema: 'hsa.path-integration/v1', version: 1, produces: true }]);
+    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }, { schema: 'hsa.segment-trace', version: 1, produces: true }, { schema: 'machlab.axis-run', version: 1, produces: true }, { schema: 'hsa.drive-trace/v1', version: 1, produces: true }, { schema: 'hsa.path-target/v1', version: 1, produces: false }, { schema: 'hsa.path-integration/v2', version: 2, produces: true }]);
     assert.deepEqual([caps.digit.order, caps.digit.pins, caps.digit.activeHigh, caps.digit.maxDigits], ['abcdefg', ['PD2', 'PD3', 'PD4', 'PD5', 'PD6', 'PD7', 'PB0'], true, 24]);
     assert.match(caps.digit.status, /Thử nghiệm.*không phải bo thật/);
     assert.equal(caps.digit.elfSha256, sha(readFileSync(join(APP, 'morph-one/firmware/prebuilt/chu-so.elf'))));

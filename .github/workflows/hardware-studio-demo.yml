@@ -16,7 +16,7 @@ name: hardware-studio-demo
 
 on:
   push:
-    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10]
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10, claude/hardware-studio-r10-1]
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json" # đổi bằng chứng không phải là đổi gói
@@ -585,6 +585,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kq/chuong-trinh"
           for d in ve-duong dong-hoc cham-hinh; do cp -r "../$d" "$RUNNER_TEMP/kq/chuong-trinh/$d"; done
           [ -d "$RUNNER_TEMP/duong" ] && cp -r "$RUNNER_TEMP/duong" "$RUNNER_TEMP/kq/du-lieu"
+          cp CHAM-LAI.md "$RUNNER_TEMP/kq/HUONG-DAN.md"
           find "$RUNNER_TEMP/kq" -name __pycache__ -prune -exec rm -r {} +
           (cd "$RUNNER_TEMP/kq" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && wc -l SHA256SUMS)
       - name: Kết quả chấm, kể cả khi hỏng
@@ -596,9 +597,49 @@ jobs:
           overwrite: true
           retention-days: 30
 
+  cham-lai:
+    name: chấm lại từ bằng chứng đã tải, đúng lệnh trong hướng dẫn (${{ matrix.he }})
+    needs: [cham-bai-ve]
+    if: ${{ !cancelled() && needs.cham-bai-ve.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {he: Linux, may: ubuntu-24.04, vo: bash}
+          - {he: Windows, may: windows-2025, vo: pwsh}
+    runs-on: ${{ matrix.may }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    # Không checkout: người tải bằng chứng cũng không có repo này.
+    steps:
+      - name: Tải bằng chứng, chạy khối lệnh bash của HUONG-DAN.md
+        if: ${{ matrix.vo == 'bash' }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bang-chung-bai-ve -D bang-chung
+          cd bang-chung
+          sha256sum -c --quiet SHA256SUMS
+          export PATH="$(dirname "$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3.13 | sort -V | tail -1)"):$PATH"
+          sed -n '/^```bash$/,/^```$/p' HUONG-DAN.md | sed '/^```/d' > "$RUNNER_TEMP/lenh.sh"
+          cat "$RUNNER_TEMP/lenh.sh"
+          bash -e "$RUNNER_TEMP/lenh.sh"
+          jq -e '.ket_luan == "PASS"' ket-qua.json
+      - name: Tải bằng chứng, chạy khối lệnh PowerShell của HUONG-DAN.md
+        if: ${{ matrix.vo == 'pwsh' }}
+        shell: pwsh
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bang-chung-bai-ve -D bang-chung
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location bang-chung
+          $block = [regex]::Match([IO.File]::ReadAllText("$PWD\HUONG-DAN.md"), '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
+          $lines = $block -split '\r?\n' | Where-Object { $_ }
+          if ($lines.Count -ne 3) { throw "Hướng dẫn có $($lines.Count) lệnh, chờ 3" }
+          foreach ($line in $lines) { Write-Host "> $line"; & ([scriptblock]::Create($line)); if ($LASTEXITCODE) { throw "Mã thoát $LASTEXITCODE" } }
+          if ((Get-Content ket-qua.json -Raw -Encoding utf8 | ConvertFrom-Json).ket_luan -ne 'PASS') { throw 'Không ra PASS' }
+
   trang-thai:
     name: trạng thái phân phối, không giao gì
-    needs: [engine, verify, cham-hinh, kiem-dong-hoc, cham-bai-ve]
+    needs: [engine, verify, cham-hinh, kiem-dong-hoc, cham-bai-ve, cham-lai]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -620,6 +661,7 @@ jobs:
           KIEM: ${{ needs.kiem-dong-hoc.result }}
           VE_DUONG: ${{ needs.engine.outputs.ve_duong }}
           BAI_VE: ${{ needs.cham-bai-ve.result }}
+          CHAM_LAI: ${{ needs.cham-lai.result }}
         run: |
           gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bao-cao-doi-chieu -D bao-cao || echo "Không có báo cáo đối chiếu"
           {
@@ -627,6 +669,7 @@ jobs:
             [ "$THAM_SO" = true ] && echo "Thiết kế tham số, STEP chấm bằng Open CASCADE: $CHAM" || echo "Thiết kế tham số: CHƯA THỬ, cad3d đang ghim chưa có"
             [ "$DONG_HOC" = true ] && echo "Chuyển động, kiểm bằng công thức riêng và Open CASCADE: $KIEM" || echo "Chuyển động: CHƯA THỬ, cad3d đang ghim chưa có"
             [ "$VE_DUONG" = true ] && echo "Cơ cấu một trục từ đường mong muốn, chấm từ STEP: $BAI_VE" || echo "Cơ cấu một trục từ đường mong muốn: CHƯA THỬ, cad3d đang ghim chưa có công cụ"
+            [ "$VE_DUONG" = true ] && echo "Chấm lại từ bằng chứng đã tải, đúng lệnh trong hướng dẫn, Linux và Windows: $CHAM_LAI"
             grep '\.zip$' bao-cao/SHA256SUMS || true
             jq -r '"labwired-core \(.labwired.sha)\ncad3d \(.cad3d.sha)\nCAD3D đủ khả năng vòng 7: \(.designContract.ok) \(.designContract.missing)"' bao-cao/release-manifest.json || true
             jq -r '"Đối chiếu tĩnh: \(.status)"' bao-cao/doi-chieu-tinh.json || true
