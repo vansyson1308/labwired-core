@@ -40,6 +40,7 @@ Thứ được đóng băng chỉ được gọi là **ứng viên nội bộ, m
 - [ ] 30 lần mở nguội trên Windows
 - [ ] Chạy không có mạng: ứng dụng không gọi ra ngoài
 - [ ] Cài mới cho từng client: Claude Desktop, Claude Code, Codex CLI, mỗi lần một client
+- [ ] Đổi `cadquery-ocp` khỏi 8.0.1.1.0, bản đã bị rút trên PyPI vì giấy phép, ở cả hai repo; đọc lại giấy phép của bản mới, ghim mã băm, chấm lại toàn bộ và so với số cũ
 - [ ] Artifact QC không có ứng dụng chạy được, và bộ chấm trong đó chạy được bằng [đúng các lệnh ghi trong tài liệu](../apps/hardware-demo/ve-duong/CHAM-LAI.md) trên Linux và Windows
 - [ ] Một AI mới, qua MCP thật, với đề chưa ai thử; ghi số lần gọi, lỗi, chỗ tự sửa. Không dùng lời của nó làm đáp số
 

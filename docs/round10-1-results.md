@@ -157,6 +157,8 @@ Hai lượt đầu tìm ra ba chỗ đã sửa trong vòng này: hướng dẫn 
 
 `cadquery-ocp` dòng 7.x không chạy được: bộ chấm dùng `OCP.collections`, chỉ có từ 8.0.
 
+Ngày 26-12-2026, người làm `cadquery-ocp` rút bản 8.0.1.1.0 trên PyPI, lý do ghi là "License fixes in newer release", và ra 8.0.1.2.0. Lệnh cài trong hướng dẫn vẫn chạy được vì gọi đúng số bản và mã băm; `pip` sẽ in cảnh báo bản đã bị rút. Thư viện này chỉ dùng để chấm, không nằm trong gói hay artifact. Vòng này không đổi bản; đó là việc của [vòng 11](freeze-checklist.md).
+
 ## Cài, cập nhật, quay lại
 
 - Cài mới và nối một client: [PERSONAL-SETUP.md](../PERSONAL-SETUP.md).
