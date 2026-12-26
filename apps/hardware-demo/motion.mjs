@@ -84,7 +84,7 @@ export function deviates(a) {
     const at = (k) => `poses.${i}.${k}`;
     checks.push([at('angle'), Number.isFinite(p?.angle)], [at('solved'), typeof p?.solved === 'boolean'], [at('geometry'), p?.geometry === null || (typeof p?.geometry?.clear === 'boolean' && Array.isArray(p.geometry.near) && p.geometry.near.every((x) => typeof x.a === 'string' && typeof x.b === 'string' && x.contact in CONTACT))]);
     if (p?.solved !== true) { checks.push([at('problem'), typeof p?.problem?.code === 'string']); continue; }
-    checks.push([at('residualMm'), Number.isFinite(p.residualMm)], [at('limits'), ['within', 'exceeded'].includes(p.limits)], [at('joints'), Array.isArray(p.joints) && p.joints.every((j) => typeof j.id === 'string' && (Number.isFinite(j.pastBound) || (kinds.get(j.id) === 'fixed' && (j.pastBound ?? null) === null)))],
+    checks.push([at('poseHash'), p.poseHash === undefined || /^[0-9a-f]{64}$/.test(p.poseHash)], [at('residualMm'), Number.isFinite(p.residualMm)], [at('limits'), ['within', 'exceeded'].includes(p.limits)], [at('joints'), Array.isArray(p.joints) && p.joints.every((j) => typeof j.id === 'string' && (Number.isFinite(j.pastBound) || (kinds.get(j.id) === 'fixed' && (j.pastBound ?? null) === null)))],
       [at('probes'), Array.isArray(p.probes) && p.probes.every((x) => typeof x.id === 'string' && isPoint(x.world) && (x.at === undefined || isPoint(x.at)))]);
   }
   return checks.find(([, ok]) => !ok)?.[0] ?? null;
@@ -100,6 +100,9 @@ export function readPoses(a, { angles, model }) {
   const wrong = deviates(a);
   if (wrong) throw new Problem('contract', `Câu trả lời của CAD3D không đúng ${RESULT}, ở ${wrong}. Đã bỏ câu trả lời đó.`);
   if (a.contentHash !== model || a.asked.next !== null || a.poses.length !== angles.length || a.poses.some((p, i) => p.angle !== angles[i])) throw new Problem('mismatch', 'CAD3D trả lời cho góc khác hoặc mô hình khác. Đã bỏ câu trả lời đó.');
+  // CAD3D cũ hơn không ghi mã tư thế. Đã ghi thì một mã không được đứng dưới hai góc.
+  const codes = new Map();
+  for (const p of a.poses) if (p.poseHash && (codes.get(p.poseHash) ?? p.angle) !== p.angle) throw new Problem('mismatch', 'CAD3D gắn một mã tư thế cho hai góc khác nhau. Đã bỏ câu trả lời đó.'); else codes.set(p.poseHash, p.angle);
   const known = new Map(a.mechanism.joints.map((j) => [j.id, j]));
   return a.poses.map((p) => ({
     angle: p.angle, model, poseHash: text(p.poseHash, 64), revision: a.of, solver: a.mechanism.solver, residual: num(p.residualMm),
@@ -143,7 +146,7 @@ export function pathOf(poses, { probes, joints, model, source, schedule = null }
   const residuals = solved.map((p) => p.residual);
   const path = {
     model, angles: poses.map((p) => p.angle), source, solver: poses[0]?.solver ?? null, revision: poses[0]?.revision ?? null,
-    residual: residuals.length && !residuals.includes(null) ? Math.max(...residuals) : null, residuals: poses.map((p) => p.residual),
+    residual: residuals.length && !residuals.includes(null) ? Math.max(...residuals) : null, residuals: poses.map((p) => p.residual), poseHashes: poses.map((p) => p.poseHash),
     probes: probes.map((x) => ({ ...x, points: poses.map((p) => (p.solved ? p.probes.find((q) => q.id === x.id)?.at ?? null : null)) })),
     schedule: schedule && { sha256: schedule.sha256, axis: schedule.axis, homeDeg: schedule.homeDeg, direction: schedule.direction, stepsPerTurn: schedule.stepsPerTurn, samples: schedule.samples },
     faults: poses.map((p) => ({ angle: p.angle, what: fault(p, names) })).filter((f) => f.what),
@@ -154,9 +157,9 @@ export function pathOf(poses, { probes, joints, model, source, schedule = null }
 const cell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : /^[=+@]/.test(s) ? `'${s}` : s; };
 /** Mỗi hàng một góc, số đủ chữ số, dấu chấm thập phân. Hàng nào cũng mang mã mô hình nên không lẫn được. */
 export function csvOf(path) {
-  const heads = ['angle_deg', ...path.probes.flatMap((p) => ['x', 'y', 'z'].map((a) => `${p.id}_${a}_mm`)), 'residual_mm', 'model_sha256', 'revision', 'solver', 'angle_source', 'command_time_us', 'command_step', 'command_sha256', 'fault'];
+  const heads = ['angle_deg', ...path.probes.flatMap((p) => ['x', 'y', 'z'].map((a) => `${p.id}_${a}_mm`)), 'residual_mm', 'model_sha256', 'pose_sha256', 'revision', 'solver', 'angle_source', 'command_time_us', 'command_step', 'command_sha256', 'fault'];
   const faults = new Map(path.faults.map((f) => [f.angle, f.what]));
-  const rows = path.angles.map((g, k) => [g, ...path.probes.flatMap((p) => p.points[k] ?? ['', '', '']), path.residuals[k], path.model, path.revision, path.solver, path.source, path.schedule?.samples[k].tUs, path.schedule?.samples[k].step, path.schedule?.sha256, faults.get(g)]);
+  const rows = path.angles.map((g, k) => [g, ...path.probes.flatMap((p) => p.points[k] ?? ['', '', '']), path.residuals[k], path.model, path.poseHashes[k], path.revision, path.solver, path.source, path.schedule?.samples[k].tUs, path.schedule?.samples[k].step, path.schedule?.sha256, faults.get(g)]);
   return `${[heads, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }
 

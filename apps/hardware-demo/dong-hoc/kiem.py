@@ -17,6 +17,7 @@ Mã thoát: 0 đúng, 1 sai ít nhất một điều, 2 chưa kiểm được.
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import math
@@ -69,6 +70,11 @@ def cung_goc(a, b):
     return abs(a - b) <= TC["goc_do"]
 
 
+def ma_tu_the(model, goc):
+    """Mã tư thế theo lời hợp đồng: tính từ mô hình và góc, không từ số liệu của tư thế."""
+    return hashlib.sha256(f"hsa.pose/v1\n{model}\n{goc + 0.0:.9f}".encode()).hexdigest()
+
+
 def _moi(b, viec, ds, dung, noi=lambda p: p.get("goc")):
     """Một dòng cho cả hành trình, kể những chỗ sai đầu tiên."""
     sai = [(i, noi(p)) for i, p in enumerate(ds) if not dung(p)]
@@ -92,6 +98,7 @@ def kiem_quy_dao(viec, tep):
         if p.get("ma") is not None and ma.setdefault(p["ma"], khoa) != khoa:
             trung.append(i)
     b.xet("một mã tư thế không chỉ hai tư thế khác nhau", not trung, vi_du=trung[:3])
+    _moi(b, "mã tư thế tính lại từ mô hình và góc ra đúng như đã ghi", ds, lambda p: p.get("ma") == ma_tu_the(viec["model"], p["goc"]))
 
     _moi(b, "đã giải: kinematicSolved là true", ds, lambda p: p.get("kinematicSolved") is True)
     _moi(b, "không ai nhận là đã đo thật: physicallyMeasured là false", ds, lambda p: p.get("physicallyMeasured") is False)
@@ -221,6 +228,8 @@ def kiem_bang(viec, chu, quy_dao):
     if not b.dat:
         return b
     b.xet("CSV: từng dòng mang đúng mã mô hình", all(d[cot["model"]] == viec["model"] for d in dong))
+    if cot.get("ma"):
+        b.xet("CSV: từng dòng mang đúng mã tư thế", all(d.get(cot["ma"]) == ma_tu_the(viec["model"], g) for d, g in zip(dong, viec["goc"])))
     b.xet("CSV: đúng góc, đúng thứ tự", all(cung_goc(float(d[cot["goc"]]), g) for d, g in zip(dong, viec["goc"])))
     lech = [max(math.dist([float(d[x]) for x in cot["do"][k]], m) for k, m in lg.tu_the(viec["co_cau"], g)[1].items()) for d, g in zip(dong, viec["goc"])]
     b.xet("CSV: tọa độ đúng công thức", max(lech) <= TC["vi_tri_mm"], max_mm=max(lech))

@@ -17,11 +17,15 @@ import loi_giai as lg  # noqa: E402
 MODEL, KHAC = "a" * 64, "b" * 64
 
 
+def ma(model, goc):
+    return hashlib.sha256("\n".join(["hsa.pose/v1", model, "%.9f" % goc]).encode()).hexdigest()
+
+
 def tra_loi(cc, goc, model=MODEL, revision="R1"):
     ds = []
     for g in goc:
         vat, do = lg.tu_the(cc, g)
-        ds.append({"goc": g, "model": model, "revision": revision, "ma": hashlib.sha256(f"{model} {revision} {g}".encode()).hexdigest(), "do": {k: list(v) for k, v in do.items()}, "vat": {k: [list(h) for h in m] for k, m in vat.items()},
+        ds.append({"goc": g, "model": model, "revision": revision, "ma": ma(model, g), "do": {k: list(v) for k, v in do.items()}, "vat": {k: [list(h) for h in m] for k, m in vat.items()},
                    "residual": 0.0, "kinematicSolved": True, "geometryVerified": False, "physicallyMeasured": False, "commandSource": "test"})
     return {"model": model, "revision": revision, "solver": "mau/1", "tu_the": ds}
 
@@ -65,8 +69,8 @@ def viet_step(path, cc, goc, sai=None, doi_ten=None):
     mau.viet_cum(path, phan)
 
 
-def nhan(path, goc, model=MODEL, revision="R1", version=3):
-    n = {"goc": goc, "model": model, "revision": revision, "version": version, "luc": "2026-12-26T03:00:00Z", "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest()}
+def nhan(path, goc, model=MODEL, revision="R1", version=3, ma_ghi=None):
+    n = {"goc": goc, "ma": ma_ghi or ma(model, goc), "model": model, "revision": revision, "version": version, "luc": "2026-12-26T03:00:00Z", "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest()}
     to = Path(path).with_suffix(".nhan.json")
     to.write_text(json.dumps(n), encoding="utf-8")
     return to.name

@@ -67,10 +67,11 @@ function pose() {
   const status = $('mo-status');
   status.dataset.fresh = String(poses.fresh);
   status.dataset.angle = p ? String(p.angle) : '';
+  status.dataset.pose = p?.poseHash ?? '';
   status.className = poses.trouble || !poses.live || (poses.fresh && !p.solved) ? 'bad' : poses.fresh ? 'say' : 'notice';
   status.textContent = !poses.live ? `Mất kết nối. ${p ? `Số dưới là lần trả lời cũ, ở ${deg(p.angle)}.` : 'Chưa có số nào.'}`
     : poses.trouble ? `Không có kết quả ở ${deg(poses.wanted)}: ${poses.trouble}${p ? ` Số dưới vẫn là của ${deg(p.angle)}.` : ''}`
-      : poses.fresh ? (p.solved ? `Tư thế ở ${deg(p.angle)}, do CAD3D giải.` : `CAD3D không có tư thế ở ${deg(p.angle)}: ${p.trouble}.`) : poses.wanted === null ? 'Chọn một góc.' : `Đang hỏi ${deg(poses.wanted)}.${p ? ` Số dưới vẫn là của ${deg(p.angle)}.` : ''}`;
+      : poses.fresh ? (p.solved ? `Tư thế ở ${deg(p.angle)}, do CAD3D giải.${p.poseHash ? ` Mã tư thế ${short(p.poseHash)}.` : ''}` : `CAD3D không có tư thế ở ${deg(p.angle)}: ${p.trouble}.`) : poses.wanted === null ? 'Chọn một góc.' : `Đang hỏi ${deg(poses.wanted)}.${p ? ` Số dưới vẫn là của ${deg(p.angle)}.` : ''}`;
   $('mo-pose').dataset.fresh = String(poses.fresh);
   paint($('mo-pose'), [p, poses.fresh], () => (p ? [
     h('h2', { textContent: `Đầu đo ở ${deg(p.angle)}` }),

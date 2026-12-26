@@ -17,7 +17,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "cham-hinh")]
 import doc_step  # noqa: E402
 import hinh  # noqa: E402
 import loi_giai as lg  # noqa: E402
-from kiem import TC, Bang, _dat, _diem, _thu, cung_goc  # noqa: E402
+from kiem import TC, Bang, _dat, _diem, _thu, cung_goc, ma_tu_the  # noqa: E402
 
 LAN = 1e-6  # mm³, sai số tính của phép giao
 
@@ -74,6 +74,7 @@ def _nhan(b, viec, path):
     n = json.loads((path.parent / viec["nhan"]).read_text(encoding="utf-8"))
     b.xet("nhãn: đúng góc", isinstance(n.get("goc"), (int, float)) and cung_goc(n["goc"], viec["goc"]), do=n.get("goc"), mong=viec["goc"])
     b.xet("nhãn: đúng mô hình, mốc và phiên bản", all(n.get(k) == viec.get(k) for k in ("model", "revision", "version")), do=[n.get(k) for k in ("model", "revision", "version")], mong=[viec.get(k) for k in ("model", "revision", "version")])
+    b.xet("nhãn: mã tư thế đúng của mô hình và góc này", n.get("ma") == ma_tu_the(viec["model"], viec["goc"]), do=n.get("ma"))
     b.xet("nhãn: mã SHA-256 là của đúng tệp này", n.get("sha256") == hashlib.sha256(path.read_bytes()).hexdigest())
     try:
         luc = datetime.fromisoformat(str(n.get("luc")).replace("Z", "+00:00")).tzinfo is not None

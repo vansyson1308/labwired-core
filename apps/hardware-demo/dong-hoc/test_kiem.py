@@ -18,6 +18,8 @@ import loi_giai as lg  # noqa: E402
 import mau_chuyen_dong as mau  # noqa: E402
 
 R1 = {"loai": "hai-ranh", "rA": 12, "phaA": 0, "rB": 8, "phaB": 30}
+MA_0 = "69509ff7608f7167917bbbf01113ce34c09cab4e8cc9f1d4a38eb986ef41ac6b"
+MA_37 = "64b66fe9d554dff4053190ca7bcca8fdf129cc6aa72468bb44f5381332a6d206"
 R2 = {**R1, "rB": 10, "phaB": -15}
 NGHIENG = {"truc": [1, 2, 3], "do": 37, "dich": [-20, 35, 12]}
 TAY_QUAY = {"loai": "tay-quay", "r": 10, "l": 34, "e": 4}
@@ -114,6 +116,7 @@ class TinhToan(unittest.TestCase):
         self.bat("đầu đo A đúng công thức", lambda t: (lambda a, b: (a.update(do=b["do"]), None))(t["tu_the"][3], t["tu_the"][9]))
         self.bat("cùng một góc luôn cho cùng một chỗ", lambda t: t["tu_the"][-2]["do"]["A"].__setitem__(1, 1e-7))
         self.bat("một mã tư thế không chỉ hai", lambda t: t["tu_the"][3].__setitem__("ma", t["tu_the"][4]["ma"]))
+        self.bat("mã tư thế tính lại", lambda t: t["tu_the"][3].__setitem__("ma", mau.ma(mau.KHAC, t["tu_the"][3]["goc"])))
 
     def test_dau_do_trong_he_cua_khung(self):
         """Quay cả cụm thì số trong hệ của khung không đổi: chép số của hệ cụm vào đó là sai."""
@@ -283,6 +286,12 @@ class TepStep(unittest.TestCase):
         self.assertIn("nhãn: đúng góc", self.noi(self.step(R1, 90, nhan={"goc": 270})))
         self.assertIn("nhãn: đúng mô hình", self.noi(self.step(R1, 90, nhan={"model": mau.KHAC})))
         self.assertIn("nhãn: đúng mô hình", self.noi(self.step(R1, 90, nhan={"version": 4})))
+        self.assertIn("nhãn: mã tư thế", self.noi(self.step(R1, 90, nhan={"ma_ghi": mau.ma(mau.MODEL, 270)})))
+
+    def test_ma_tu_the(self):
+        # Hai số tính sẵn bằng sha256sum, để công thức ở đây và ở bộ kiểm không cùng sai một kiểu.
+        self.assertEqual(kiem.ma_tu_the("a" * 64, -0.0), MA_0)
+        self.assertEqual(kiem.ma_tu_the("a" * 64, 37.5), MA_37)
 
     def test_va_cham_trong_step(self):
         for goc in (0, 2.3, 2.5, 5):

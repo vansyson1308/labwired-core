@@ -172,6 +172,13 @@ test('tư thế: đọc đúng câu trả lời thật; sai góc, sai mô hình 
   const over = vd('travelExceededSolved');
   assert.deepEqual(readPoses(over, { angles: [0, 90], model: over.contentHash }).map((x) => x.limits.find((l) => l.joint === 'guide').ok), [false, true]);
   for (const [angles, model] of [[[90.000001], H], [[90], 'b'.repeat(64)], [[90, 91], H], [[], H]]) assert.throws(() => readPoses(vd('mot'), { angles, model }), { code: 'mismatch' });
+  const two = structuredClone(vd('geometry'));
+  two.poses.forEach((p) => { p.poseHash = 'c'.repeat(64); });
+  assert.throws(() => readPoses(two, { angles: [0, 90], model: H }), { code: 'mismatch' }, 'một mã tư thế cho hai góc');
+  two.poses.forEach((p, i) => { p.poseHash = String(i).repeat(64); });
+  assert.deepEqual(readPoses(two, { angles: [0, 90], model: H }).map((x) => x.poseHash), ['0'.repeat(64), '1'.repeat(64)]);
+  two.poses[1].poseHash = 'ngắn';
+  assert.throws(() => readPoses(two, { angles: [0, 90], model: H }), /poses\.1\.poseHash/);
   assert.throws(() => readPoses({ ...vd('mot'), asked: { count: 2, given: 1, next: 1, offset: 0 } }, { angles: [90], model: H }), { code: 'mismatch' });
 });
 
@@ -227,13 +234,14 @@ test('lịch góc thử: cùng đầu vào cùng từng byte, bước tính ra g
 test('hành trình và CSV: góc không có tư thế thì để trống, hàng nào cũng mang mã mô hình', () => {
   const a = { ...vd('mot'), asked: { count: 3, given: 3, next: null, offset: 0 } };
   const [good] = a.poses;
-  a.poses = [{ ...good, angle: 0 }, { angle: 1, solved: false, geometry: null, problem: { code: 'no_solution', reason: 'Không có.' } }, { ...good, angle: 2, limits: 'exceeded', joints: good.joints.map((j) => (j.id === 'guide' ? { ...j, pastBound: 1 } : j)), geometry: { clear: false, near: [{ a: 'p', b: 'q', contact: 'overlapping' }], problems: [] } }];
+  a.poses = [{ ...good, angle: 0, poseHash: 'd'.repeat(64) }, { angle: 1, solved: false, geometry: null, problem: { code: 'no_solution', reason: 'Không có.' } }, { ...good, angle: 2, poseHash: 'e'.repeat(64), limits: 'exceeded', joints: good.joints.map((j) => (j.id === 'guide' ? { ...j, pastBound: 1 } : j)), geometry: { clear: false, near: [{ a: 'p', b: 'q', contact: 'overlapping' }], problems: [] } }];
   const poses = readPoses(a, { angles: [0, 1, 2], model: H });
   const path = pathOf(poses, { probes: [{ id: 'pin', name: 'Chốt' }], joints: [{ id: 'guide', name: 'Trượt, X' }], model: H, source: 'test' });
   assert.deepEqual(path.probes[0].points.map((x) => x && x[1]), [10, null, 10]);
   assert.deepEqual(path.faults, [{ angle: 1, what: 'cơ cấu không tới được góc này' }, { angle: 2, what: 'Trượt, X vượt giới hạn; p và q lấn vào nhau' }]);
   const rows = csvOf(path).trimEnd().split('\r\n');
-  assert.equal(rows[2], `1,,,,,${H},draft,kinematics/1,test,,,,cơ cấu không tới được góc này`);
+  assert.equal(rows[2], `1,,,,,${H},,draft,kinematics/1,test,,,,cơ cấu không tới được góc này`);
+  assert.ok(rows[3].includes(`,${H},${'e'.repeat(64)},draft,`));
   assert.match(rows[3], /,"Trượt, X vượt giới hạn; p và q lấn vào nhau"$/);
 });
 

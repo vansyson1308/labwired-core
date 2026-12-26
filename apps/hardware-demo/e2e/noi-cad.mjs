@@ -106,7 +106,7 @@ export async function pack(one, o, { revision, steps, diagnostic }) {
     zip, files, manifest: m, sha256: a.artifact.sha256, states: a.states, label: a.label, approval: a.approval,
     // Bảng tư thế trong gói ghi trạng thái chung ở manifest, không ghi lại ở từng góc.
     poses: () => read('poses.json').poses.map((p) => ({ ...pose({ contentHash: m.contentHash, of: m.revision, mechanism: { solver: m.solver }, states: m.states }, p), kinematicSolved: m.states.kinematicSolved })), scan: read('scan.json'),
-    steps: m.poses.map((p) => ({ angle: p.angle, step: files.get(p.file), label: { goc: p.angle, model: m.contentHash, revision: m.revision, version: m.approval?.designVersion, luc, sha256: m.files.find((f) => f.path === p.file)?.sha256, tep: p.file } })),
+    steps: m.poses.map((p) => ({ angle: p.angle, step: files.get(p.file), label: { goc: p.angle, model: m.contentHash, revision: m.revision, version: m.approval?.designVersion, luc, sha256: m.files.find((f) => f.path === p.file)?.sha256, tep: p.file, ma: p.poseHash } })),
   };
 }
 

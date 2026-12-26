@@ -187,7 +187,7 @@ await trial(async () => {
 
   // 3. Hành trình và lịch lệnh từ trang.
   const probes = Object.keys((await ask(a, 0)).do);
-  const cot = { goc: 'angle_deg', model: 'model_sha256', do: Object.fromEntries(probes.map((k) => [k, ['x', 'y', 'z'].map((x) => `${k}_${x}_mm`)])) };
+  const cot = { goc: 'angle_deg', model: 'model_sha256', ma: 'pose_sha256', do: Object.fromEntries(probes.map((k) => [k, ['x', 'y', 'z'].map((x) => `${k}_${x}_mm`)])) };
   await man.route(page, { from: 0, to: 360, step: 1 }, join(folder, 'R1--trang.csv'));
   bai.viec.push({ ten: 'R1, CSV tải từ trang', loai: 'csv', nhom: 'R1', goc: day.xuoi, co_cau: R1, model: a.contentHash, tep: 'R1--trang.csv', cot, quy_dao: 'R1--xuoi.json', mong: 'PASS' });
   await shot(page, '02-R1-hanh-trinh');
