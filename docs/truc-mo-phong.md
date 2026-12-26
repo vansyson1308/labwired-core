@@ -33,6 +33,8 @@ Bộ điều khiển chỉ thấy công tắc. Mất bước giữa vòng thì n
 | Gửi lại `[độ, x, y, z]`, nhận báo cáo từng tầng | `lab_report_axis_run` |
 | Chạy lại để đối chiếu mã | `lab_verify_axis_run` |
 
+Muốn chấm theo thời gian thì sau khi về gốc phải là **đúng một lượt quay liền**, ít nhất ba vòng (`turn` 1080°), và cả chương trình không quá 8 giây mô phỏng. Tư thế của cả vòng lấy bằng một lần `cad_path_check` có `grid`. Góc bật nguồn không trúng lưới bước thì có hai lưới góc, phải hỏi cả hai, và không lập được `hsa.drive-trace/v1`.
+
 `x, y, z` là trường `at` của đầu đo, trong trục của khung. Thiếu góc nào thì báo cáo nói thiếu, không nội suy. Một lần chạy dài nhất 8 giây mô phỏng, mất khoảng nửa phút.
 
 ```json

@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { RIGID, LIMITS_MM, anglesOf, integration, poseTable, readTarget, report, targetAt } from '../truc/bao-cao.js';
 import { TIMED } from '../truc/theo-gio.js';
+import { SLOW_MS } from './cham.mjs';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 
 const lab = readAxisLab();
-const engines = [0, 1, 2].map(() => axisEngine({ lab, watchdogMs: 60000 }));
+const engines = [0, 1, 2].map(() => axisEngine({ lab, watchdogMs: SLOW_MS }));
 after(() => { for (const e of engines) e.dispose(); });
 const HOME = { do: 'home' };
 const run = async (i, config) => (await runAxis(engines[i], { stepsPerTurn: 800, speedDegPerS: 360, ...config })).trace;

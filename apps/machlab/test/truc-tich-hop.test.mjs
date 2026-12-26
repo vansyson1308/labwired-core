@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { lateBunch } from '../../hardware-demo/e2e/noi-duong.mjs';
 import { contradictsWhole, integration, readTarget, report, targetAt, worstOf } from '../truc/bao-cao.js';
+import { SLOW_MS } from './cham.mjs';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 import { breaks, driveTrace, named, runOf } from '../truc/hsa-trace.js';
 
@@ -25,7 +26,7 @@ const PROOF = { sha256: 'c'.repeat(64), packageSha256: 'd'.repeat(64), contentHa
 const whole = (told, trace) => integration(told, { proof: PROOF, programs: {}, traces: [named(trace, 't.json', sha(JSON.stringify(trace)))] });
 const failing = (doc) => Object.entries(doc.checks).filter(([, c]) => c.status !== 'PASS').map(([n]) => n);
 
-const engine = axisEngine({ lab: readAxisLab(), watchdogMs: 60000 });
+const engine = axisEngine({ lab: readAxisLab(), watchdogMs: SLOW_MS });
 after(() => engine.dispose());
 let run;
 let made;

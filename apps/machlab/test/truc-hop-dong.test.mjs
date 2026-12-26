@@ -8,12 +8,13 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { anglesOf, contradictsWhole, integration, readTarget, report, targetAt } from '../truc/bao-cao.js';
+import { SLOW_MS } from './cham.mjs';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 import { breaks, driveTrace, named } from '../truc/hsa-trace.js';
 import { CHECKS, POLICY_SHA256, TIMED } from '../truc/theo-gio.js';
 
 const sha = (x) => createHash('sha256').update(x).digest('hex');
-const engine = axisEngine({ lab: readAxisLab(), watchdogMs: 60000 });
+const engine = axisEngine({ lab: readAxisLab(), watchdogMs: SLOW_MS });
 after(() => engine.dispose());
 const mechanism = { contentHash: 'a'.repeat(64), targetSha256: 'b'.repeat(64), proofSha256: null };
 const HOME = { do: 'home' };

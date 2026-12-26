@@ -4,12 +4,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, describe, test } from 'node:test';
-import { CSV, audit, plan } from '../truc/drive-trace.js';
+import { CSV, LIMITS, audit, plan } from '../truc/drive-trace.js';
+import { HZ, REPLY_BUDGET } from '../truc/truc-bench.js';
+import { SLOW_MS } from './cham.mjs';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 
 const lab = readAxisLab();
 // Vài máy chạy song song: mỗi lần chạy độc lập và luôn ra cùng một kết quả.
-const engines = Array.from({ length: 3 }, () => axisEngine({ lab, watchdogMs: 60000 }));
+const engines = Array.from({ length: 3 }, () => axisEngine({ lab, watchdogMs: SLOW_MS }));
 after(() => { for (const e of engines) e.dispose(); });
 let turn = 0;
 const run = (config) => runAxis(engines[(turn += 1) % engines.length], { stepsPerTurn: 800, speedDegPerS: 360, ...config });
@@ -116,6 +118,16 @@ describe('trục mô phỏng', { concurrency: 3 }, () => {
     setTimeout(() => stop.abort(), 200);
     await assert.rejects(asked, { code: 'cancelled' });
   });
+});
+
+test('chương trình được nhận thì chạy được tới hết: ba vòng chậm và lần đứng yên dài nhất không bị coi là firmware câm', async () => {
+  const [slow, still] = await Promise.all([
+    runAxis(engines[0], { stepsPerTurn: 800, speedDegPerS: 180, program: [{ do: 'home' }, { do: 'turn', degrees: 1080 }] }),
+    runAxis(engines[1], { stepsPerTurn: 200, speedDegPerS: 360, program: [{ do: 'home' }, { do: 'wait', ms: LIMITS.waitMs }] }),
+  ]);
+  assert.deepEqual([slow.trace.results.at(-1).outcome, still.trace.results.at(-1).outcome], ['done', 'done']);
+  assert.ok(slow.trace.results.at(-1).toUs > 6e6 && still.trace.results.at(-1).toUs > 5e6);
+  assert.ok(REPLY_BUDGET > LIMITS.simulatedSeconds * HZ);
 });
 
 test('cấu hình sai bị từ chối trước khi chạy, không làm tròn thầm', () => {
