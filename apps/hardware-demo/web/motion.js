@@ -294,7 +294,7 @@ export function show(now, view, id) {
   poses.online(live());
   const m = p.motion;
   paint($('mo-head'), [p.name, p.id, p.contentHash, p.approval, m, p.page], () => h('section', { className: 'card' },
-    h('div', { className: 'row' }, h('h2', { textContent: p.name }), cadLink(p), h('a', { href: `#/tham-so/${p.id}`, textContent: 'Tham số, duyệt và hồ sơ' })),
+    h('div', { className: 'row' }, h('h2', { textContent: p.name }), cadLink(p), h('a', { href: `#/tham-so/${p.id}`, textContent: 'Tham số, duyệt và hồ sơ' }), h('a', { id: 'mo-drive', href: `#/truc/${p.id}`, textContent: 'Chạy với trục và firmware mô phỏng' })),
     h('dl', { className: 'facts' }, ...[['Mã nội dung', p.contentHash], ['Phiên bản', String(p.version)], ['Duyệt', p.approval.status === 'approved' ? 'đã duyệt đúng nội dung này' : 'chưa duyệt nội dung này'], ['Bậc tự do khi bỏ trục dẫn', m.freedom === null ? 'CAD3D không cho biết' : String(m.freedom)], ['Cả khoảng của trục dẫn', m.solved ? 'đã giải' : 'CHƯA giải được']].flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { data: { fact: k } }, h('code', { textContent: v }))])),
     troubles(m),
     h('details', {}, h('summary', { textContent: `${m.joints.length} khớp` }), grid('mo-joints', ['Khớp', 'Loại', 'Giữa', 'Giới hạn'], m.joints.map((j) => h('tr', { data: { joint: j.id, kind: j.kind } }, h('td', { textContent: j.name }), h('td', { textContent: KIND[j.kind] }), h('td', { textContent: j.between.join(' và ') }), h('td', { textContent: j.bounded ? 'có khai, xem ở từng góc' : 'không khai' })))))));

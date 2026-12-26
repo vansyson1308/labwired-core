@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// hsa.drive-trace/v1: lệnh, sườn chân, góc của mô hình và công tắc gốc của một lần chạy trục mô phỏng.
+// Bản ghi đầy đủ của một lần chạy trục mô phỏng: lệnh, sườn chân, góc của mô hình và công tắc gốc, kể cả
+// phần trước khi về gốc. Đây là dạng riêng của Mạch Lab; bản trao đổi với CAD3D là hsa-trace.js.
 //
 // Thời gian là micro giây nguyên, đổi từ chu kỳ 16 MHz, lệch nhiều nhất nửa micro giây. Hai việc cùng một
 // micro giây thì thứ tự trong mảng là thứ tự xảy ra. Cái gì chưa ai biết thì ghi null: bước đã lệnh chỉ có
@@ -7,8 +8,8 @@
 import { BenchError } from '../src/core/bench.js';
 import { AXIS_PROTOCOL, CHANNELS, HZ, PINS, SETUP_CYCLES, mod360 } from './truc-bench.js';
 
-export const DRIVE_SCHEMA = 'hsa.drive-trace/v1';
-export const DRIVE_VERSION = 1;
+export const RUN_SCHEMA = 'machlab.axis-run';
+export const RUN_VERSION = 1;
 export const COLUMNS = ['tUs', 'commandStep', 'commandDeg', 'commandDegMod360', 'modelDeg', 'modelDegMod360', 'home', 'stepLost'];
 /** Nhịp của firmware là nửa micro giây. Nhanh hơn 400 nhịp thì firmware từ chối; ở đây không chặn thay nó. */
 const TICKS_PER_S = 2e6;
@@ -88,6 +89,7 @@ export async function drive(bench, { setup, ops, ticks, config }, identity, hash
     results.push({ op: config.program[results.length], fromUs: us(from), toUs: us(bench.now), reply: said, ...(op.restart ? { outcome: 'restarted' } : meaning(said)) });
   }
   const state = (await bench.command('?')).split(',').map(Number);
+  bench.log.pop(); // câu hỏi cuối không phải lệnh cho trục, và lúc hỏi phụ thuộc câu trả lời trước nó dài bao nhiêu
 
   const events = bench.edges.map(([at, channel, value]) => [us(at), channel, value]);
   // Mức công tắc ngay trước xung kế tiếp: đó là mức mà firmware đọc sau xung này.
@@ -106,7 +108,7 @@ export async function drive(bench, { setup, ops, ticks, config }, identity, hash
   const commands = bench.log.map((e) => ({ tUs: us(e.at), send: e.send, ...(e.stopAt !== undefined && { stopSentUs: us(e.stopAt) }), reply: e.reply, replyUs: e.repliedAt === null ? null : us(e.repliedAt) }));
   const commandSha256 = hash(JSON.stringify({ firmware: identity.elfSha256, pins: PINS, commands: commands.map(({ tUs, send }) => [tUs, send]), events: events.filter((e) => e[1] !== 'HOME') }));
   const trace = {
-    schema: DRIVE_SCHEMA, version: DRIVE_VERSION, source: 'labwired-wasm', simulated: true, physicallyMeasured: false, board: 'arduino-nano', ...identity,
+    schema: RUN_SCHEMA, version: RUN_VERSION, source: 'labwired-wasm', simulated: true, physicallyMeasured: false, board: 'arduino-nano', ...identity,
     clock: { unit: 'us', engineHz: HZ, rounding: 'nearest', maxErrorUs: 0.5, sameTime: 'array order' },
     pins: PINS, rules: { step: 'rising edge', direction: 'DIR at the STEP edge, 1 is positive', enable: 'EN 0 is powered', setupUs: SETUP_CYCLES / 16, positive: 'counter-clockwise seen from +Z', zero: 'where the home switch turns on in the positive direction' },
     config: { ...config, ticks, actualDegPerS: deg((TICKS_PER_S * 360) / (config.stepsPerTurn * ticks)) },

@@ -10,7 +10,7 @@ import { Problem } from './problem.mjs';
 import { packageReport } from './report.mjs';
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', png: 'image/png', csv: 'text/csv; charset=utf-8', zip: 'application/zip' };
-const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'parametric.js', 'motion.js', 'way.js', 'ask-pose.js', 'curve.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
+const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'parametric.js', 'motion.js', 'drive.js', 'way.js', 'ask-pose.js', 'curve.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
 const SAFE = {
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
@@ -71,6 +71,7 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
       '/api/path': (body) => workshop.path(body),
       '/api/sweep': (body) => workshop.sweep(body),
       '/api/travel': (body) => workshop.travel(body),
+      '/api/axis': (body) => workshop.axis(body),
     }),
     ...(diagnosis && { '/api/diagnose': () => diagnosis.run() }),
     ...(connect && {
@@ -137,6 +138,9 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
       const travel = workshop && /^\/hanh-trinh\/([0-9a-f]{24})\.(csv|json)$/.exec(path);
       const table = travel && (travel[2] === 'csv' ? workshop.csv(travel[1]) : workshop.schedule(travel[1]));
       if (table) { send(200, travel[2], table.text, { 'content-disposition': `attachment; filename="${table.name}"` }); return; }
+      const driven = workshop && /^\/truc\/([0-9a-f]{64})\.(csv|trace|config|integration)$/.exec(path);
+      const pulses = driven && workshop.axisFile(driven[1], driven[2]);
+      if (pulses) { send(200, driven[2] === 'csv' ? 'csv' : 'json', pulses.text, { 'content-disposition': `attachment; filename="${pulses.name}"` }); return; }
       const examined = workshop && /^\/kiem-ho-so\/([0-9a-f]{64})\.html$/.exec(path);
       const result = examined && workshop.evidence.get(examined[1]);
       if (result) { send(200, 'html', packageReport(result)); return; }

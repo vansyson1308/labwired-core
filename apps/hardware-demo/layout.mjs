@@ -88,3 +88,6 @@ export async function checkPackage(root = packageRoot) {
   await Promise.all(Array.from({ length: 8 }, one));
   return { total, missing: missing.sort(), changed: changed.sort() };
 }
+
+/** Mã nguồn đã dựng ra bản đang chạy, để ghi vào báo cáo tích hợp; null là chạy từ mã nguồn hoặc CAD3D chưa có hợp đồng đường. */
+export const programsOf = (m) => (m?.pathContract ? { cad3dCommit: m.cad3d.sha, labCommit: m.labwired.sha, contractSha256: m.pathContract.sha256 } : null);

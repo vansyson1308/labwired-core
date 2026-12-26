@@ -111,10 +111,10 @@ tool('lab_capabilities', 'Bo, firmware, giới hạn và phiên bản hợp đ�
   limits: z.strictObject({ maxSamples: z.number(), maxParallelRuns: z.number(), maxWaitingRuns: z.number(), timeoutSeconds: z.number() }),
   engine: z.strictObject({ commit: z.string(), sha256: hash }), boardSha256: hash, scale: z.string(),
   digit: z.strictObject({ status: z.string(), order: z.string(), pins: z.array(z.string()), activeHigh: z.boolean(), maxDigits: z.number().int(), elfSha256: hash }),
-  axis: z.strictObject({ status: z.string(), contract: z.string(), stepsPerTurn: z.array(z.number()), maxStepsPerSecond: z.number(), maxSimulatedSeconds: z.number(), timeoutSeconds: z.number(), keptRuns: z.number(), elfSha256: hash, boardSha256: hash }), notSupported: z.array(z.string()),
+  axis: z.strictObject({ status: z.string(), contract: z.string(), exchange: z.array(z.string()), stepsPerTurn: z.array(z.number()), maxStepsPerSecond: z.number(), maxSimulatedSeconds: z.number(), timeoutSeconds: z.number(), keptRuns: z.number(), elfSha256: hash, boardSha256: hash }), notSupported: z.array(z.string()),
 }, async () => ({
   board: 'arduino-nano', signal: 'PB5', input: 'ADC0', tools: TOOLS,
-  contracts: [{ schema: TRACE_SCHEMA, version: TRACE_VERSION, produces: true }, { schema: SEGMENT_SCHEMA, version: SEGMENT_VERSION, produces: true }, axis.contract],
+  contracts: [{ schema: TRACE_SCHEMA, version: TRACE_VERSION, produces: true }, { schema: SEGMENT_SCHEMA, version: SEGMENT_VERSION, produces: true }, ...axis.contracts],
   axis: axis.about,
   digit: { status: DIGIT_STATUS, order: SEGMENTS, pins: [...PINS], activeHigh: true, maxDigits: MAX_DIGITS, elfSha256: digitLab.release.elfSha256 },
   limits: LIMITS, engine: { commit: release.engine.commit, sha256: release.engine.wasmSha256 }, boardSha256: release.boardSha256, scale: SCALE,

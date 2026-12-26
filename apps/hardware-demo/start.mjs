@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { LAB_SERVER, dataHome, manifest, servers, studioProgram, workspace } from './layout.mjs';
+import { LAB_SERVER, dataHome, manifest, servers, studioProgram, programsOf, workspace } from './layout.mjs';
 import { claim } from './lock.mjs';
 
 // Đầu ra có thể không có ai đọc; đó không phải lỗi của ứng dụng.
@@ -76,7 +76,7 @@ try {
     home: session,
     servers: { lab: { command: process.execPath, args: [LAB_SERVER] }, cad: { ...own.cad, args: ['--data-dir', join(session, 'cad')] }, store: own.cad },
   });
-  const workshop = new Workshop({ studio, place, verifier: studioProgram(values.cad) });
+  const workshop = new Workshop({ programs: programsOf(manifest()), studio, place, verifier: studioProgram(values.cad) });
   const connect = new Connect({ workshop, servers: own, home: session, program: studioProgram(values.cad) });
   const diagnosis = new Diagnosis({ studio, workshop, connect, verifier: studioProgram(values.cad) });
   let was = '';

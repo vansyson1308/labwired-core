@@ -95,7 +95,7 @@ const FILES = [
   'apps/machlab/tools/lab-files.mjs', 'apps/machlab/tools/node-engine.mjs', 'apps/machlab/tools/node-worker.mjs',
   'apps/machlab/firmware/prebuilt', 'apps/machlab/firmware/bo_dieu_khien_nguong.c',
   'apps/machlab/morph-one/digit-bench.js', 'apps/machlab/morph-one/segment-trace.js', 'apps/machlab/morph-one/worker.mjs', 'apps/machlab/morph-one/files.mjs', 'apps/machlab/morph-one/firmware/prebuilt', 'apps/machlab/morph-one/firmware/chu_so_bay_doan.c',
-  'apps/machlab/truc/truc-bench.js', 'apps/machlab/truc/drive-trace.js', 'apps/machlab/truc/worker.mjs', 'apps/machlab/truc/files.mjs', 'apps/machlab/truc/bo-truc.yaml', 'apps/machlab/truc/firmware/prebuilt', 'apps/machlab/truc/firmware/truc_co_goc.c',
+  'apps/machlab/truc/truc-bench.js', 'apps/machlab/truc/drive-trace.js', 'apps/machlab/truc/bao-cao.js', 'apps/machlab/truc/hsa-trace.js', 'apps/machlab/truc/worker.mjs', 'apps/machlab/truc/files.mjs', 'apps/machlab/truc/bo-truc.yaml', 'apps/machlab/truc/firmware/prebuilt', 'apps/machlab/truc/firmware/truc_co_goc.c',
   'apps/machlab/mcp/server.mjs', 'apps/machlab/mcp/pool.mjs', 'apps/machlab/mcp/truc.mjs', 'apps/machlab/mcp/package.json', 'apps/machlab/mcp/integration/session.mjs',
   'apps/hardware-demo/package.json', 'apps/hardware-demo/web', 'apps/hardware-demo/ho-so-mau',
 ];
@@ -203,6 +203,7 @@ let designContract;
 try { await session.open(); designContract = readContract(await session.call('cad_capabilities')); } finally { await session.close(); }
 rmSync(probe, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 
+const pathContract = join(cad, 'docs/round10-contract.json');
 const manifest = {
   schema: 'hardware-studio.release-manifest', version: VERSION, platform: `${process.platform}-${process.arch}`,
   kind: values.personal ? 'PERSONAL_BUILD' : 'INTERNAL_PREVIEW',
@@ -220,6 +221,8 @@ const manifest = {
   },
   engineCommit: engine.commit,
   designContract,
+  // Hợp đồng đường mục tiêu của đúng commit CAD3D này; null là commit đó chưa có.
+  pathContract: existsSync(pathContract) ? { file: 'docs/round10-contract.json', sha256: sha256(pathContract) } : null,
   dlls,
   components: { npm: npm.length, licenses: 'LICENSES/' },
   beforePublicRelease: 'LICENSES/CAN-XEM-LAI.txt',

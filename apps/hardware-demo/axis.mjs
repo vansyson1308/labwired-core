@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+// Trục mô phỏng nối với cơ cấu: Mạch Lab chạy firmware và mô hình trục, CAD3D giải đầu công tác ở đúng
+// những góc đã đi qua, còn ở đây chỉ hỏi hai bên, ghép theo góc và gọi phép so sánh chung với máy chủ MCP.
+import { createHash } from 'node:crypto';
+import { anglesOf, integration, poseTable, readTarget, report } from '../machlab/truc/bao-cao.js';
+import { driveTrace } from '../machlab/truc/hsa-trace.js';
+import { Problem } from './problem.mjs';
+
+const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
+const PAGE = 400;
+/** Nhiều hơn thì phải hỏi CAD3D quá lâu; bảo người dùng giảm số bước hoặc số vòng, không tự lấy thưa. */
+export const MOST_ANGLES = 6400;
+const FAULTS = ['lost_steps', 'home_stuck'];
+
+/** Yêu cầu của trang thành cấu hình của lab_run_axis. Máy chủ Mạch Lab kiểm lại toàn bộ; đây chỉ chọn trường. */
+export function axisConfig({ stepsPerTurn, speedDegPerS, startDeg, turns, direction, fault }) {
+  need(Number.isInteger(turns) && turns >= 1 && turns <= 5, 'Số vòng phải từ 1 tới 5.');
+  need([1, -1].includes(direction), 'Chiều phải là 1 hoặc −1.');
+  need([stepsPerTurn, speedDegPerS, startDeg].every(Number.isFinite), 'Số bước, tốc độ và góc lúc bật nguồn phải là số.');
+  need(fault === null || FAULTS.includes(fault?.kind), 'Không có lỗi này.');
+  return { stepsPerTurn, speedDegPerS, startDeg, program: [{ do: 'home' }, { do: 'turn', degrees: 360 * turns * direction }], fault };
+}
+
+/** Góc trong một vòng, đưa về khoảng của trục dẫn. null là cơ cấu không có góc đó. */
+export function toDriver(deg, { min, max }) {
+  for (const g of [deg, deg - 360, deg + 360]) if (g >= min - 1e-9 && g <= max + 1e-9) return Math.min(max, Math.max(min, g));
+  return null;
+}
+
+const sha256 = (x) => createHash('sha256').update(x).digest('hex');
+
+/**
+ * @param {{lab: (tool: string, args: object) => Promise<any>, solve: (angles: number[]) => Promise<{angle: number, solved: boolean, probes: {id: string, at: number[], within: number[]|null}[]}[]>}} ask
+ * @param of `target` và `proof` là của đúng nội dung `model`; `pack` là gói đã xuất từ nội dung đó, `programs` là mã của hai phần mềm
+ */
+export async function runAxis({ lab, solve }, { config, driver, probe, model, target = null, proof = null, pack = null, programs = null, known = new Map() }) {
+  const said = await lab('lab_run_axis', config);
+  const all = async (what) => {
+    const rows = [];
+    for (let offset = 0; offset !== null;) { const page = await lab('lab_read_axis_run', { run: said.run, what, offset, limit: PAGE }); rows.push(...page.rows); offset = page.next; }
+    return rows;
+  };
+  const rows = await all('steps');
+  const events = await all('events');
+  const run = { ...said, rows, events };
+  const wanted = anglesOf(run).filter((g) => !known.has(g));
+  need(wanted.length <= MOST_ANGLES, `Lần chạy này đi qua ${wanted.length} góc khác nhau, quá ${MOST_ANGLES}. Giảm số bước mỗi vòng.`);
+  const pairs = wanted.map((g) => [g, toDriver(g, driver)]);
+  for (const [g, at] of pairs) if (at === null) known.set(g, null); // ngoài khoảng của trục dẫn: thiếu tư thế, và báo cáo sẽ nói thiếu
+  const askable = pairs.filter(([, at]) => at !== null);
+  const poses = askable.length ? await solve(askable.map(([, at]) => at)) : [];
+  // Đường mục tiêu ghi trong trục tọa độ của khung, nên đầu công tác cũng phải đọc ở đó, không phải tọa độ của cả cụm.
+  const place = (p) => (target ? p?.within : p?.at) ?? null;
+  askable.forEach(([g], i) => known.set(g, poses[i].solved ? place(poses[i].probes.find((p) => p.id === probe)) : null));
+  const poseOf = poseTable([...known].map(([g, p]) => [g, ...(p ?? [])]));
+  const told = report(run, { poseOf, target, proof });
+  const [command, own] = ['commandDegMod360', 'modelDegMod360'].map((c) => said.columns.indexOf(c));
+  const files = {};
+  let trace = null;
+  let whole = null;
+  const missing = [];
+  if (!target) missing.push('mô hình không có đường mục tiêu');
+  else {
+    try {
+      const made = driveTrace(run, { contentHash: model, targetSha256: proof?.targetSha256 ?? pack?.targetSha256 ?? '', proofSha256: pack?.proofSha256 ?? null }, sha256);
+      if (!proof && !pack) throw Object.assign(new Error('CAD3D chưa cho mã của đường mục tiêu'), { code: 'no-target-hash' });
+      files.trace = made.text;
+      files.config = made.configText;
+      trace = { sha256: sha256(made.text), events: made.trace.events.length };
+      if (!pack) missing.push('chưa xuất hồ sơ hành trình của đúng nội dung này');
+      if (!programs) missing.push('không biết mã nguồn của hai phần mềm, vì đây không phải bản đóng gói');
+      if (pack && programs) {
+        const sheet = integration(told, { proof: { sha256: pack.proofSha256, packageSha256: pack.packageSha256, contentHash: model, targetSha256: pack.targetSha256, revision: pack.revision }, programs, traces: [{ file: `drive-trace-${said.run.slice(0, 12)}.json`, sha256: trace.sha256 }] });
+        files.integration = sheet.text;
+        whole = { overall: sheet.doc.overall, sha256: sha256(sheet.text) };
+      }
+    } catch (error) { if (!error.code) throw error; missing.push(error.message); }
+  }
+  const { results, refused, final, audit, commandSha256, counts, columns } = said;
+  return {
+    run: said.run, commandSha256, config: said.config, results, refused, final, audit, counts, status: said.status, probe, report: told, physicallyMeasured: false,
+    columns, rows, tip: { command: rows.map((r) => (r[command] === null ? null : poseOf(r[command]))), model: rows.map((r) => (r[command] === null ? null : poseOf(r[own]))) },
+    events: events.filter(([, pin]) => pin !== 'STEP'), // sườn lên của STEP đã là từng hàng
+    goal: target && readTarget(target).segments, trace, integration: whole, withoutIntegration: whole ? [] : missing, files,
+  };
+}
+
+/** Một hàng mỗi xung: lệnh, mô hình, công tắc và đầu công tác ở cả hai góc. */
+export function axisCsv(result) {
+  const tip = ['commandX', 'commandY', 'commandZ', 'modelX', 'modelY', 'modelZ'];
+  const three = (p) => p ?? [null, null, null];
+  const lines = result.rows.map((r, i) => [...r, ...three(result.tip.command[i]), ...three(result.tip.model[i])].map((v) => v ?? '').join(','));
+  return `${[...result.columns, ...tip].join(',')}\n${lines.join('\n')}\n`;
+}

@@ -31,7 +31,7 @@ describe('trục mô phỏng', { concurrency: 3 }, () => {
     assert.ok(Math.abs(x(90) - x(t.rows.at(-1)[4])) < 1e-12);
     // Trước khi về gốc, bộ điều khiển không biết mình ở đâu: null, không phải 0.
     assert.ok(col(t, 'commandStep').slice(0, 199).every((v) => v === null));
-    assert.deepEqual([t.physicallyMeasured, t.simulated, t.schema], [false, true, 'hsa.drive-trace/v1']);
+    assert.deepEqual([t.physicallyMeasured, t.simulated, t.schema], [false, true, 'machlab.axis-run']);
     // Đếm lại từ sườn chân, không từ cột nào.
     assert.equal(t.events.filter(([, c, v]) => c === 'STEP' && v).length, 400);
     assert.ok(t.events.every(([us], i) => Number.isInteger(us) && (!i || us >= t.events[i - 1][0])));

@@ -14,7 +14,9 @@ export const NEEDED = { schema: `chuyển động theo ${SCHEMA}`, solve: `công
 export const MAX_ANGLES = 1441;
 /** Số tư thế nhiều nhất CAD3D trả trong một trang. */
 export const BATCH = 100;
-const JOINTS = ['fixed', 'revolute', 'prismatic', 'pin_in_slot'];
+const JOINTS = ['fixed', 'revolute', 'prismatic', 'pin_in_slot', 'cam_roller', 'point_on_plane'];
+/** Hai bên của những khớp không gọi là base và moving. */
+const SIDES = { pin_in_slot: ['pin', 'slot'], cam_roller: ['cam', 'roller'], point_on_plane: ['point', 'plane'] };
 /** Cách CAD3D nói về một cặp trên cả đoạn. Chỉ "clear" là đã chứng minh tách rời. */
 const PAIR = { overlap: 'overlap', inconclusive: 'inconclusive', touching: 'touching', contact: 'declared', clear: 'apart' };
 const SCANNING = ['waiting', 'running', 'done', 'canceled', 'failed'];
@@ -53,7 +55,7 @@ export function readMotion(o) {
   const found = o.evaluation?.motion ?? {};
   const joints = Object.entries(said.joints ?? {}).slice(0, 64).map(([id, j]) => {
     const kind = one(j?.type, JOINTS);
-    return { id, name: text(j?.title) ?? id, kind, between: words(kind === 'pin_in_slot' ? [j.pin?.on, j.slot?.on] : [j?.base?.on, j?.moving?.on]), bounded: j?.min !== undefined || j?.max !== undefined };
+    return { id, name: text(j?.title) ?? id, kind, between: words((SIDES[kind] ?? ['base', 'moving']).map((side) => j?.[side]?.on)), bounded: j?.min !== undefined || j?.max !== undefined };
   });
   const d = found.driver;
   const [min, max] = [num(d?.from), num(d?.to)];
