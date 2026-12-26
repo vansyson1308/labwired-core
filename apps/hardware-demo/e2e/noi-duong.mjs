@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Chỗ duy nhất của phép thử bài vẽ biết CAD3D gọi tên các trường là gì, theo docs/round10-contract.json của
 // cad3d. Đổi tên, không đổi số; thiếu trường thì để thiếu cho bộ chấm bắt.
+import assert from 'node:assert/strict';
+
 export const TOOL = { synthesize: 'cad_path_synthesize', check: 'cad_path_check', solve: 'cad_motion_solve', scan: 'cad_motion_scan' };
 /** Góc mỗi câu hỏi. */
 export const PAGE = 100;
@@ -41,16 +43,26 @@ export const tips = (a) => a.poses.map((p) => [p.angle, ...(p.solved === true ? 
 /** Các chỗ bị từ chối trong một câu trả lời lỗi: mã, đoạn, khoảng góc và lý do bằng lời. */
 export function refused(error) {
   const body = JSON.parse(error.body);
-  return { code: body.code ?? body.error?.code, problems: (body.problems ?? body.error?.problems ?? []).map((p) => ({ code: p.code, segment: p.details?.segment ?? p.details?.id ?? null, id: p.details?.id ?? null, from: p.details?.from ?? null, to: p.details?.to ?? null, reason: p.reason })) };
+  const place = ({ path = '', details: d = {} }) => {
+    // Lỗi của phép dựng ghi cả đoạn; lỗi của đề ghi id, hoặc chỉ ghi đường dẫn tới đoạn thứ mấy.
+    const nth = /(?:^|\.)segments\.(\d+)(?:\.|$)/.exec(path)?.[1];
+    return { segment: d.segment?.id ?? d.id ?? (nth === undefined ? null : `d${Number(nth) + 1}`), from: d.from ?? null, to: d.to ?? null };
+  };
+  return { code: body.code ?? body.error?.code, problems: (body.problems ?? body.error?.problems ?? []).map((p) => ({ code: p.code, ...place(p), reason: p.reason })) };
 }
 
-/** Xoay một cam 10° quanh trục của nó mà giữ nguyên đường mục tiêu: chỉ đổi mặt cam mà khớp đọc pha. */
-export function wrongPhase(model) {
+/**
+ * Xoay khối của một cam 10° trên trục mà giữ nguyên đường mục tiêu. CAD3D cho biết tham số nào xoay cam nào
+ * (cams[].phase); xoay `x` của khớp thì không đổi mặt cam nên không phải là lệch pha.
+ */
+export function wrongPhase(model, cams) {
   const m = structuredClone(model);
-  const [id, j] = Object.entries(m.motion.joints).find(([, k]) => k.type === 'cam_roller');
-  const { axis: n, x } = j.cam;
-  const [c, s] = [Math.cos(Math.PI / 18), Math.sin(Math.PI / 18)];
-  const cross = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
-  j.cam.x = x.map((v, i) => v * c + cross[i] * s);
-  return { model: m, joint: id };
+  const { part, phase } = cams[0];
+  const [, id] = /^parameters\.([a-z0-9_]+)\.value$/.exec(phase);
+  assert.equal(typeof m.parameters[id].value, 'number');
+  m.parameters[id].value += 10;
+  return { model: m, cam: part };
 }
+
+/** Những cam mà path-proof nêu tên là gây lệch, chỗ lệch nhiều nhất trước. */
+export const blamed = (proof) => (proof.problems ?? []).filter((p) => p.code === 'path_off_target').flatMap((p) => (p.details?.cams ?? []).map((c) => c.cam));

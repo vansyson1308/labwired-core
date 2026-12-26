@@ -64,7 +64,7 @@ export function readProof(p, { model, target }) {
     checks: Object.fromEntries(CHECKS.map((n) => { const { status, worstMm, limitMm, atMostMm = null, at } = p.checks[n]; return [n, { status, worstMm: Number.isFinite(worstMm) ? worstMm : null, limitMm, atMostMm, angle: at?.angle ?? null }]; })),
     unproved: { degrees: p.unproved.degrees, intervals: p.unproved.intervals.slice(0, 20) },
     fastest: p.fastest && { xyMmPerDeg: p.fastest.xyMmPerDeg }, worst: w && { check: w.check, mm: w.mm, limitMm: w.limitMm, angle: w.at?.angle ?? null, segment: w.at?.segment?.id ?? null },
-    assumptions: (Array.isArray(p.assumptions) ? p.assumptions : []).slice(0, 30).map((a) => String(a?.says ?? '').slice(0, 300)).filter(Boolean),
+    assumptions: assumed(p.assumptions),
   };
 }
 
@@ -83,4 +83,14 @@ export function zipEntry(zip, name, most = 1 << 24) {
     at += 46 + called + extra + note;
   }
   return null;
+}
+
+/** Cùng một câu cho nhiều cặp thì gộp lại, kèm tên từng cặp. */
+function assumed(all) {
+  const by = new Map();
+  for (const a of (Array.isArray(all) ? all : []).slice(0, 60)) {
+    const says = String(a?.says ?? '').slice(0, 300);
+    if (says) by.set(says, [...(by.get(says) ?? []), ...(Array.isArray(a.of) && a.of.length ? [a.of.slice(0, 4).map((x) => String(x).slice(0, 40)).join(' với ')] : [])]);
+  }
+  return [...by].slice(0, 30).map(([says, of]) => (of.length ? `${says} (${of.join('; ')})` : says));
 }

@@ -51,7 +51,7 @@ const summaryShape = {
     seenBy: z.string(), lostSteps: num, firstLostUs: maybe, worst: z.strictObject({ offDeg: num, tUs: num, commandDeg: num }).nullable(),
     controller: z.strictObject({ noticed: z.boolean(), reason: z.string().nullable(), atUs: maybe, delayUs: maybe, homedAgain: z.boolean() }),
   }),
-  commandSha256: hash.describe('Chỉ gồm lệnh và sườn STEP, DIR, EN: mất bước trong mô hình không làm nó đổi, chừng nào bộ điều khiển chưa nhận ra'),
+  commandSha256: hash.describe('Chỉ gồm lệnh và sườn STEP, DIR, EN: mất bước trong mô hình không làm nó đổi cho tới khi trục qua công tắc gốc; từ đó công tắc đổi lúc khác nên vài xung có thể xê dịch vài micro giây'),
   counts: z.strictObject({ steps: num, events: num, simulatedUs: num }), columns: z.array(z.string()), rows: z.array(row).describe('Vài hàng rải đều; đọc đủ bằng lab_read_axis_run'),
   engineSha256: hash, boardSha256: hash, elfSha256: hash,
 };

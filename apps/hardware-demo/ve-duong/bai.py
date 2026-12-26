@@ -33,7 +33,7 @@ def tu_choi(t):
     if not ds or not all(p.get("reason") for p in ds):
         return "không nêu lý do"
     tu, den = t["goc"]
-    dung = lambda p: f"d{t['doan']}" in (p.get("segment"), p.get("id")) or (p.get("from") is not None and p["from"] < den and p["to"] > tu)
+    dung = lambda p: f"d{t['doan']}" == p.get("segment") or (p.get("from") is not None and p["from"] < den and p["to"] > tu)
     return None if any(map(dung, ds)) else f"không chỉ đúng đoạn {t['doan']}, {tu}° tới {den}°"
 
 
@@ -115,7 +115,7 @@ def main(argv):
     for t in bai["tu_choi"]:
         viec(f"từ chối {t['ten']}", f"{t['cad']['code']}, đúng đoạn {t['doan']}", tu_choi(t))
     pha = json.loads((noi / bai["lech_pha"]["cad"]).read_text(encoding="utf-8"))
-    viec("CAD3D tự thấy lệch pha", f"{pha.get('status') or pha.get('code')}", "CAD3D vẫn cho PASS" if pha.get("status") == P else None)
+    viec("CAD3D tự thấy lệch pha", f"{pha.get('status') or pha.get('code')}", "CAD3D vẫn cho PASS" if pha.get("status") == P else None if bai["lech_pha"]["neu_ten"][:1] == [bai["lech_pha"]["cam"]] else f"không nêu đúng {bai['lech_pha']['cam']}, nêu {bai['lech_pha']['neu_ten']}")
     r1 = bai["r1"]
     viec("R1 sau khi có R2 và mở lại", "xuất lại đúng từng byte", None if r1["goi_sha256"] == r1["xuat_lai_sau_khi_mo_lai"] else "gói R1 đã khác")
     chuan = next(b for b in bai["bai"] if b["ten"] == "chuan")

@@ -477,7 +477,7 @@ export class Workshop extends EventEmitter {
     const checked = await this.examine(bytes);
     // Mã trong manifest chỉ dùng sau khi verifier đã đọc lại cả gói. Gói vòng 9 không có hai tệp này.
     const listed = checked.motion ? new Map((JSON.parse(zipEntry(bytes, 'manifest.json') ?? '{}').files ?? []).map((f) => [f.path, f.sha256])) : new Map();
-    if (listed.has('path-proof.json') && listed.has('target.json')) this.#packs.set(r.contentHash, { packageSha256: artifact.sha256, proofSha256: listed.get('path-proof.json'), targetSha256: listed.get('target.json'), revision });
+    if (checked.motion) this.#packs.set(r.contentHash, !listed.has('path-proof.json') || !listed.has('target.json') ? { bare: true } : { packageSha256: artifact.sha256, proofSha256: listed.get('path-proof.json'), targetSha256: listed.get('target.json'), revision });
     return { travel: { revision, sha256: artifact.sha256, file: artifact.file, verdict: verdict(checked) } };
   }
 

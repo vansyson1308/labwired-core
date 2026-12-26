@@ -16,6 +16,8 @@ export const MAX_ANGLES = 1441;
 /** Số tư thế nhiều nhất CAD3D trả trong một trang. */
 export const BATCH = 100;
 const JOINTS = ['fixed', 'revolute', 'prismatic', 'pin_in_slot', 'cam_roller', 'point_on_plane'];
+/** Khớp không có số nào để vượt: CAD3D không ghi pastBound cho chúng. */
+const BOUNDLESS = ['fixed', 'point_on_plane'];
 /** Hai bên của những khớp không gọi là base và moving. */
 const SIDES = { pin_in_slot: ['pin', 'slot'], cam_roller: ['cam', 'roller'], point_on_plane: ['point', 'plane'] };
 /** Cách CAD3D nói về một cặp trên cả đoạn. Chỉ "clear" là đã chứng minh tách rời. */
@@ -87,7 +89,7 @@ export function deviates(a) {
     const at = (k) => `poses.${i}.${k}`;
     checks.push([at('angle'), Number.isFinite(p?.angle)], [at('solved'), typeof p?.solved === 'boolean'], [at('geometry'), p?.geometry === null || (typeof p?.geometry?.clear === 'boolean' && Array.isArray(p.geometry.near) && p.geometry.near.every((x) => typeof x.a === 'string' && typeof x.b === 'string' && x.contact in CONTACT))]);
     if (p?.solved !== true) { checks.push([at('problem'), typeof p?.problem?.code === 'string']); continue; }
-    checks.push([at('poseHash'), p.poseHash === undefined || /^[0-9a-f]{64}$/.test(p.poseHash)], [at('residualMm'), Number.isFinite(p.residualMm)], [at('limits'), ['within', 'exceeded'].includes(p.limits)], [at('joints'), Array.isArray(p.joints) && p.joints.every((j) => typeof j.id === 'string' && (Number.isFinite(j.pastBound) || (kinds.get(j.id) === 'fixed' && (j.pastBound ?? null) === null)))],
+    checks.push([at('poseHash'), p.poseHash === undefined || /^[0-9a-f]{64}$/.test(p.poseHash)], [at('residualMm'), Number.isFinite(p.residualMm)], [at('limits'), ['within', 'exceeded'].includes(p.limits)], [at('joints'), Array.isArray(p.joints) && p.joints.every((j) => typeof j.id === 'string' && (Number.isFinite(j.pastBound) || (BOUNDLESS.includes(kinds.get(j.id)) && (j.pastBound ?? null) === null)))],
       [at('probes'), Array.isArray(p.probes) && p.probes.every((x) => typeof x.id === 'string' && isPoint(x.world) && (x.at === undefined || isPoint(x.at)))]);
   }
   return checks.find(([, ok]) => !ok)?.[0] ?? null;

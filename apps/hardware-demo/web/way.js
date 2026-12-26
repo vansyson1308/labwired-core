@@ -13,6 +13,10 @@ const CLEAN = ['apart', 'declared'];
 const CODE = {
   path_unchecked: 'chưa quét cả hành trình cho đúng nội dung này', path_part_only: 'mới quét một phần hành trình', path_unproven: 'còn khoảng chưa chứng minh', bounds_unproven: 'có khớp chưa chứng minh nằm trong giới hạn',
   pose_unproven: 'có góc chưa chứng minh được một tư thế duy nhất', solid_missing: 'có chi tiết không có khối', out_of_time: 'phép quét hết giờ trước khi xong', path_overlap: 'có cặp lấn vào nhau', travel_exceeded: 'có khớp vượt giới hạn',
+  target_unchecked: 'chưa so đường đi với đường mục tiêu cho đúng nội dung này', target_unproven: 'đường đi đạt ở mọi góc đã thử nhưng chưa chứng minh giữa các góc', path_off_target: 'đầu công tác lệch đường mục tiêu quá mức cho phép',
+  samples_missing: 'bảng tọa độ thiếu góc phải có', contact_unproven: 'có con lăn chưa chứng minh luôn tựa cam', no_drive_trace: 'chưa có vết lệnh của trục', turn_not_closed: 'hết một vòng mà có chi tiết không về chỗ cũ',
+  pressure_angle_exceeded: 'có cam đẩy con lăn quá xiên', cam_undercut: 'có cam lõm quá, con lăn không lọt', cam_edge: 'mặt cam có gờ sắc', cam_out_of_reach: 'có con lăn bị mặt cam chặn trước khi tới chỗ', cam_roller_unfit: 'có con lăn không đúng bán kính đã khai',
+  rest_apart: 'có chỗ tựa phẳng bị hở', cam_wall_unread: 'không đọc được mặt cam từ khối', cam_wall_unsupported: 'mặt cam có dạng chưa hỗ trợ',
 };
 const WORST = ['FAIL', 'BLOCKED', 'INCONCLUSIVE', 'PASS'];
 /**

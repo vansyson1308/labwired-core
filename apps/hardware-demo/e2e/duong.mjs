@@ -114,7 +114,7 @@ await trial(async () => {
     assert.equal(kept.contentHash, o.contentHash);
     Object.assign(b, { moc: kept.contentHash, goi: kept.goi, goi_sha256: kept.goi_sha256 });
     bai.bai.push(b);
-    made[name] = { project: o.project, ...kept };
+    made[name] = { project: o.project, cams: a.cams, ...kept };
     step(`${name}: dựng, giải, quét, người duyệt, lưu và xuất`, a.search);
   }
 
@@ -142,7 +142,17 @@ await trial(async () => {
     }
   }
   const run = (ten) => bai.truc.find((t) => t.ten === `${truc.buoc_moi_vong[0]} bước, ${ten}`);
-  assert.equal(new Set(['sach', 'mat-1', 'mat-nhieu'].map((t) => run(t).lenh)).size, 1, 'Lỗi của mô hình đã làm đổi lệnh');
+  // Mất bước chỉ nằm trong mô hình. Mọi xung trước lần qua gốc đầu tiên phải trùng từng micro giây; sau đó công
+  // tắc gốc đổi lúc khác, ngắt của nó chen vào lúc khác, nên vài xung xê dịch, không quá một ngắt ngắn.
+  const pulses = (ten) => JSON.parse(readFileSync(join(folder, run(ten).tep.trace), 'utf8')).events.filter((e) => e.kind === 'step').map((e) => e.tUs);
+  const clean = pulses('sach');
+  const oneTurn = truc.buoc_moi_vong[0];
+  for (const ten of ['mat-1', 'mat-nhieu']) {
+    const got = pulses(ten);
+    assert.deepEqual(got.slice(0, oneTurn), clean.slice(0, oneTurn), `${ten}: lỗi của mô hình đã làm đổi lệnh trước khi qua gốc`);
+    assert.ok(Math.max(...got.map((t, i) => Math.abs(t - clean[i]))) <= 5, `${ten}: xung lệch quá 5 µs`);
+  }
+  assert.equal(pulses('mat-1').length, clean.length);
   assert.equal(run('mat-nhieu').tang.stepLoss, 'FAIL');
   await page.fill('#dr-spt', String(truc.buoc_moi_vong.at(-1)));
   await page.click('#dr-run');
@@ -152,14 +162,14 @@ await trial(async () => {
 
   // 4. Lệch pha một cam mà giữ nguyên đường mục tiêu: đường thật phải bị báo sai.
   const draft = (await now(first.project)).draft.model;
-  const bent = duong.wrongPhase(draft);
+  const bent = duong.wrongPhase(draft, first.cams);
   const copy = await one.call('cad_create_model', { name: 'Lệch pha một cam', model: bent.model });
   let said;
   try { said = (await one.call(duong.TOOL.check, { project: copy.project, contentHash: copy.contentHash })).proof; } catch (error) { if (!error.body) throw error; said = duong.refused(error); }
-  bai.lech_pha = { khop: bent.joint, cad: put('lech-pha.json', said) };
+  bai.lech_pha = { cam: bent.cam, neu_ten: duong.blamed(said), cad: put('lech-pha.json', said) };
   assert.notEqual(said.status, 'PASS', 'Lệch pha 10° mà vẫn PASS');
   assert.ok(await one.refusal('cad_save_revision', { project: copy.project, version: copy.version, contentHash: copy.contentHash, name: 'không được' }));
-  step(`Lệch pha cam ${bent.joint} 10°, giữ nguyên đường mục tiêu: CAD3D không cho đạt, không lưu được`, { status: said.status, code: said.code });
+  step(`Lệch pha ${bent.cam} 10°, giữ nguyên đường mục tiêu: CAD3D không cho đạt, không lưu được`, { status: said.status, code: said.code, cams: bai.lech_pha.neu_ten });
 
   // 5. R2 đổi đúng một điểm: đề xuất, áp, duyệt lại, xuất, tắt hết rồi mở lại; R1 còn nguyên từng byte.
   const r1 = { ...first, zip: readFileSync(join(folder, first.goi)) };

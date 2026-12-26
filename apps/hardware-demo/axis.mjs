@@ -63,13 +63,14 @@ export async function runAxis({ lab, solve }, { config, driver, probe, model, ta
   else {
     try {
       const made = driveTrace(run, { contentHash: model, targetSha256: proof?.targetSha256 ?? pack?.targetSha256 ?? '', proofSha256: pack?.proofSha256 ?? null }, sha256);
-      if (!proof && !pack) throw Object.assign(new Error('CAD3D chưa cho mã của đường mục tiêu'), { code: 'no-target-hash' });
+      if (!proof && !pack?.targetSha256) throw Object.assign(new Error('CAD3D chưa cho mã của đường mục tiêu'), { code: 'no-target-hash' });
       files.trace = made.text;
       files.config = made.configText;
       trace = { sha256: sha256(made.text), events: made.trace.events.length };
       if (!pack) missing.push('chưa xuất hồ sơ hành trình của đúng nội dung này');
+      if (pack?.bare) missing.push('hồ sơ hành trình đã xuất không kèm path-proof.json và target.json, CAD3D này chưa ghi chúng');
       if (!programs) missing.push('không biết mã nguồn của hai phần mềm, vì đây không phải bản đóng gói');
-      if (pack && programs) {
+      if (pack && !pack.bare && programs) {
         const sheet = integration(told, { proof: { sha256: pack.proofSha256, packageSha256: pack.packageSha256, contentHash: model, targetSha256: pack.targetSha256, revision: pack.revision }, programs, traces: [{ file: `drive-trace-${said.run.slice(0, 12)}.json`, sha256: trace.sha256 }] });
         files.integration = sheet.text;
         whole = { overall: sheet.doc.overall, sha256: sha256(sheet.text) };
