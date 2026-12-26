@@ -9,7 +9,7 @@
 // duyệt của CAD3D do phép thử bấm thay người. Cần playwright-core, xem harness.mjs.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { R1, joints, shape } from './co-cau.mjs';
@@ -324,15 +324,17 @@ try {
     assert.notEqual(have[name], files[name]);
     const keptAt = Object.keys(have).find((p) => p.includes('/backup/models/') && p.includes(id));
     assert.equal(have[keptAt], files[name], 'Tệp dạng cũ không được giữ nguyên trước khi ghi dạng mới');
-    // Phục hồi trên một bản chép: tệp cũ đặt về chỗ cũ là đúng tệp mà cặp cũ đã ghi.
+    log(`      đã duyệt lại; tệp dạng cũ nằm ở ${keptAt}`);
+    // Phục hồi trên một bản chép: tệp cũ đặt về chỗ cũ là đúng tệp mà cặp cũ đã ghi. Chép từng tệp thiết kế:
+    // tệp khóa của bàn làm việc đang mở thì Windows không cho đọc, và cpSync đệ quy không đáng tin với đường dẫn có dấu.
     const copy = join(out, 'phuc-hoi');
-    cpSync(kho, copy, { recursive: true });
-    cpSync(join(copy, keptAt), join(copy, name));
+    for (const p of Object.keys(have)) { mkdirSync(dirname(join(copy, p)), { recursive: true }); copyFileSync(join(kho, p), join(copy, p)); }
+    copyFileSync(join(copy, keptAt), join(copy, name));
     assert.equal(design(copy)[name], files[name]);
     for (const [p, sha] of Object.entries(files)) assert.equal(design(copy)[p], sha, `phục hồi: ${p}`);
     step('Duyệt lại một dự án cũ: tệp dạng cũ được giữ nguyên trong kho trước lần ghi đầu; chép về chỗ cũ trên một bản sao thì đủ từng byte', keptAt);
   }
   await browser.close();
-  cpSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));
+  copyFileSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));
   finish();
 } catch (error) { finish(error); }
