@@ -112,6 +112,12 @@ jobs:
       - name: "Hồi quy engine: 155 câu trả lời của firmware không đổi"
         working-directory: apps/machlab/mcp
         run: node --test test/hoi-quy.test.mjs
+      - name: "Firmware một trục của phép thử: dịch lại từ nguồn ra đúng từng byte"
+        working-directory: apps/hardware-demo
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-avr=1:7.3.0+Atmel3.7.0-1 avr-libc=1:2.0.0+Atmel3.7.0-1 binutils-avr=2.26.20160125+Atmel3.7.0-2
+          node e2e/truc-buoc/build.mjs --check
       - name: Phép thử của ứng dụng
         working-directory: apps/hardware-demo
         run: npm test

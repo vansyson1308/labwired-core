@@ -23,7 +23,7 @@ Giới hạn, theo hợp đồng của CAD3D: AI đi qua MCP không duyệt đư
 
 ## Thiết kế tham số
 
-Màn **Thiết kế tham số** hiện mô hình khai bằng tham số và công thức, một chi tiết hoặc cụm tĩnh, theo hợp đồng `hsa.parametric-model/v1` của CAD3D (`docs/round8-contract.json` trong repo `cad3d`). Mọi thứ đọc từ CAD3D qua [`parametric.mjs`](parametric.mjs): ứng dụng không tính hình, không có mô hình viết sẵn, không có cách duyệt riêng. CAD3D chưa khai khả năng này thì màn nói là chưa có và các chức năng khác vẫn dùng được. Hướng dẫn cho client mới: [`docs/thiet-ke-tham-so.md`](../../docs/thiet-ke-tham-so.md).
+Màn **Thiết kế tham số** hiện mô hình khai bằng tham số và công thức, một chi tiết hoặc cụm tĩnh, theo hợp đồng `hsa.parametric-model/v1` của CAD3D (`docs/round8-contract.json` trong repo `cad3d`). Mọi thứ đọc từ CAD3D qua [`parametric.mjs`](parametric.mjs): ứng dụng không tính hình, không có mô hình viết sẵn, không có cách duyệt riêng. Màn hiện cả yêu cầu về lỗ và thành mà mô hình tự khai, và ai đã cho từng số khi CAD3D có chứng cứ. CAD3D chưa khai khả năng này thì màn nói là chưa có và các chức năng khác vẫn dùng được. Hướng dẫn cho client mới: [`docs/thiet-ke-tham-so.md`](../../docs/thiet-ke-tham-so.md).
 
 | Phép thử | Việc |
 |---|---|
@@ -33,7 +33,7 @@ Màn **Thiết kế tham số** hiện mô hình khai bằng tham số và công
 
 ## Chuyển động
 
-Màn **Chuyển động** hỏi CAD3D từng góc của trục dẫn và hiện tọa độ đầu đo, giới hạn, va chạm và mức đã kiểm, theo hợp đồng `hsa.motion/v1` (`docs/round9-contract.json` trong repo `cad3d`). Chỗ duy nhất đọc hợp đồng là [`motion.mjs`](motion.mjs): câu trả lời sai góc, sai mô hình hay sai dạng thì bỏ, kèm tên trường bị lệch. Ứng dụng không giải khớp, không nội suy tư thế. CAD3D chưa có khả năng này thì không phải lỗi, và cụm đứng yên dùng như cũ. Hướng dẫn: [`docs/chuyen-dong.md`](../../docs/chuyen-dong.md).
+Màn **Chuyển động** hỏi CAD3D từng góc của trục dẫn và hiện tọa độ đầu đo, giới hạn, va chạm và mức đã kiểm, theo hợp đồng `hsa.motion/v1` (`docs/round9-contract.json` trong repo `cad3d`). Chỗ duy nhất đọc hợp đồng là [`motion.mjs`](motion.mjs): câu trả lời sai góc, sai mô hình hay sai dạng thì bỏ, kèm tên trường bị lệch. Va chạm trên cả đoạn cũng do CAD3D quét; đoạn chưa chứng minh xong thì không bao giờ hiện là sạch. **Xuất hồ sơ hành trình** chỉ nhận mốc đã duyệt, và mở lại gói bằng `plate-studio verify` trước khi nói kết quả. Ứng dụng không giải khớp, không nội suy tư thế. CAD3D chưa có khả năng này thì không phải lỗi, và cụm đứng yên dùng như cũ. Hướng dẫn: [`docs/chuyen-dong.md`](../../docs/chuyen-dong.md).
 
 | Tệp | Việc |
 |---|---|
@@ -41,6 +41,7 @@ Màn **Chuyển động** hỏi CAD3D từng góc của trục dẫn và hiện 
 | `angle-source.mjs` | Lịch bước thử cho một trục, tải về và tính lại SHA-256 được. Là lệnh, không phải phép đo |
 | `test/chuyen-dong.test.mjs` | Ứng dụng với máy chủ CAD **giả**, và dạng câu trả lời đối với hợp đồng thật của CAD3D |
 | `e2e/chuyen-dong.mjs` | Gói đã dựng, CAD3D thật, MCP và trình duyệt, biến thể theo seed. Tự nó không nói tư thế nào đúng. CAD3D thiếu công cụ thì mã thoát 3 |
+| `e2e/truc-buoc/` | Firmware một trục **chỉ để thử**, chạy trên engine LabWired của gói. Bước đếm trên chân STEP, thành lịch góc khai nguồn là firmware. Vẫn là lệnh, không phải phép đo |
 | [`dong-hoc/`](dong-hoc/README.md) | Bộ kiểm độc lập: công thức riêng và Open CASCADE, chấm những gì phép thử trên ghi ra |
 
 ## Kiểm hồ sơ và trace gốc
@@ -49,7 +50,7 @@ Trang **Kiểm hồ sơ** nhận ZIP đã xuất, kể cả ZIP do trang CAD3D t
 
 | Tầng | Ai kiểm |
 |---|---|
-| Hình học (`geometryVerified`) | `plate-studio verify GÓI.zip` |
+| Hình học (`geometryVerified`) | `plate-studio verify GÓI.zip`. Với hồ sơ hành trình: giải lại mọi góc và quét lại cả hành trình; chưa duyệt hoặc chưa chứng minh sạch thì là chưa đủ, không phải đạt |
 | Trace (`traceVerified`) | `plate-studio verify GÓI.zip TRACE.json`, với đúng tệp trace gốc tìm theo SHA-256. Thiếu tệp thì ghi "chưa đối chiếu trace", không tính là đạt |
 | Trong kho | Dự án, mốc, mã nội dung và SHA-256 của ZIP có đúng như kho đã ghi |
 | Chạy lại firmware | Mạch Lab chạy lại và so từng mẫu |

@@ -71,17 +71,40 @@ Câu trả lời có `project`, `version`, `contentHash`, `status` và `evaluati
 
 Đọc `changedFigures` và `difference` cho người dùng nghe trước khi áp dụng. `cad_apply` nhận `project`, `proposal` và `version` bằng `baseVersion` của đề xuất. Trả về `conflict` nghĩa là có người vừa sửa dự án: mở lại bằng `cad_open`, đề xuất lại.
 
+Số nào người dùng thật sự nói ra thì khai kèm lời của họ. CAD3D ghi lại là lời khai của bạn, chưa kiểm; không khai thì màn hình ghi "chưa rõ ai cho". Đừng khai `user` cho số bạn tự chọn:
+
+```json
+{ "project": "…", "version": 1, "set": { "parameters.day.value": 6 },
+  "sources": { "parameters.day": { "by": "user", "evidence": "người dùng viết: dày 6 ly" } } }
+```
+
 **6. Lưu và xuất, sau khi đã duyệt.** `cad_open` lấy `version` và `contentHash` mới nhất, rồi `cad_save_revision`, rồi `cad_export_verified` với `revision` và `contentHash` của mốc đó. ZIP có STEP từng chi tiết, STEP của cả cụm, `bom.csv`, `manifest.json`, `project.json` mở lại được.
+
+## Khai yêu cầu về lỗ và thành
+
+Hai dao khoan trùng chỗ vẫn chỉ ra một lỗ, và một lỗ khoan chưa thủng vẫn dựng thành khối được. Người dùng cần đúng bao nhiêu lỗ, rãnh hay thành dày bao nhiêu thì ghi vào `requirements` của mô hình, để CAD3D đếm trên khối đã dựng:
+
+```json
+{
+  "schema": "hsa.requirements/v1",
+  "holes": {
+    "bat_vit": { "title": "Lỗ bắt vít", "part": "dia", "kind": "through_hole", "count": { "param": "so_lo" }, "diameter": { "mm": 4.5 }, "edge": { "mm": 3 } }
+  },
+  "walls": { "day_nhat": { "part": "dia", "least": { "mm": 3 } } }
+}
+```
+
+`kind` là `through_hole`, `blind_hole` hoặc `slot`. Yêu cầu bắt buộc mà sai, hoặc chưa chứng minh được, thì `status` là `unmet`: vẫn xem được bản nháp, nhưng chưa duyệt, lưu hay xuất được. Không khai thì mô hình dùng như trước. `"required": false` thì chỉ báo, không chặn.
 
 ## Bị từ chối thì hiểu thế nào
 
 | Mã | Nghĩa | Làm gì |
 |---|---|---|
 | `approval_required`, `stale_approval` | Chưa duyệt, hoặc đã đổi sau khi duyệt | Chờ người dùng duyệt đúng nội dung đang mở |
-| `blocked` | Mô hình còn lỗi, ví dụ hai khối lấn nhau | Đọc `problems`, hỏi người dùng rồi sửa |
+| `blocked` | Mô hình còn lỗi, ví dụ hai khối lấn nhau, thiếu một lỗ, khớp chưa giải được | Đọc `problems`, hỏi người dùng rồi sửa |
 | `conflict` | Dự án đã sang phiên bản khác | `cad_open`, đề xuất lại |
 | `invalid_model` | Mô hình viết sai: vòng tham chiếu, biên dạng hở, sai đơn vị | Sửa đúng chỗ `path` chỉ |
 
 ## Kết quả nói được gì
 
-"Đạt" là hình danh nghĩa trong STEP trùng mô hình. Nó không nói về độ bền, dung sai, lắp vừa, hay gia công được. Cụm có trục quay thì khai thêm khớp: [chuyển động](chuyen-dong.md). CAD3D không ghi ai đã cho từng số, nên người dùng phải tự đọc bảng tham số trước khi duyệt.
+"Đạt" là hình danh nghĩa trong STEP trùng mô hình. Nó không nói về độ bền, dung sai, lắp vừa, hay gia công được. Cụm có trục quay thì khai thêm khớp: [chuyển động](chuyen-dong.md). CAD3D chỉ tự chứng kiến số gõ trên trang của nó; nguồn do AI khai là lời khai. Người dùng vẫn phải tự đọc bảng tham số trước khi duyệt.

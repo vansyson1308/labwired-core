@@ -13,10 +13,12 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { R1, R2, POST, angles, joints, shape, variants } from './co-cau.mjs';
-import { gone, kill, log, manifest, newHome, openBrowser, openPage, out, processes, program, report, sha256, start, stateOf, step, trial, until, untouched, watchConnections, context } from './harness.mjs';
+import { gone, kill, log, manifest, newHome, openBrowser, openPage, out, processes, program, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections, context } from './harness.mjs';
 import { rezip, unzip } from './mo-hinh.mjs';
 import { plateModel, plates } from './lo.mjs';
+import { capture, schedule } from './truc-buoc/chay.mjs';
 import { approve, calls, connect, one, post, save, shown } from './khach.mjs';
 import * as man from './man-chuyen-dong.mjs';
 import * as cad from './noi-cad.mjs';
@@ -227,6 +229,20 @@ await trial(async () => {
   if (pack1) assert.equal((await cad.pack(one, { project: a.project, contentHash: a.contentHash }, { revision: r1.revision, steps: [0, 90, 180, 270, ...odd] })).sha256, pack1.sha256, 'Xuất lại R1 sau khi có R2 mà ra gói khác');
   put('mo-hinh-R2.json', model(R2)); bai.kem.push('mo-hinh-R2.json');
   step('R2 (bán kính B 10, pha −15°): câu trả lời muộn của R1 bị bỏ, đòi duyệt lại, R1 còn nguyên');
+
+  // Nguồn góc thứ ba: firmware mô phỏng phát lệnh cho đúng một trục. Bước đếm trên chân, không theo lời firmware;
+  // con trượt đứng đâu vẫn do CAD3D giải và bộ kiểm độc lập chấm. Vẫn là lệnh, không phải phép đo.
+  const lab = join(root, 'app/lab');
+  const back = 100 + (Number.parseInt(sha256(Buffer.from(seed)).slice(0, 6), 16) % 600);
+  const vet = await capture(lab, ['+800', `-${back}`]);
+  assert.equal(JSON.stringify(await capture(lab, vet.commands)), JSON.stringify(vet), 'Chạy lại firmware mà ra vết khác');
+  const { readSchedule } = await import(pathToFileURL(join(lab, 'apps/hardware-demo/angle-source.mjs')));
+  const lich = readSchedule(schedule(vet, { axis: 'truc', homeDeg: 0, direction: 1, stepsPerTurn: 800, every: 8 }), { joint: 'truc', min: 0, max: 360 });
+  put('firmware--vet-chan.json', vet); put('firmware--lich.json', lich.text); bai.kem.push('firmware--vet-chan.json', 'firmware--lich.json');
+  const theo = await walk(a, lich.angles, { revision: r1.revision, contentHash: first.revision });
+  bai.viec.push({ ten: 'R1, lịch do firmware mô phỏng phát', loai: 'quy-dao', nhom: 'R1', day: 'firmware', goc: lich.samples.map((x) => (x.step * 360) / 800), co_cau: R1, model: first.revision, revision: r1.revision, tep: put('R1--firmware.json', cad.travel(theo, { model: first.revision, revision: r1.revision })), mong: 'PASS' });
+  report.firmware = { commands: vet.commands, said: vet.said, pulses: vet.edges.filter(([, pin, v]) => pin === 'STEP' && v).length, samples: lich.samples.length, elfSha256: vet.elfSha256, engineSha256: vet.engineSha256, scheduleSha256: lich.sha256 };
+  step('Lịch bước do firmware mô phỏng phát trên engine của gói: số xung trên chân, số firmware trả lời và lệnh gửi đi khớp nhau; chạy lại ra đúng từng byte', report.firmware);
 
   // 6. Va chạm nằm giữa hai góc.
   const post1 = await make('Chốt đi ngang trụ', POST);

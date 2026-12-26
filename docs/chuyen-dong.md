@@ -9,7 +9,10 @@ CAD3D giữ khớp, giải tư thế và thử khối. Màn **Chuyển động**
 1. Mở mô hình trong **Thiết kế tham số**, bấm **Chuyển động**. Cụm không khai khớp thì màn nói là đứng yên, không phải lỗi.
 2. Kéo thanh góc, gõ góc, hoặc bấm **Chạy**. Số luôn ghi rõ là của góc nào. Số mờ đi là số cũ, đang chờ câu trả lời mới.
 3. **Tính hành trình** cho đồ thị, bảng và tệp CSV. Góc nào hỏng thì có nút đưa tới đúng góc đó.
-4. Đọc bảng **Đã kiểm tới đâu** trước khi tin. Năm dòng là năm việc khác nhau, dòng trên đạt không kéo dòng dưới đạt theo.
+4. **Kiểm va chạm cả đoạn** để biết giữa các góc có gì. Màn hiện tiến độ, dừng được, và khi xong thì nói từng cặp: lấn từ góc nào tới góc nào, chạm, hay đã chứng minh tách rời. Đổi mô hình giữa chừng thì kết quả cũ bị bỏ.
+5. Đọc bảng **Đã kiểm tới đâu** trước khi tin. Năm dòng là năm việc khác nhau, dòng trên đạt không kéo dòng dưới đạt theo.
+6. Duyệt trên trang CAD3D và lưu mốc ở trang **Tham số**. Cụm có khớp thì CAD3D quét cả hành trình trước, còn chỗ lấn hoặc quá giới hạn thì không cho duyệt.
+7. **Xuất hồ sơ hành trình** của mốc đã duyệt. Gõ tối đa 12 góc cần tệp STEP, cách nhau bằng dấu chấm phẩy.
 
 Kéo góc không đổi phiên bản, mốc hay việc duyệt. Đổi tham số, khớp, giới hạn hay khoảng góc thì phải duyệt lại.
 
@@ -97,6 +100,36 @@ Luôn gửi `contentHash` của lần `cad_open` gần nhất. Trả về `stale
 | `pathCoverage` | Biết tới đâu về đoạn nằm giữa các góc | |
 | `commandSource` | Góc do ai đưa ra | Trục thật đã quay |
 | `physicallyMeasured` | Luôn sai: chưa có phép đo nào trên vật thật | |
+
+Hai chỗ agent mới hay vấp:
+
+- Khớp trượt (`prismatic`): đường trục của `base` và `moving` phải trùng nhau, không chỉ cùng hướng. Lệch thì mô hình ra `placement_off`, kèm độ lệch để sửa.
+- `summary.probesAmongAsked` chỉ tính trên các góc đã hỏi. Muốn nói hành trình cả vòng thì hỏi cả vòng bằng `range`, đừng lấy từ bốn góc.
+
+## Agent hỏi cả đoạn thế nào
+
+`cad_motion_scan` nhận `project`, `contentHash`, `from`, `to`:
+
+```json
+{ "project": "…", "contentHash": "…", "from": 0, "to": 360, "waitSeconds": 20 }
+```
+
+`scan.state` còn là `waiting` hay `running` thì hỏi lại với `scan` là `scan.id`; khi đó `result` chưa có và chưa được kết luận gì. Xong rồi thì đọc theo thứ tự này:
+
+- `result.unproved.intervals` khác 0, hoặc `noPose`, `withoutSolid` không rỗng: **chưa chứng minh** cho đoạn này. Nói đúng như vậy, không nói là sạch.
+- `result.verdict` là cặp xấu nhất: `overlap` là lấn, `touching` là chạm chỗ chưa khai, `contact` là chỉ chạm trong vùng tiếp xúc đã khai, `clear` là tách rời.
+- `result.coverage` nói về cả khoảng của trục dẫn. Quét một đoạn ngắn thì luôn là `partial`, dù đoạn đó đã chứng minh xong.
+- Mỗi chỗ lấn có `witness`, là góc đã thấy lấn. `first` và `last` là hai cặp góc kẹp chỗ bắt đầu và chỗ hết lấn.
+
+Phép quét không sửa gì trong dự án.
+
+## Hồ sơ hành trình
+
+`cad_motion_export` với `revision`, `contentHash` của mốc và `steps` là các góc cần STEP. Gói có `poses.json` và `path.csv` ở từng độ, `scan.json`, và mỗi góc trong `steps` một tệp STEP. **Một tệp STEP chỉ giữ đúng một tư thế**; hành trình nằm ở bảng số.
+
+Bản nháp chưa duyệt, hoặc còn va chạm, thì chỉ xuất được với `"diagnostic": true`. Gói đó mang nhãn "CHẨN ĐOÁN, CHƯA ĐẠT", không có STEP, và màn **Kiểm hồ sơ** không bao giờ cho nó là đạt. Dùng để tìm lỗi, không bàn giao.
+
+Màn **Kiểm hồ sơ** giải lại mọi góc và quét lại từ đầu rồi mới kết luận. Sửa một số trong bảng, đổi chỗ hai STEP hay bỏ một góc, rồi khai lại mã băm cho khớp, đều bị bắt.
 
 ## Kết quả nói được gì
 
