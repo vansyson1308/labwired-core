@@ -139,7 +139,7 @@ function one(id) {
   paint($('pm-head'), p ? [p, shop().folder] : shop().readAt, () => {
     if (!p) return [h('p', {}, shop().readAt ? 'Không có mô hình này trong kho. ' : 'Đang đọc kho. ', h('a', { href: '#/tham-so', textContent: 'Xem danh sách' }), '.')];
     const [tone, say] = p.parametric.status === 'ready' || p.approval.status === 'approved' ? SIGNED[p.approval.status](p.approval) : ['notice', 'Chưa duyệt được: mô hình còn lỗi, xem dưới hình. Sửa xong mới duyệt trên trang CAD3D.'];
-    return h('section', { className: 'card' }, h('div', { className: 'row' }, h('h2', { textContent: p.name }), cadLink(p), h('button', { type: 'button', textContent: 'Đọc lại', onclick: () => send('/api/refresh') })),
+    return h('section', { className: 'card' }, h('div', { className: 'row' }, h('h2', { textContent: p.name }), cadLink(p), p.motion && link(`#/chuyen-dong/${p.id}`, 'Chuyển động', { id: 'pm-motion' }), h('button', { type: 'button', textContent: 'Đọc lại', onclick: () => send('/api/refresh') })),
       h('p', { className: tone, id: 'pm-approval', data: { approval: p.approval.status }, textContent: say }),
       shop().parametric.ok && p.parametric.status === 'ready' && p.approval.status !== 'approved' && h('div', { className: 'row' }, link(p.approval.page ?? p.page, 'Mở trang duyệt trong CAD3D', { id: 'pm-review', target: `cad-${p.id}`, rel: 'opener', className: 'button primary' }), h('span', { className: 'hint', textContent: 'Duyệt xong, trang này tự cập nhật.' })),
       h('dl', { className: 'facts' }, ...[['ID', p.id], ['Phiên bản', String(p.version)], ['Mã nội dung', p.contentHash], ['Kho', shop().folder]].flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { data: { fact: k } }, h('code', { textContent: v }))])));

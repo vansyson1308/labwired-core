@@ -55,6 +55,7 @@ jobs:
     outputs:
       cad_sha: ${{ steps.cad.outputs.sha }}
       tham_so: ${{ steps.cad.outputs.tham_so }}
+      dong_hoc: ${{ steps.cad.outputs.dong_hoc }}
       phep: ${{ steps.cad.outputs.phep }}
     defaults:
       run:
@@ -77,17 +78,20 @@ jobs:
           branches="$(git -C "$RUNNER_TEMP/cad3d.git" branch --contains "$sha" --format='%(refname:short)')" || { echo "::error::cad3d không có commit $sha"; exit 1; }
           [ -n "$branches" ] || { echo "::error::$sha không thuộc nhánh nào của cad3d"; exit 1; }
           echo "cad3d $sha, thuộc nhánh:"; echo "$branches"
-          # Commit chưa có hợp đồng thiết kế tham số thì hai job của phần đó không có mặt trong lượt
+          # Commit chưa có hợp đồng thiết kế tham số hay chuyển động thì các job của phần đó không có mặt trong lượt
           # chạy, và job trạng thái ghi là chưa thử. Không có gì để báo đạt.
           tham_so=false
           git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round8-contract.json" 2>/dev/null && tham_so=true
-          phep="$(jq -cn --argjson co "$tham_so" '
+          dong_hoc=false
+          git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round9-contract.json" 2>/dev/null && dong_hoc=true
+          phep="$(jq -cn --argjson co "$tham_so" --argjson dong "$dong_hoc" '
             [{phep: "driver", phong: "Phòng STEM 8"}, {phep: "design", phong: "Phòng STEM 8"},
              {phep: "ho-so", phong: "Phòng Ân'"'"'s 8"}, {phep: "doi-chu", phong: "Phòng Ân'"'"'s 8"},
              {phep: "cold", phong: "Phòng STEM 8"}, {phep: "clients", phong: "Phòng Ân'"'"'s 8"}]
-            + if $co then [{phep: "tham-so", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
-          echo "Thiết kế tham số trong commit này: $tham_so"
-          { echo "sha=$sha"; echo "tham_so=$tham_so"; echo "phep=$phep"; } >> "$GITHUB_OUTPUT"
+            + if $co then [{phep: "tham-so", phong: "Phòng Ân'"'"'s 8"}] else [] end
+            + if $dong then [{phep: "chuyen-dong", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
+          echo "Thiết kế tham số trong commit này: $tham_so. Chuyển động: $dong_hoc"
+          { echo "sha=$sha"; echo "tham_so=$tham_so"; echo "dong_hoc=$dong_hoc"; echo "phep=$phep"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -295,7 +299,7 @@ jobs:
     env:
       PHONG: ${{ matrix.phong }}
       PHEP: ${{ matrix.phep }}
-      SEED: ${{ github.run_id }}-${{ github.run_attempt }} # biến thể của tham-so: không ai biết trước, ghi trong nhật ký
+      SEED: ${{ github.run_id }}-${{ github.run_attempt }} # biến thể của tham-so và chuyen-dong: không ai biết trước, ghi trong nhật ký
     defaults:
       run:
         shell: pwsh
@@ -374,7 +378,7 @@ jobs:
       - name: Chạy phép thử
         if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; cổng giao vẫn cần mọi bước đạt
         run: |
-          $more = @{ clients = "$env:RUNNER_TEMP\cli"; cold = '30'; 'tham-so' = $env:SEED }[$env:PHEP]
+          $more = @{ clients = "$env:RUNNER_TEMP\cli"; cold = '30'; 'tham-so' = $env:SEED; 'chuyen-dong' = $env:SEED }[$env:PHEP]
           node "$env:RUNNER_TEMP\driver\apps\hardware-demo\e2e\$env:PHEP.mjs" $env:HS "$env:RUNNER_TEMP\kiem-thu" $more
       - name: Ứng dụng không hề thử gọi ra ngoài
         if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; cổng giao vẫn cần mọi bước đạt
@@ -403,6 +407,16 @@ jobs:
         with:
           name: hinh-hoc-cum-tham-so
           path: ${{ runner.temp }}/kiem-thu/hinh-hoc
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+      - name: Tư thế, CSV, STEP ở từng góc và đề của Lab, tách khỏi bộ cài
+        if: ${{ !cancelled() && matrix.phep == 'chuyen-dong' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dong-hoc-chua-kiem
+          path: ${{ runner.temp }}/kiem-thu/dong-hoc
           if-no-files-found: error
           overwrite: true
           retention-days: 30
@@ -443,9 +457,56 @@ jobs:
           overwrite: true
           retention-days: 30
 
+  kiem-dong-hoc:
+    name: kiểm động học bằng công thức riêng và Open CASCADE
+    needs: [engine, verify]
+    if: ${{ !cancelled() && needs.engine.outputs.dong_hoc == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/hardware-demo/dong-hoc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Open CASCADE đúng bản, đúng mã băm"
+        run: |
+          python="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 | sort -V | tail -1)"
+          "$python" -m venv "$RUNNER_TEMP/occ"
+          "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r ../cham-hinh/requirements.txt
+      - name: Tải câu trả lời, CSV và STEP mà máy Windows ghi lại
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n dong-hoc-chua-kiem -D "$RUNNER_TEMP/dong-hoc"
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n kiem-thu-chuyen-dong -D "$RUNNER_TEMP/kq/giao-dien" || echo "Không có ảnh giao diện và nhật ký"
+      - name: Từng tư thế, lời khai va chạm, CSV và STEP so với công thức của Mạch Lab
+        run: |
+          mkdir -p "$RUNNER_TEMP/kq"
+          "$RUNNER_TEMP/occ/bin/python" -I kiem.py bai "$RUNNER_TEMP/dong-hoc" --ghi "$RUNNER_TEMP/kq/kiem-dong-hoc.json" | tee "$RUNNER_TEMP/kq/kiem-dong-hoc.txt"
+      - name: Gom bằng chứng kèm chương trình kiểm lại, không có ứng dụng
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kq/chuong-trinh"
+          cp -r . "$RUNNER_TEMP/kq/chuong-trinh/dong-hoc"
+          cp -r ../cham-hinh "$RUNNER_TEMP/kq/chuong-trinh/cham-hinh"
+          [ -d "$RUNNER_TEMP/dong-hoc" ] && cp -r "$RUNNER_TEMP/dong-hoc" "$RUNNER_TEMP/kq/du-lieu"
+          find "$RUNNER_TEMP/kq" -name __pycache__ -prune -exec rm -r {} +
+          (cd "$RUNNER_TEMP/kq" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && wc -l SHA256SUMS)
+      - name: Kết quả kiểm, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bang-chung-dong-hoc
+          path: ${{ runner.temp }}/kq
+          overwrite: true
+          retention-days: 30
+
   trang-thai:
     name: trạng thái phân phối, không giao gì
-    needs: [engine, verify, cham-hinh]
+    needs: [engine, verify, cham-hinh, kiem-dong-hoc]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -463,11 +524,14 @@ jobs:
           VERIFY: ${{ needs.verify.result }}
           THAM_SO: ${{ needs.engine.outputs.tham_so }}
           CHAM: ${{ needs.cham-hinh.result }}
+          DONG_HOC: ${{ needs.engine.outputs.dong_hoc }}
+          KIEM: ${{ needs.kiem-dong-hoc.result }}
         run: |
           gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bao-cao-doi-chieu -D bao-cao || echo "Không có báo cáo đối chiếu"
           {
             echo "Lượt ${{ github.run_id }}, phép thử trên Windows Server: $VERIFY"
             [ "$THAM_SO" = true ] && echo "Thiết kế tham số, STEP chấm bằng Open CASCADE: $CHAM" || echo "Thiết kế tham số: CHƯA THỬ, cad3d đang ghim chưa có"
+            [ "$DONG_HOC" = true ] && echo "Chuyển động, kiểm bằng công thức riêng và Open CASCADE: $KIEM" || echo "Chuyển động: CHƯA THỬ, cad3d đang ghim chưa có"
             grep '\.zip$' bao-cao/SHA256SUMS || true
             jq -r '"labwired-core \(.labwired.sha)\ncad3d \(.cad3d.sha)\nCAD3D đủ khả năng vòng 7: \(.designContract.ok) \(.designContract.missing)"' bao-cao/release-manifest.json || true
             jq -r '"Đối chiếu tĩnh: \(.status)"' bao-cao/doi-chieu-tinh.json || true

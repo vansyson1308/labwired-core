@@ -24,17 +24,23 @@ export function paint(node, key, make) {
 /** Lần đọc kho mà trang đang hiện, gửi kèm mọi lệnh để ứng dụng biết trang có đang cũ không. */
 export const seen = { line: null };
 
-/** Gửi một lệnh tới ứng dụng. Hỏng thì hiện câu lỗi ở `wrong` và trả null. */
-export async function send(path, body = {}, headers = {}) {
+/** Gửi một lệnh tới ứng dụng; hỏng thì ném câu lỗi. */
+export async function request(path, body = {}, headers = {}) {
+  const raw = body instanceof Blob;
+  let answer;
+  let value;
+  try {
+    answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), headers: { ...(seen.line && { 'x-kho': seen.line }), ...(raw && { 'x-ten-tep': encodeURIComponent(body.name ?? '') }), ...headers } });
+    value = await answer.json();
+  } catch { throw new Error('Không gửi được tới ứng dụng.'); }
+  if (!answer.ok) throw new Error(value.error);
+  return value;
+}
+/** Như trên, nhưng hiện câu lỗi ở `wrong` và trả null. */
+export async function send(path, body, headers) {
   const wrong = $('wrong');
   wrong.hidden = true;
-  try {
-    const raw = body instanceof Blob;
-    const answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), headers: { ...(seen.line && { 'x-kho': seen.line }), ...(raw && { 'x-ten-tep': encodeURIComponent(body.name ?? '') }), ...headers } });
-    const value = await answer.json();
-    if (answer.ok) return value;
-    wrong.textContent = value.error;
-  } catch { wrong.textContent = 'Không gửi được tới ứng dụng.'; }
+  try { return await request(path, body, headers); } catch (error) { wrong.textContent = error.message; }
   wrong.hidden = false;
   return null;
 }

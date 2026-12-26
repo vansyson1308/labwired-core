@@ -138,7 +138,7 @@ export const lastError = (notes, where, code) => notes.put({ error: { where, cod
 
 /**
  * Từng dòng của báo cáo: [tên, sắc thái, câu].
- * @param {object} d `installed()`, `intact`, `way`, `app` ('open'|'closed'), `parts`, `config`, `test`, `write`, `loaded`, `trace`, `store`, `error`
+ * @param {object} d `installed()`, `intact`, `way`, `app` ('open'|'closed'), `parts`, `config`, `test`, `write`, `loaded`, `trace`, `motion`, `store`, `error`
  */
 export function rows(d) {
   const from = {
@@ -167,6 +167,7 @@ export function rows(d) {
     ['Gói tự khai', ...declared],
     ['Tệp của bản cài', { yes: 'good', no: 'bad' }[d.intact] ?? '', { yes: 'Còn nguyên từng byte', no: 'THIẾU hoặc ĐÃ ĐỔI', checking: 'Đang so' }[d.intact] ?? UNKNOWN],
     ['Đối chiếu trace', { yes: 'good', no: 'bad' }[d.trace] ?? '', { yes: 'Làm được. Đã thử hồ sơ mẫu với đúng trace và với trace sai một byte', no: 'plate-studio của bản này KHÔNG đối chiếu được trace' }[d.trace] ?? 'Chưa thử'],
+    ['Chuyển động', { yes: 'good', partial: 'bad' }[d.motion] ?? '', { yes: 'CAD3D của bản này có hsa.motion/v1', partial: 'CAD3D của bản này khai chuyển động nhưng thiếu phần cần dùng', no: 'CAD3D của bản này chưa có chuyển động. Đây không phải lỗi: thiết kế đứng yên dùng như thường' }[d.motion] ?? 'Chưa đọc được kho'],
     ['Client đã chọn', '', client ?? 'Chưa chọn'],
     ['1. Ứng dụng đã mở', d.app === 'open' ? 'good' : '', { open: 'Đang mở', other: 'Đang mở, nhưng là một bản khác' }[d.app] ?? 'Không mở'],
     ['2. Cấu hình client', ...config],
@@ -187,6 +188,9 @@ export function configOf(seen) {
   const all = Object.values(seen.servers).map((s) => s.status);
   return { status: ['same', 'none'].find((s) => all.every((a) => a === s)) ?? (all.includes('unknown') ? 'unknown' : 'other'), at: seen.at };
 }
+
+/** Lời CAD3D đang chạy khai về chuyển động, một chữ; null là chưa đọc được. */
+export const motionOf = (m) => (!m ? null : m.ok ? 'yes' : m.there ? 'partial' : 'no');
 
 /** Phần sống trong ứng dụng đang mở. */
 export class Diagnosis extends EventEmitter {
@@ -253,7 +257,7 @@ export class Diagnosis extends EventEmitter {
     const writes = Object.entries(lastWrites(this.workshop.projects)).map(([client, w]) => ({ client, at: w.at })).sort((a, b) => (a.at < b.at ? 1 : -1));
     return {
       ...this.install, at: this.at ?? new Date().toISOString(), way, app: 'open', parts: { lab: parts.lab.status, store: parts.store.status }, intact: { ready: 'yes', waiting: 'checking', starting: 'checking', source: null }[parts.files.status] ?? (parts.files.status ? 'no' : null),
-      config, test: kept.test ?? null, write: writes[0] ?? null, loaded: this.#loaded, trace: this.#trace, store: this.store, error: kept.error ?? null,
+      config, test: kept.test ?? null, write: writes[0] ?? null, loaded: this.#loaded, motion: motionOf(this.workshop.motion), trace: this.#trace, store: this.store, error: kept.error ?? null,
     };
   }
   /** Chưa chạy lần nào thì trang chưa có gì để hiện. */

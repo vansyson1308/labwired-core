@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-// TEST ONLY. Máy chủ giả đứng chỗ cad3d-mcp để thử màn "Thiết kế tham số" trước khi có CAD3D thật.
+// TEST ONLY. Máy chủ giả đứng chỗ cad3d-mcp để thử màn "Thiết kế tham số" và "Chuyển động" trước khi có CAD3D thật.
 // Không nằm trong gói, không dựng hình, không kiểm gì. Đạt với nó KHÔNG nói gì về CAD3D: hình học,
 // duyệt và xuất thật chỉ được thử trong e2e với đúng commit của cad3d.
 //
@@ -30,10 +30,29 @@ const web = createServer((req, res) => res.setHeader('content-type', 'applicatio
 await new Promise((done) => { web.listen(0, '127.0.0.1', done); });
 const url = `http://127.0.0.1:${web.address().port}/`;
 
-const TOOLS = ['cad_apply', 'cad_capabilities', 'cad_compare', 'cad_create_digit', 'cad_create_lightdock', 'cad_create_model', 'cad_create_plate', 'cad_digit_frame', 'cad_evaluate', 'cad_export_verified', 'cad_import_light_trace', 'cad_import_segment_trace', 'cad_light_frame', 'cad_list_projects', 'cad_open', 'cad_preview', 'cad_propose', 'cad_save_revision', 'cad_search', 'cad_undo'];
+const TOOLS = ['cad_apply', 'cad_capabilities', 'cad_compare', 'cad_create_digit', 'cad_create_lightdock', 'cad_create_model', 'cad_create_plate', 'cad_digit_frame', 'cad_evaluate', 'cad_export_verified', 'cad_import_light_trace', 'cad_import_segment_trace', 'cad_light_frame', 'cad_list_projects', 'cad_motion_path', 'cad_motion_pose', 'cad_motion_sweep', 'cad_open', 'cad_preview', 'cad_propose', 'cad_save_revision', 'cad_search', 'cad_undo'];
+const can = (t) => (t === 'cad_create_model' ? read().kinds?.length : !t.startsWith('cad_motion') || read().kinds?.some((k) => k.motion));
 const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
+/**
+ * Tư thế GIẢ: ba phép nhân vô nghĩa, cố ý không giống cơ cấu nào, để không ai lấy làm bằng chứng động học.
+ * `motion` trong gia.json chỉnh được: `slow` chờ bao lâu, `wrongAngle`/`wrongModel` trả nhầm, `unsolved` góc nào chưa giải.
+ */
+const fakePose = (p, angle) => ({ angle: p.fake?.wrongAngle ? angle + 1 : angle, contentHash: p.fake?.wrongModel ? 'f'.repeat(64) : p.contentHash, revision: 'draft', solver: 'gia', residualMm: 0,
+  probes: p.motion.probes.map((x, i) => ({ id: x.id, title: x.title, at: [angle / 10 + i, i - angle / 20, 5] })),
+  limits: [{ joint: 's', title: 'Con trượt', value: angle / 10, min: 0, max: 30, unit: 'mm', ok: angle / 10 <= 30 }],
+  contacts: angle === 90 ? [{ between: ['p', 'q'], state: 'overlap' }] : [],
+  states: { kinematicSolved: !p.fake?.unsolved?.includes(angle), geometryVerified: true, pathCoverage: 'none', commandSource: 'test', physicallyMeasured: false }, warnings: [], notChecked: ['Lực và ma sát'] });
+const moving = async ({ project, contentHash }) => {
+  const p = answers.cad_open({ project });
+  if (p.fake?.slow) await new Promise((done) => { setTimeout(done, p.fake.slow); });
+  if (p.contentHash !== contentHash) refuse('conflict', 'Mô hình đã đổi.');
+  return p;
+};
 const answers = {
-  cad_capabilities: () => ({ workbench: { url, ...(read().kinds?.length && { modelUrl: `${url}model.html` }) }, tools: TOOLS.filter((t) => t !== 'cad_create_model' || read().kinds?.length).map((name) => ({ name })), projectKinds: [{ kind: 'plate' }, ...(read().kinds ?? [])], workspace: { id: place }, dataFolder: dir, exportsFolder: join(dir, 'exports'), segmentTrace: { version: 1 }, lightTrace: { version: 1 }, contract: { schema: 'hsa.plate-approval/v1', version: 1, fieldOrigins: true, approvalInWorkbench: true, exportsApprovedOnly: true, linkedDrawing: true, imports: [] } }),
+  cad_motion_pose: async (a) => fakePose(await moving(a), a.angle),
+  cad_motion_path: async (a) => { const p = await moving(a); return { poses: a.angles.map((g) => fakePose(p, g)) }; },
+  cad_motion_sweep: async (a) => { const p = await moving(a); return { contentHash: p.contentHash, from: a.from, to: a.to, pathCoverage: 'sampled', unverifiedIntervals: 3, pairs: [{ between: ['p', 'q'], state: 'overlap', intervals: [[88, 92]], witness: 90 }], ...p.fake?.sweep }; },
+  cad_capabilities: () => ({ workbench: { url, ...(read().kinds?.length && { modelUrl: `${url}model.html` }) }, tools: TOOLS.filter(can).map((name) => ({ name })), projectKinds: [{ kind: 'plate' }, ...(read().kinds ?? [])], workspace: { id: place }, dataFolder: dir, exportsFolder: join(dir, 'exports'), segmentTrace: { version: 1 }, lightTrace: { version: 1 }, contract: { schema: 'hsa.plate-approval/v1', version: 1, fieldOrigins: true, approvalInWorkbench: true, exportsApprovedOnly: true, linkedDrawing: true, imports: [] } }),
   cad_list_projects: () => ({ projects: read().projects.map(({ project, kind, name, version, contentHash }) => ({ project, kind, name, version, contentHash })) }),
   cad_open: ({ project }) => { const p = read().projects.find((x) => x.project === project) ?? refuse('notFound', 'Không có dự án này.'); return { savedAt: '2026-12-26T00:00:00Z', revisions: [], exports: [], recentChanges: [], ...p, approval: p.approval && { ...p.approval, page: `${url}model.html#project=${project}&approve=draft` } }; },
   cad_preview: ({ project }) => ({ contentHash: answers.cad_open({ project }).contentHash, image: true }),
@@ -49,9 +68,9 @@ const answers = {
 };
 const server = new Server({ name: 'cad3d-gia-TEST-ONLY', version: '0' }, { capabilities: { tools: {} } });
 server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: TOOLS.map((name) => ({ name, inputSchema: { type: 'object' } })) }));
-server.setRequestHandler(CallToolRequestSchema, ({ params: { name, arguments: args = {} } }) => {
+server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, arguments: args = {} } }) => {
   try {
-    const value = (answers[name] ?? (() => refuse('fake', 'Máy chủ giả không có việc này.')))(args);
+    const value = await (answers[name] ?? (() => refuse('fake', 'Máy chủ giả không có việc này.')))(args);
     return { content: [{ type: 'text', text: JSON.stringify(value) }, ...(value.image ? [{ type: 'image', mimeType: 'image/png', data: PNG.toString('base64') }] : [])] };
   } catch (error) { return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: { code: error.code ?? 'crash', message: error.message } }) }] }; }
 });

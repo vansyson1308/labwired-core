@@ -133,3 +133,23 @@ textarea { width: 100%; padding: 0.6rem 0.8rem; border: 1.5px solid var(--night-
 #parametric-list { display: grid; gap: 0.7rem; min-width: 0; } #pm-revision-name { width: auto; }
 #pm-parameter-list th:nth-child(2), #pm-bom th:nth-child(2), #pm-occurrences th:is(:nth-child(3), :nth-child(4), :nth-child(5)) { text-align: right; } #pm-parameter-list .bad { font-weight: 400; }
 body[data-stale="true"] :is(#parametrics, #parametric) { opacity: 0.6; }
+
+/* Chuyển động */
+input[type="range"] { padding: 0; border: 0; background: none; accent-color: var(--night); }
+#mo-angle { width: 8rem; } select { min-height: 42px; padding: 0.45rem 0.6rem; border: 1.5px solid var(--night-soft); border-radius: 8px; background: var(--surface); color: var(--night); font: inherit; }
+#mo-pose[data-fresh="false"] :is(table, ul) { opacity: 0.45; }
+.curves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 1rem; }
+.curve { --axis-0: #257de0; --axis-1: #f47230; --axis-2: #00b894; margin: 0; min-width: 0; }
+.curve figcaption { font-weight: 700; }
+.cv-0 { --c: var(--axis-0); } .cv-1 { --c: var(--axis-1); } .cv-2 { --c: var(--axis-2); }
+.cv-legend { display: flex; gap: 1rem; list-style: none; color: var(--ink-2); font-size: 0.9rem; }
+.cv-legend li::before { content: ""; display: inline-block; width: 16px; height: 0; border-top: 3px solid var(--c); margin-right: 0.4rem; vertical-align: middle; }
+.cv-plot { position: relative; } .cv-plot svg { display: block; width: 100%; height: auto; cursor: crosshair; }
+.cv-plot text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; } .cv-plot .cv-end { fill: var(--ink); font-weight: 700; }
+.cv-grid line { stroke: var(--line); stroke-width: 1; }
+.cv-line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; }
+.cv-cross { stroke: var(--ink-2); stroke-width: 1; } .cv-fault { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.cv-band { fill: var(--bad); opacity: 0.12; }
+.cv-now line { stroke: var(--night); stroke-width: 1.5; } .cv-now circle { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
+.cv-tip { position: absolute; top: 0; padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 0.88rem; pointer-events: none; font-variant-numeric: tabular-nums; }
+#mo-table { max-height: 24rem; }
