@@ -3,7 +3,8 @@
 
 Coi mỗi khớp là một cạnh giữa hai chi tiết, mọi chi tiết đứng yên cùng trục dẫn là một nút gốc. Chi tiết có phần
 trong chỗ đứng của đầu công tác khi có một đường đi từ gốc tới đầu công tác qua nó mà không qua nút nào hai lần.
-Mọi chi tiết chuyển động khác là CHƯA CHẤM: không có đường mục tiêu nào cho chúng.
+Mọi chi tiết chuyển động khác là CHƯA CHẤM: không có đường mục tiêu nào cho chúng. Đó là mức ít nhất phải kể: một đầu
+ra phụ cưỡi trên con trượt chính cũng có một đường như vậy mà không đưa đầu công tác đi, nên báo cáo được kể thêm nó.
 """
 
 
@@ -22,18 +23,29 @@ def _noi(khop):
     return ke
 
 
-def pham_vi(mo_hinh, dau, khung):
-    """@returns mục scope mà hsa.path-integration/v3 phải có cho mô hình này"""
-    m = mo_hinh["motion"]
-    khop = m["joints"]
+def _dung_yen(m):
     dung = set(m["ground"])
-    cung = _noi({k: j for k, j in khop.items() if j["type"] == "fixed"})
+    cung = _noi({k: j for k, j in m["joints"].items() if j["type"] == "fixed"})
     cho = list(dung)
     while cho:
         for b in cung.get(cho.pop(), ()):
             if b not in dung:
                 dung.add(b)
                 cho.append(b)
+    return dung
+
+
+def chuyen_dong(mo_hinh):
+    """Mọi chi tiết có khớp mà không đứng yên cùng nền và không phải trục dẫn."""
+    m = mo_hinh["motion"]
+    return {x for j in m["joints"].values() for x in _hai_ben(j)} - _dung_yen(m) - {m["joints"][m["driver"]["joint"]]["moving"]["on"]}
+
+
+def pham_vi(mo_hinh, dau, khung):
+    """@returns mục scope mà hsa.path-integration/v3 phải có cho mô hình này"""
+    m = mo_hinh["motion"]
+    khop = m["joints"]
+    dung = _dung_yen(m)
     truc = khop[m["driver"]["joint"]]["moving"]["on"]
     goc = dung | {truc}
     ke = _noi(khop)

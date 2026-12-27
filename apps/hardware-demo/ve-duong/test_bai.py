@@ -158,6 +158,17 @@ class ThuBai(unittest.TestCase):
         """Con trượt thứ hai chuyển động mà không có phần nào trong chỗ đứng của đầu bút: phải bị nêu tên."""
         self.assertEqual(KY["scope"], {"tool": "dau", "frame": "khung", "notJudged": ["tay_phu"], "unverifiedJoints": ["day", "day_phu", "ray", "ray_phu", "turn"], "machine": "NOT_JUDGED"})
 
+    def test_ke_them_chi_tiet_chua_cham(self):
+        """Kể thêm chi tiết chuyển động có thật thì được; kể thiếu, kể hai lần, kể chi tiết đứng yên hay không có thì không."""
+        chay, *tep, bao = lam_tich()
+        dong = sorted(bai.pham_vi.chuyen_dong(json.loads(GOI["project.json"])["model"]))
+        self.assertIn("tay_phu", dong)
+        self.assertGreater(len(dong), 1)
+        for ds, sach in ((dong, True), ([], False), (dong[:1] * 2, False), (["tay_phu", "khung"], False), (["tay_phu", "ma"], False)):
+            with self.subTest(ds):
+                _, loi = ca_chuoi(chay, *pv.goi(lambda d: d["scope"].update(notJudged=ds), pv.TICH, *tep), bao)
+                self.assertEqual("scope.notJudged" not in " ".join(loi), sach, loi)
+
     def test_ghim(self):
         with tempfile.TemporaryDirectory() as noi:
             g = Path(noi) / "ghim"

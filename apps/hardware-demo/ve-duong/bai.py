@@ -170,11 +170,14 @@ def so_tich_hop(t, can, chu, trace, cau_hinh, bao, k, goi):
         if not dung:
             ra.append(f"tích hợp: {duong} là {json.dumps(thay, ensure_ascii=False)}, phải là {json.dumps(phai, ensure_ascii=False)}")
 
+    dong = pham_vi.chuyen_dong(json.loads(goi["project.json"])["model"])
     bang("schema", d.get("schema"), TICH_HOP)
     bang("physicallyMeasured", d.get("physicallyMeasured"), False)
     for phan, muc in can.items():
         for ten, v in muc.items():
             co = (d.get(phan) or {}).get(ten)
+            if (phan, ten) == ("scope", "notJudged") and isinstance(co, list) and set(v) <= set(co) <= dong and len(set(co)) == len(co):
+                continue  # kể thêm chi tiết chuyển động có thật là nói ít đi, không phải nói quá
             bang(f"{phan}.{ten}", sorted(co) if isinstance(v, list) and isinstance(co, list) else co, v)
     khai, tr = json.loads(trace)["source"], d["traces"]
     bang("traces.length", len(tr), 1)
