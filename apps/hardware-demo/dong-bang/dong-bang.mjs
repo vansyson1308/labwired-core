@@ -17,11 +17,12 @@
 // Công cụ này không có cách nào ghi OWNER_CONNECTED hay FROZEN. Hai ô đó là của chủ dự án.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { crc32, inflateRawSync } from 'node:zlib';
 
 export const SCHEMA = 'hardware-studio.freeze-manifest/v1';
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
@@ -176,7 +177,31 @@ export function notAllowed(name, b) {
   return SECRET.test(b.toString('utf8')) ? `${name}: có chuỗi giống bí mật` : null;
 }
 
-const unzipped = (zip) => String(execFileSync('unzip', ['-Z1', zip], { maxBuffer: 1 << 26 })).split('\n').filter((n) => n && !n.endsWith('/'));
+/** Tên và byte của từng tệp trong một ZIP mà `keep` nhận. Tự đọc, vì Windows không có `unzip`. Sai một byte là lỗi. */
+export function* unzipped(zip, keep) {
+  const no = (say) => { throw new Error(`ZIP hỏng: ${say}`); };
+  let end = zip.length - 22;
+  while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end -= 1;
+  if (end < 0) no('không có mục lục');
+  let [left, at] = [zip.readUInt16LE(end + 10), zip.readUInt32LE(end + 16)];
+  if (left === 0xffff || at === 0xffffffff) no('dạng ZIP64 chưa được hỗ trợ');
+  for (; left > 0; left -= 1) {
+    if (zip.readUInt32LE(at) !== 0x02014b50) no('mục lục đứt giữa chừng');
+    const [method, crc, packed, size] = [zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 16), zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 24)];
+    const [name, extra, note, from] = [zip.readUInt16LE(at + 28), zip.readUInt16LE(at + 30), zip.readUInt16LE(at + 32), zip.readUInt32LE(at + 42)];
+    const path = zip.toString('utf8', at + 46, at + 46 + name).replaceAll('\\', '/');
+    at += 46 + name + extra + note;
+    if (path.endsWith('/') || !keep(path)) continue;
+    if (path.startsWith('/') || /^[A-Za-z]:|(^|\/)\.\.(\/|$)/.test(path)) no(`tên ${path} trỏ ra ngoài`);
+    if ([packed, size, from].includes(0xffffffff)) no('dạng ZIP64 chưa được hỗ trợ');
+    if (size > MOST) continue; // còn nguyên trong artifact, và mã băm của cả artifact đã ghi trong bản kê
+    const data = from + 30 + zip.readUInt16LE(from + 26) + zip.readUInt16LE(from + 28);
+    const raw = zip.subarray(data, data + packed);
+    const b = method === 8 ? inflateRawSync(raw, { maxOutputLength: MOST + 1 }) : method === 0 ? raw : no(`${path} nén kiểu ${method}`);
+    if (b.length !== size || crc32(b) !== crc) no(`${path} không đúng CRC`);
+    yield [path, b];
+  }
+}
 /** Tệp nhỏ trong các artifact đã tải, sau khi ZIP khớp mã băm mà GitHub ghi. */
 export function evidence(dir, artifacts) {
   const files = {};
@@ -185,11 +210,10 @@ export function evidence(dir, artifacts) {
     const zip = join(dir, `${name}.zip`);
     const want = artifacts.find((a) => a.name === name)?.sha256;
     if (!existsSync(zip)) { wrong.push(`${name}.zip: không có trong ${dir}`); continue; }
-    const got = sha256(readFileSync(zip));
+    const whole = readFileSync(zip);
+    const got = sha256(whole);
     if (got !== want) { wrong.push(`${name}.zip: mã ${got}, GitHub ghi ${want}`); continue; }
-    for (const inside of unzipped(zip).filter((n) => keep.test(n))) {
-      const b = execFileSync('unzip', ['-p', zip, inside.replace(/[[\]*?\\]/g, '\\$&')], { maxBuffer: 1 << 28 });
-      if (b.length > MOST) continue; // còn nguyên trong artifact; mã băm của cả artifact đã ghi ở trên
+    for (const [inside, b] of unzipped(whole, (n) => keep.test(n))) {
       const no = notAllowed(`${name}/${inside}`, b);
       if (no) wrong.push(no); else files[`bang-chung/${name}/${inside}`] = b;
     }
@@ -285,7 +309,11 @@ export function swapEach(dir, sources) {
     const top = mkdtempSync(join(tmpdir(), 'dong-bang-'));
     try {
       const copy = join(top, 'goi');
-      cpSync(dir, copy, { recursive: true });
+      for (const f of readdirSync(dir, { recursive: true, withFileTypes: true }).filter((x) => x.isFile())) {
+        const to = join(copy, relative(dir, join(f.parentPath, f.name)));
+        mkdirSync(dirname(to), { recursive: true });
+        writeFileSync(to, readFileSync(join(f.parentPath, f.name)));
+      }
       const m = JSON.parse(readFileSync(join(copy, 'freeze-manifest.json'), 'utf8'));
       change(m, '0'.repeat(64));
       const b = `${JSON.stringify(m, null, 1)}\n`;

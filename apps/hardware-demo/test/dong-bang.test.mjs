@@ -7,7 +7,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { KEEP, LAYERS, NEED, blockers, check, notAllowed, swapEach, write } from '../dong-bang/dong-bang.mjs';
+import { rezip } from '../e2e/mo-hinh.mjs';
+import { KEEP, LAYERS, NEED, blockers, check, notAllowed, swapEach, unzipped, write } from '../dong-bang/dong-bang.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'dong-bang-Ân 8-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -34,10 +35,8 @@ const zips = join(root, 'zip');
 mkdirSync(zips);
 const digests = {};
 for (const name of Object.keys(KEEP)) {
-  const dir = join(root, 'nguon', name);
   const small = name === 'bang-chung-bai-ve' ? 'cham-bai-ve.json' : name === 'bao-cao-doi-chieu' ? 'release-manifest.json' : 'ket-qua.json';
-  put(dir, { [small]: `{"cua":"${name}"}\n`, 'lon.bin': 'không giữ lại' });
-  execFileSync('python3', ['-I', '-c', 'import sys,zipfile,pathlib\nd=pathlib.Path(sys.argv[1])\nz=zipfile.ZipFile(sys.argv[2],"w")\n[z.write(p,p.relative_to(d)) for p in sorted(d.rglob("*")) if p.is_file()]\nz.close()', dir, join(zips, `${name}.zip`)]);
+  writeFileSync(join(zips, `${name}.zip`), rezip([[small, Buffer.from(`{"cua":"${name}"}\n`)], ['lon.bin', Buffer.from('không giữ lại')]]));
   digests[name] = sha(readFileSync(join(zips, `${name}.zip`)));
 }
 const world = () => {
@@ -110,4 +109,14 @@ test('chưa có lượt AI mù, hoặc lượt đó của cặp khác, thì BLOC
 test('gói không nhận chương trình, gói nén hay chuỗi giống bí mật', () => {
   for (const b of ['MZ\x90', 'PK\x03\x04', `{"a":"ghp_${'a'.repeat(36)}"}`, `https://x/y?sig=abc`]) assert.ok(notAllowed('t', Buffer.from(b, 'latin1')), b);
   assert.equal(notAllowed('t', Buffer.from('{"a":1}')), null);
+});
+test('đọc ZIP: đúng byte, chỉ tệp được giữ; sai CRC, cụt hay trỏ ra ngoài là lỗi', () => {
+  const zip = rezip([['thư mục/kq.json', Buffer.from('{"a":1}')], ['app.exe', Buffer.from('MZ')]]);
+  const keep = (n) => n.endsWith('.json');
+  assert.deepEqual([...unzipped(zip, keep)].map(([n, b]) => [n, String(b)]), [['thư mục/kq.json', '{"a":1}']]);
+  const bent = Buffer.from(zip);
+  bent[bent.indexOf(Buffer.from('PK\x01\x02', 'latin1')) + 16] ^= 1;
+  assert.throws(() => [...unzipped(bent, keep)], /CRC/);
+  assert.throws(() => [...unzipped(zip.subarray(0, 40), keep)], /mục lục/);
+  for (const name of ['../kq.json', '/kq.json', 'C:/kq.json', 'a\\..\\kq.json']) assert.throws(() => [...unzipped(rezip([[name, Buffer.from('{}')]]), keep)], /trỏ ra ngoài/, name);
 });
