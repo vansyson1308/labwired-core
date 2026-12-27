@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { movingOf, readScope, scopeBroken, scopeOf, scopeSays } from '../truc/pham-vi.js';
+import { movingOf, probesOf, readScope, scopeBroken, scopeOf, scopeSays } from '../truc/pham-vi.js';
 
 const slide = (a, b) => ({ type: 'prismatic', base: { on: a }, moving: { on: b } });
 const cam = (a, b) => ({ type: 'cam_roller', cam: { on: a }, roller: { on: b } });
@@ -29,7 +29,7 @@ describe('tính từ mô hình', () => {
 
 describe('lời của CAD3D', () => {
   const own = scopeOf(model({ ray2: slide('khung', 'co'), day2: cam('truc', 'co') }), of);
-  const told = (change = {}) => ({ schema: 'hsa.scope/v1', contentHash: 'c'.repeat(64), judged: of, notJudged: [{ part: 'co', probes: ['la'] }], support: own.unverifiedJoints.map((joint) => ({ joint, type: 'x', apartMm: joint === 'ray' ? 12.34 : 0, status: 'UNVERIFIED' })), assumptions: [{ code: 'ideal_return', joints: ['day'] }], machine: 'NOT_JUDGED', ...change });
+  const told = (change = {}) => ({ schema: 'hsa.scope/v1', contentHash: 'c'.repeat(64), judged: of, notJudged: [{ part: 'co', probes: ['la'] }], otherProbes: [], support: own.unverifiedJoints.map((joint) => ({ joint, type: 'x', apartMm: joint === 'ray' ? 12.34 : 0, status: 'UNVERIFIED' })), assumptions: [{ code: 'ideal_return', joints: ['day'] }], machine: 'NOT_JUDGED', ...change });
   const ask = { contentHash: 'c'.repeat(64), ...of, own };
   test('khớp thì đọc được, và câu nói ra nêu đủ', () => {
     const s = readScope(told(), ask);
@@ -58,6 +58,15 @@ describe('lời của CAD3D', () => {
     for (const [why, change] of Object.entries({
       'không ở bên nào': { chain: ['truot'] }, 'ở cả hai bên': { chain: ['but', 'co', 'truot'] }, 'chi tiết không có thật': { chain: ['but', 'co', 'truot'], notJudged: [{ part: 'ma', probes: [] }] }, 'thiếu chain': { chain: undefined },
     })) assert.throws(() => readScope(told(change), { ...ask, ...mine }), { code: 'bad-scope' }, why);
+  });
+  test('đầu đo nằm trên chi tiết đưa đầu công tác đi: phải được kể đủ và nói ra', () => {
+    const m = model({ ray2: slide('khung', 'co'), day2: cam('truc', 'co') }, { dau: { on: 'but' }, khuyu: { on: 'truot' }, la: { on: 'co' }, yen: { on: 'khung' } });
+    const mine = { ...ask, own: scopeOf(m, of), moving: movingOf(m), probes: probesOf(m) };
+    const say = (otherProbes) => readScope(told({ chain: ['truc', 'truot', 'but'], otherProbes }), mine);
+    const s = say([{ probe: 'khuyu', part: 'truot' }]);
+    assert.deepEqual(s.watched, [{ probe: 'khuyu', part: 'truot' }]);
+    assert.match(scopeSays(s).join('\n'), /Đầu đo CHƯA CHẤM.*khuyu \(trên truot\)/);
+    for (const wrong of [[], undefined, [{ probe: 'khuyu', part: 'but' }], [{ probe: 'khuyu', part: 'truot' }, { probe: 'dau', part: 'but' }]]) assert.throws(() => say(wrong), { code: 'bad-scope' });
   });
   test('điều mặc nhận có mã lạ được nêu ra, không bị bỏ', () => {
     const say = (assumptions) => scopeSays(readScope(told({ assumptions }), ask)).join('\n');

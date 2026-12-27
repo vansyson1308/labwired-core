@@ -162,6 +162,26 @@ await trial(async () => {
   assert.deepEqual([after.contentHash, after.version, after.revisions.length, Boolean(after.draft.model.parts.truot_phu)], [seen.contentHash, seen.version, 1, true]);
   step('Tổng hợp lại bị từ chối có nêu từng phần sẽ mất; bản nháp và mốc còn nguyên', { code, sha256: sha256(lost) });
 
+  // 8. Ca khó thấy: con trượt phụ cưỡi trên con trượt của đầu chính, thêm một đầu đo trên chính con trượt đó. Tự tính từ
+  // khớp thì tưởng cả hai có phần đưa đầu công tác đi; trang vẫn phải nêu tên chúng, nhờ danh sách của CAD3D.
+  const slide = after.draft.model.occurrences.slide_x.place.find((s) => s.translate).translate;
+  const guide = after.draft.model.motion.joints.guide_phu;
+  const rides = { 'motion.joints.guide_phu': { ...guide, base: { ...guide.base, on: 'slide_x', origin: [x, 0, 103].map((v, k) => v - slide[k]) } }, 'motion.probes.khuyu': { title: 'Khuỷu trên con trượt chính', on: 'slide_x', in: 'khung' } };
+  const q = await one.call('cad_propose', { project, version: after.version, set: rides, label: 'đầu ra phụ cưỡi trên con trượt chính' });
+  await one.call('cad_apply', { project, proposal: q.proposal, version: q.baseVersion });
+  const riding = await now(project);
+  assert.ok(!scopeOf(riding.draft.model, TARGET).notJudged.includes('truot_phu'), 'Ca này phải là ca mà riêng sơ đồ khớp không thấy được');
+  assert.ok(riding.scope.notJudged.some((n) => n.part === 'truot_phu'), 'CAD3D không nêu đầu phụ cưỡi trên con trượt chính');
+  assert.deepEqual(riding.scope.otherProbes, [{ probe: 'khuyu', part: 'slide_x' }]);
+  await page.goto(`http://127.0.0.1:${app.port}/#/tham-so/${project}`);
+  await until('trang đọc bản mới', async () => { const w = (await stateOf(app.port)).workshop.projects.find((v) => v.id === project)?.wanted; return w?.scope?.watched?.length === 1 && w; });
+  await page.locator('#pm-outside [data-probe=khuyu]').waitFor({ timeout: 20000 });
+  assert.match(await page.locator('#pm-outside [data-part=truot_phu]').innerText(), /CHƯA CHẤM: Con trượt phụ/);
+  assert.match(await page.locator('#pm-outside [data-probe=khuyu]').innerText(), /CHƯA CHẤM: đầu đo Khuỷu trên con trượt chính/);
+  assert.equal(await page.getByText('CAD3D kể phạm vi không khớp mô hình').count(), 0);
+  await page.locator('#pm-outside').screenshot({ path: join(out, 'cuoi-tren-con-truot-chinh.png') });
+  step('Đầu phụ cưỡi trên con trượt chính và đầu đo trên con trượt đó vẫn được nêu là chưa chấm');
+
   await lab.close();
   await one.close();
   await page.goto(`http://127.0.0.1:${app.port}/#/ban-dang-chay`);

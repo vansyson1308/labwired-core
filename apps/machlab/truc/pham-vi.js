@@ -60,6 +60,9 @@ export function scopeApart(told, own, moving = null) {
   return own.notJudged.every((p) => has.has(p)) && (!moving || told.notJudged.every((p) => moving.includes(p))) ? null : 'notJudged';
 }
 
+/** Mọi đầu đo của mô hình và chi tiết nó nằm trên. */
+export const probesOf = (model) => Object.entries(model.motion.probes ?? {}).map(([probe, p]) => ({ probe, part: p.on }));
+
 /** Mọi chi tiết chuyển động của mô hình: không đứng yên cùng nền và không phải trục dẫn. */
 export function movingOf(model) {
   const { still, shaft } = standing(model);
@@ -68,8 +71,8 @@ export function movingOf(model) {
 
 /**
  * @param told hsa.scope/v1 nguyên văn từ CAD3D
- * @param of {contentHash, tool, frame, own, moving} của chính cơ cấu và đường mục tiêu đang chấm. `own` là scopeOf và `moving` là movingOf của mô hình đó, để đối
- * @returns {{sheet: object, support: object[], assumptions: object[]}} `sheet` là mục scope của hsa.path-integration/v3
+ * @param of {contentHash, tool, frame, own, moving, probes} của chính cơ cấu và đường mục tiêu đang chấm. `own` là scopeOf, `moving` là movingOf và `probes` là [đầu đo, chi tiết] của mô hình đó, để đối
+ * @returns {{sheet: object, outputs: object[], watched: object[], support: object[], assumptions: object[]}} `sheet` là mục scope của hsa.path-integration/v3
  */
 export function readScope(told, of) {
   const no = (field, got, want) => { throw new BenchError('bad-scope', `Phạm vi của CAD3D: ${field} là ${JSON.stringify(got ?? null)}, phải là ${want}`); };
@@ -91,8 +94,16 @@ export function readScope(told, of) {
     const lost = of.moving.find((p) => !both.includes(p)) ?? sheet.notJudged.find((p) => told.chain.includes(p));
     if (lost) no('chain', told.chain, `đúng phần còn lại của notJudged; ${lost} không ở đúng một bên`);
   }
+  // Đầu đo nằm trên chi tiết đưa đầu công tác đi mà không phải đầu công tác: cũng không có đường mục tiêu.
+  const watched = list('otherProbes', 'probe').map(({ probe, part }) => ({ probe, part }));
+  if (of.probes) {
+    const flat_ = (all) => JSON.stringify(all.map(({ probe, part }) => `${probe} trên ${part}`).sort());
+    const due = of.probes.filter(({ probe, part }) => probe !== of.tool && told.chain.includes(part));
+    if (flat_(watched) !== flat_(due)) no('otherProbes', watched, flat_(due));
+  }
   return {
     sheet,
+    watched,
     outputs: notJudged.map(({ part, probes }) => ({ part, probes: Array.isArray(probes) ? probes.filter(id) : [] })),
     support: support.map(({ joint, type, apartMm }) => ({ joint, type, apartMm: Number.isFinite(apartMm) ? apartMm : null })),
     assumptions: list('assumptions', 'code').map(({ code, joints }) => ({ code, joints: Array.isArray(joints) ? joints.filter(id) : [] })),
@@ -114,12 +125,13 @@ const TOLD = ['nominal_solids', 'ideal_joints', 'held_fixed', 'ideal_return', 'd
 export function scopeSays(scope) {
   const whole = 'Đạt là nói về một trục dẫn và một đầu công tác. Cả máy chưa được chấm: chưa ai kiểm nó lắp được, đứng vững hay chạy được';
   if (!scope) return [whole, 'CAD3D không cho biết phần nào ngoài đường của đầu công tác này, nên coi như mọi phần khác đều chưa được chấm'];
-  const { sheet, outputs, support, assumptions = [] } = scope;
+  const { sheet, outputs, watched = [], support, assumptions = [] } = scope;
   const more = assumptions.filter((a) => !TOLD.includes(a.code));
   const far = support.filter((s) => s.apartMm > 1);
   return [
     `${whole}. Đầu công tác được chấm: ${sheet.tool}, trong trục tọa độ của ${sheet.frame}`,
     outputs.length ? `Chuyển động nhưng CHƯA CHẤM, không có đường mục tiêu nào cho chúng: ${outputs.map((o) => (o.probes.length ? `${o.part} (${o.probes.join(', ')})` : o.part)).join(', ')}` : 'Không có chi tiết chuyển động nào nằm ngoài đường của đầu công tác này',
+    ...(watched.length ? [`Đầu đo CHƯA CHẤM, nằm trên chi tiết đưa đầu công tác đi nhưng không có đường mục tiêu: ${watched.map((w) => `${w.probe} (trên ${w.part})`).join(', ')}`] : []),
     ...(support.length ? [`Khớp khai là lý tưởng, chưa kiểm có ổ trục hay thanh dẫn nào giữ: ${support.map((s) => s.joint).join(', ')}${far.length ? `. Hai bên khớp còn cách nhau: ${far.map((s) => `${s.joint} ${String(Number(s.apartMm.toFixed(1))).replace('.', ',')} mm`).join(', ')}` : ''}`] : []),
     ...(more.length ? [`CAD3D còn mặc nhận thêm: ${more.map((a) => (a.joints.length ? `${a.code} (${a.joints.join(', ')})` : a.code)).join(', ')}`] : []),
   ];
