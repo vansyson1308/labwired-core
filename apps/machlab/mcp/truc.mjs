@@ -148,7 +148,7 @@ export function axisTools(tool, lab, { build = null, timeoutMs = TIMEOUT_S * 100
     trace: z.strictObject({ schema: z.literal(TRACE_SCHEMA), id: z.string(), sha256: hash, bytes: num, events: num, configSha256: hash }).nullable().describe('Trace trao đổi với CAD; null là cơ cấu này không có đường mục tiêu hoặc lần chạy không về gốc được'), traceProblem: z.string().nullable(),
     onPath: z.enum(['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED']), onTime: z.enum(['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED']),
     integration: z.record(z.string(), z.unknown()).nullable(), integrationProblem: z.string().nullable(), programsFrom: z.enum(['build', 'caller']).nullable(),
-    outside: z.strictObject({ says: z.array(z.string()), notJudged: z.array(z.strictObject({ part: z.string(), probes: z.array(z.string()) })).nullable(), unverifiedJoints: z.array(z.string()).nullable() }).describe('Điều mà không lời đạt nào ở đây nói tới. Nói lại cho người dùng, nhất là phần CHƯA CHẤM'),
+    outside: z.strictObject({ says: z.array(z.string()), notJudged: z.array(z.strictObject({ part: z.string(), probes: z.array(z.string()) })).nullable(), otherProbes: z.array(z.strictObject({ probe: z.string(), part: z.string() })).nullable(), unverifiedJoints: z.array(z.string()).nullable() }).describe('Điều mà không lời đạt nào ở đây nói tới. Nói lại cho người dùng, nhất là phần CHƯA CHẤM'),
   }, async ({ run, mechanism, grid: sent, poses, target, proof, programs, scope }) => {
     const { trace: t } = find(run);
     const goal = target && readTarget(target);
@@ -170,7 +170,7 @@ export function axisTools(tool, lab, { build = null, timeoutMs = TIMEOUT_S * 100
     return {
       run, overall: told.overall, layers: told.layers, wider: told.wider, angles: told.angles, missing: anglesOf(t).filter((g) => !poseOf(g)).slice(0, 10), schedule: told.schedule, physicallyMeasured: false, trace: names, traceProblem,
       onPath: told.layers.total.verdicts?.onPath ?? 'BLOCKED', onTime: told.layers.total.verdicts?.onTime ?? 'BLOCKED',
-      outside: { says: [...scopeSays(said), HOMING], notJudged: said?.outputs ?? null, unverifiedJoints: said?.sheet.unverifiedJoints ?? null }, integrationProblem, programsFrom: build ? 'build' : programs ? 'caller' : null,
+      outside: { says: [...scopeSays(said), HOMING], notJudged: said?.outputs ?? null, otherProbes: said?.watched ?? null, unverifiedJoints: said?.sheet.unverifiedJoints ?? null }, integrationProblem, programsFrom: build ? 'build' : programs ? 'caller' : null,
       integration: !integrationProblem ? integration(told, { proof: { sha256: proofSha256, packageSha256, contentHash, targetSha256, revision }, programs: made_, scope: said.sheet, traces: [named(made.trace, `${made.trace.id}.json`, names.sha256)] }).doc : null,
     };
   });

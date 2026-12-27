@@ -93,10 +93,10 @@ describe('máy chủ thật, client viết tay', () => {
     assert.equal(bare.integration, null);
     assert.match(bare.integrationProblem, /thiếu scope/);
     assert.match(bare.outside.says.join(), /Cả máy chưa được chấm.*mọi phần khác đều chưa được chấm.*về gốc/);
-    const scope = { schema: 'hsa.scope/v1', contentHash: mechanism.contentHash, judged: { tool: 'dau', frame: 'khung' }, notJudged: [{ part: 'co', probes: ['la_co'] }], support: [{ joint: 'ray', type: 'prismatic', apartMm: 4.25, status: 'UNVERIFIED' }], assumptions: [], machine: 'NOT_JUDGED' };
+    const scope = { schema: 'hsa.scope/v1', contentHash: mechanism.contentHash, judged: { tool: 'dau', frame: 'khung' }, notJudged: [{ part: 'co', probes: ['la_co'] }], otherProbes: [{ probe: 'khuyu', part: 'tay' }], support: [{ joint: 'ray', type: 'prismatic', apartMm: 4.25, status: 'UNVERIFIED' }], assumptions: [], machine: 'NOT_JUDGED' };
     const named = await ok('lab_report_axis_run', { ...codes, scope });
     assert.deepEqual([named.trace.schema, named.integration.schema, named.integration.overall, named.integration.traces[0].sha256, named.programsFrom], ['hsa.drive-trace/v1', 'hsa.path-integration/v3', 'BLOCKED', named.trace.sha256, 'caller']);
-    assert.deepEqual([named.integration.scope.notJudged, named.integration.scope.machine, named.outside.notJudged, named.outside.unverifiedJoints], [['co'], 'NOT_JUDGED', [{ part: 'co', probes: ['la_co'] }], ['ray']]);
+    assert.deepEqual([named.integration.scope.notJudged, named.integration.scope.machine, named.outside.notJudged, named.outside.otherProbes, named.outside.unverifiedJoints], [['co'], 'NOT_JUDGED', [{ part: 'co', probes: ['la_co'] }], [{ probe: 'khuyu', part: 'tay' }], ['ray']]);
     assert.match(named.outside.says.join(), /CHƯA CHẤM.*co \(la_co\).*ray 4,3 mm/);
     await refused('lab_report_axis_run', { ...codes, scope: { ...scope, contentHash: 'b'.repeat(64) } }, /bad-scope/);
     await refused('lab_report_axis_run', { ...codes, scope: { ...scope, machine: 'PASS' } }, /bad-scope/);
