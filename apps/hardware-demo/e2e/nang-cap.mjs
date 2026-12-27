@@ -32,9 +32,9 @@ const CHU_L = {
   segments: [{ id: 'ha', kind: 'lower', to: 40, at: [-2, 3, 0] }, { id: 'net_doc', kind: 'draw', to: 110, at: [-2, -3, 0] }, { id: 'net_ngang', kind: 'draw', to: 170, at: [2, -3, 0] }, { id: 'nhac', kind: 'lift', to: 210, at: [2, -3, 2.5] }, { id: 've', kind: 'travel', to: 330, at: [-2, 3, 2.5] }, { id: 'nghi', kind: 'dwell', to: 360, at: [-2, 3, 2.5] }],
   levels: { drawing: 0, clear: 2 }, tolerance: { xyMax: 0.1, xyRms: 0.05, zMax: 0.1, zDrawing: 0.05, xyLifting: 0.05, closing: 0.01 },
 };
-/** Người cho hai điểm, chương trình chọn phần còn lại. */
 /** Ai cho từng chỗ của đường, theo lời `cad_open`. */
 const givers = (o) => Object.fromEntries(o.targetSources.flatMap((g) => g.places.map((p) => [p, g.by])));
+/** Người cho hai điểm, chương trình chọn phần còn lại. */
 const TUNG_CHO = { target: { by: 'agent', evidence: 'chương trình chia góc và tự thêm nhấc, hạ' }, 'target.segments.net_doc.xy': { by: 'user', evidence: 'điểm (-2; -3)' }, 'target.segments.net_ngang.xy': { by: 'user', evidence: 'điểm (2; -3)' } };
 const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
 
