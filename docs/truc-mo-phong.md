@@ -107,7 +107,7 @@ Báo cáo cũ không được đọc là đạt theo bảng này: `hsa.path-inte
 
 ### Phần chưa ai chấm
 
-Lời "đạt" chỉ nói về **một** đầu công tác đã nêu tên. Báo cáo luôn kèm `scope`: đầu nào được chấm; chi tiết chuyển động nào khác chưa chấm, kèm đầu đo của nó; khớp nào chưa ai kiểm có gì đỡ; và cả máy là `NOT_JUDGED`. Trang hiện cùng nội dung trước khi duyệt và trước khi chạy. Mạch Lab tự tính phạm vi này từ mô hình rồi mới so với lời của CAD3D: hai bên khác nhau thì dừng.
+Lời "đạt" chỉ nói về **một** đầu công tác đã nêu tên. Báo cáo luôn kèm `scope`: đầu nào được chấm; chi tiết chuyển động nào khác chưa chấm, kèm đầu đo của nó; khớp nào chưa ai kiểm có gì đỡ; và cả máy là `NOT_JUDGED`. Trang hiện cùng nội dung trước khi duyệt và trước khi chạy. Mạch Lab tự tính phạm vi này từ mô hình rồi mới so với lời của CAD3D. CAD3D kể thiếu một chi tiết chưa chấm so với phần tự tính, hay để một chi tiết chuyển động không ở bên nào, thì dừng; kể thêm thì nhận, vì đó là nói ít đi.
 
 Thêm một đầu ra phụ trên cùng trục thì khai bằng tay trong mô hình, ở mức thử nghiệm: [từ đường vẽ tới cơ cấu](tu-duong-ve.md#đầu-ra-phụ-trên-cùng-trục).
 

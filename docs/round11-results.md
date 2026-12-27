@@ -59,7 +59,7 @@ Báo cáo cũ mở được, không được nâng thành đạt. Bảng, công 
 
 ## Phần chưa ai chấm
 
-Trước đây "đạt" của một đầu công tác dễ bị đọc là cả máy đạt. Nay mọi câu trả lời của đường, của lượt quét và báo cáo đều kèm: đầu nào được chấm, chi tiết chuyển động nào chưa, khớp nào chưa kiểm có gì đỡ, giả định nào còn thiếu, và cả máy là `NOT_JUDGED`. Mạch Lab tự tính lại phạm vi từ mô hình rồi so với lời của CAD3D. CAD3D giấu một đầu ra phụ thì báo cáo bị từ chối; có phép thử cho đúng việc đó.
+Trước đây "đạt" của một đầu công tác dễ bị đọc là cả máy đạt. Nay mọi câu trả lời của đường, của lượt quét và báo cáo đều kèm: đầu nào được chấm, chi tiết chuyển động nào chưa, khớp nào chưa kiểm có gì đỡ, giả định nào còn thiếu, và cả máy là `NOT_JUDGED`. Mạch Lab tự tính lại phạm vi từ mô hình rồi so với lời của CAD3D. CAD3D giấu một đầu ra phụ có nhánh riêng từ trục thì báo cáo bị từ chối; có phép thử cho đúng việc đó. Đầu ra phụ cưỡi trên con trượt của đầu chính thì phép tính của Mạch Lab không tách ra được, nên chỗ đó dựa vào danh sách chặt hơn của CAD3D.
 
 Trang hiện dòng tóm tắt ngay cạnh nút duyệt, có nút tới chi tiết. Trang trục nói vùng đường được chấm và rủi ro lúc về gốc trước khi bấm Chạy. Dựng lại cơ cấu mà sẽ mất phần thêm tay thì bị từ chối, kèm danh sách từng chỗ.
 
