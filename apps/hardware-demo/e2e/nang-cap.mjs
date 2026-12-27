@@ -243,7 +243,15 @@ try {
     const r = await until('kết quả kiểm hồ sơ hành trình', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
     checks[name] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
     // Hồ sơ vòng 10 chỉ có một lời cho cả đường: phải nói thiếu chi tiết, không được bịa ra từng đoạn.
-    if (sent === made.way) assert.equal(r.sources?.target?.detail, 'whole', JSON.stringify(r.sources));
+    // Từ 10.1 hồ sơ có lời của từng chỗ: đúng hai chỗ người dùng cho là của người dùng, chỗ không ai khai vẫn là chưa rõ.
+    if (sent !== made.way) continue;
+    const said = r.sources?.target;
+    assert.equal(said?.detail, OLD.places ? 'places' : 'whole', JSON.stringify(r.sources));
+    if (OLD.places) {
+      const by = Object.fromEntries(said.rows.flatMap((row) => Object.values(row)).filter((v) => v?.place).map((v) => [v.place, v.by]));
+      assert.deepEqual(Object.keys(by).filter((k) => by[k] === 'user').sort(), ['target.segments.net_doc.xy', 'target.segments.net_ngang.xy'], JSON.stringify(by));
+      assert.equal(by['target.start.xy'], 'unknown', 'Lời cho cả đường đã bị trải ra từng chỗ');
+    }
   }
   assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null], ...(made.model && { 'parametric R1': [true, 'still', null] }), ...(made.mover && { 'motion R1': [true, 'moving', null] }), ...(made.drawn && { 'motion từ đường R1': [true, 'moving', null] }) });
   await same('Sau khi kiểm hồ sơ');
