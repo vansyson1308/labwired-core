@@ -18,6 +18,7 @@ export function outside({ tool, segments, scope }, id) {
   const [x, y, z] = [0, 1, 2].map((i) => { const v = points.map((p) => p[i]); return `${number(Math.min(...v))} tới ${number(Math.max(...v))}`; });
   return h('div', { id, className: 'stack', data: { parts: String(scope?.outputs.length ?? '') } }, h('h3', { textContent: 'Điều chưa ai chấm' }), h('ul', {},
     h('li', { textContent: `Đường được chấm của ${tool} nằm trong X ${x}, Y ${y}, Z ${z} mm. Ngoài vùng đó chưa có gì được kiểm, kể cả lúc về gốc.` }),
+    ...(scope?.doubt ? [h('li', { className: 'bad', textContent: `CAD3D kể phạm vi không khớp mô hình, nên danh sách dưới đây do ứng dụng tự tính và có thể thiếu. ${scope.doubt}` })] : []),
     ...(!scope ? [h('li', { textContent: 'Không tính được từ mô hình phần nào nằm ngoài đường này. Coi như mọi phần khác đều chưa được chấm.' })] : [
       ...(scope.outputs.length ? scope.outputs.map((o) => h('li', { className: 'bad', data: { part: o.part }, textContent: `CHƯA CHẤM: ${named(o)}. Chi tiết này chuyển động theo trục nhưng không có đường mục tiêu nào. Muốn biết nó đi đâu thì tự quét và xem ở màn Chuyển động.` })) : [h('li', { textContent: 'Không có chi tiết chuyển động nào khác ngoài những chi tiết đưa đầu công tác đi.' })]),
       h('li', { textContent: `Khớp khai là lý tưởng, chưa kiểm có ổ trục hay thanh dẫn nào giữ: ${scope.sheet.unverifiedJoints.join(', ')}.` })]),

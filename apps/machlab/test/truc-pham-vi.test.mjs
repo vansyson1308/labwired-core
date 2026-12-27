@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { readScope, scopeBroken, scopeOf, scopeSays } from '../truc/pham-vi.js';
+import { movingOf, readScope, scopeBroken, scopeOf, scopeSays } from '../truc/pham-vi.js';
 
 const slide = (a, b) => ({ type: 'prismatic', base: { on: a }, moving: { on: b } });
 const cam = (a, b) => ({ type: 'cam_roller', cam: { on: a }, roller: { on: b } });
@@ -48,6 +48,16 @@ describe('lời của CAD3D', () => {
     assert.deepEqual([s.sheet.notJudged, scopeBroken(s.sheet)], [['co.12'], null]);
     for (const wrong of ['co.', 'co.1.2', '.1', 'co.123456']) assert.equal(scopeBroken({ ...s.sheet, notJudged: [wrong] }), 'scope.notJudged', wrong);
     assert.equal(scopeBroken({ ...s.sheet, unverifiedJoints: ['ray.1'] }), 'scope.unverifiedJoints');
+  });
+  test('đầu ra phụ cưỡi trên con trượt chính: tự tính thì sót, CAD3D kể thêm thì nhận và nói ra', () => {
+    const riding = model({ ray2: slide('truot', 'co'), day2: cam('truc', 'co') });
+    const mine = { own: scopeOf(riding, of), moving: movingOf(riding) };
+    assert.deepEqual([mine.own.notJudged, mine.moving], [[], ['but', 'co', 'truot']]);
+    const s = readScope(told({ chain: ['truc', 'truot', 'but'] }), { ...ask, ...mine });
+    assert.match(scopeSays(s).join(), /CHƯA CHẤM.*co \(la\)/);
+    for (const [why, change] of Object.entries({
+      'không ở bên nào': { chain: ['truot'] }, 'ở cả hai bên': { chain: ['but', 'co', 'truot'] }, 'chi tiết không có thật': { chain: ['but', 'co', 'truot'], notJudged: [{ part: 'ma', probes: [] }] }, 'thiếu chain': { chain: undefined },
+    })) assert.throws(() => readScope(told(change), { ...ask, ...mine }), { code: 'bad-scope' }, why);
   });
   test('điều mặc nhận có mã lạ được nêu ra, không bị bỏ', () => {
     const say = (assumptions) => scopeSays(readScope(told({ assumptions }), ask)).join('\n');

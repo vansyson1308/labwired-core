@@ -12,18 +12,25 @@ const IS = { tool: id, frame: placed, notJudged: placed, unverifiedJoints: id };
 /** Hai chi tiết của một khớp: mỗi loại khớp gọi hai bên bằng tên riêng, nhưng bên nào cũng nói mình ở trên chi tiết nào. */
 const ends = (j) => Object.values(j).filter((v) => v && typeof v === 'object' && typeof v.on === 'string').map((v) => v.on);
 
+/** Chi tiết đứng yên cùng nền, và trục dẫn. */
+function standing({ motion: { joints, ground, driver } }) {
+  const still = new Set(ground);
+  for (let n = -1; n !== still.size;) { n = still.size; for (const j of Object.values(joints)) if (j.type === 'fixed' && ends(j).some((p) => still.has(p))) for (const p of ends(j)) still.add(p); }
+  return { still, shaft: joints[driver.joint].moving.on };
+}
+
 /**
  * Phạm vi tính lại từ chính mô hình hsa.parametric-model/v1, không hỏi CAD3D. Mỗi khớp là một cạnh; mọi chi tiết đứng
  * yên cùng trục dẫn là một nút. Chi tiết nằm trên một đường không lặp nút từ nút đó tới đầu công tác thì có phần
- * trong đường được chấm; mọi chi tiết chuyển động khác thì không.
+ * trong đường được chấm; mọi chi tiết chuyển động khác thì không. Đây là mức ÍT NHẤT phải kể: một đầu ra phụ cưỡi trên
+ * con trượt chính cũng có một đường như vậy mà không đưa đầu công tác đi, và CAD3D được kể thêm nó (xem scopeApart).
  * @returns mục scope của hsa.path-integration/v3
  */
 export function scopeOf(model, { tool, frame }) {
-  const { joints, ground, driver, probes } = model.motion;
+  const { joints, probes } = model.motion;
   const ROOT = Symbol('đứng yên và trục dẫn');
-  const still = new Set(ground);
-  for (let n = -1; n !== still.size;) { n = still.size; for (const j of Object.values(joints)) if (j.type === 'fixed' && ends(j).some((p) => still.has(p))) for (const p of ends(j)) still.add(p); }
-  const name = (p) => (still.has(p) || p === joints[driver.joint].moving.on ? ROOT : p);
+  const { still, shaft } = standing(model);
+  const name = (p) => (still.has(p) || p === shaft ? ROOT : p);
   const near = new Map();
   for (const j of Object.values(joints)) { const [a, b] = ends(j).map(name); for (const [x, y] of [[a, b], [b, a]]) near.set(x, (near.get(x) ?? new Set()).add(y)); }
   const goal = name(probes[tool].on);
@@ -41,15 +48,27 @@ export function scopeOf(model, { tool, frame }) {
   };
 }
 
-/** Chỗ đầu tiên hai mục scope nói khác nhau, không kể thứ tự; null là như nhau. */
-export function scopeApart(a, b) {
+/**
+ * Chỗ đầu tiên mục scope của CAD3D nói khác mục tính từ mô hình, không kể thứ tự; null là không có. Kể nhiều chi tiết
+ * chưa chấm hơn thì được, miễn là chi tiết có thật và chuyển động; kể thiếu một cái là sai.
+ */
+export function scopeApart(told, own, moving = null) {
   const flat_ = (v) => (Array.isArray(v) ? v.toSorted().join(', ') : v);
-  return ['tool', 'frame', 'notJudged', 'unverifiedJoints', 'machine'].find((k) => flat_(a?.[k]) !== flat_(b?.[k])) ?? null;
+  const same = ['tool', 'frame', 'unverifiedJoints', 'machine'].find((k) => flat_(told?.[k]) !== flat_(own?.[k]));
+  if (same) return same;
+  const has = new Set(told.notJudged);
+  return own.notJudged.every((p) => has.has(p)) && (!moving || told.notJudged.every((p) => moving.includes(p))) ? null : 'notJudged';
+}
+
+/** Mọi chi tiết chuyển động của mô hình: không đứng yên cùng nền và không phải trục dẫn. */
+export function movingOf(model) {
+  const { still, shaft } = standing(model);
+  return [...new Set(Object.values(model.motion.joints).flatMap(ends))].filter((p) => !still.has(p) && p !== shaft).sort();
 }
 
 /**
  * @param told hsa.scope/v1 nguyên văn từ CAD3D
- * @param of {contentHash, tool, frame, own} của chính cơ cấu và đường mục tiêu đang chấm. `own` là scopeOf của mô hình đó, để đối
+ * @param of {contentHash, tool, frame, own, moving} của chính cơ cấu và đường mục tiêu đang chấm. `own` là scopeOf và `moving` là movingOf của mô hình đó, để đối
  * @returns {{sheet: object, support: object[], assumptions: object[]}} `sheet` là mục scope của hsa.path-integration/v3
  */
 export function readScope(told, of) {
@@ -63,8 +82,15 @@ export function readScope(told, of) {
   const support = list('support', 'joint');
   for (const [i, s] of support.entries()) if (s.status !== 'UNVERIFIED') no(`support[${i}].status`, s.status, 'UNVERIFIED');
   const sheet = { tool: told.judged.tool, frame: told.judged.frame, notJudged: [...new Set(notJudged.map((x) => x.part))], unverifiedJoints: [...new Set(support.map((x) => x.joint))], machine: 'NOT_JUDGED' };
-  const apart = of.own && scopeApart(sheet, of.own);
-  if (apart) no(apart, sheet[apart], `${JSON.stringify(of.own[apart])} theo chính mô hình`);
+  const apart = of.own && scopeApart(sheet, of.own, of.moving);
+  if (apart) no(apart, sheet[apart], `${apart === 'notJudged' ? 'ít nhất ' : ''}${JSON.stringify(of.own[apart])} theo chính mô hình`);
+  // Mỗi chi tiết chuyển động ở đúng một bên: có phần đưa đầu công tác đi, hoặc chưa ai chấm.
+  if (of.moving) {
+    if (!Array.isArray(told.chain) || !told.chain.every(placed)) no('chain', told.chain, 'danh sách chi tiết');
+    const both = [...told.chain, ...sheet.notJudged];
+    const lost = of.moving.find((p) => !both.includes(p)) ?? sheet.notJudged.find((p) => told.chain.includes(p));
+    if (lost) no('chain', told.chain, `đúng phần còn lại của notJudged; ${lost} không ở đúng một bên`);
+  }
   return {
     sheet,
     outputs: notJudged.map(({ part, probes }) => ({ part, probes: Array.isArray(probes) ? probes.filter(id) : [] })),

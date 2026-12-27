@@ -87,7 +87,7 @@ describe('chạy trọn', { skip: process.platform === 'win32' && 'CAD giả là
     };
     const draft = { model: { ...base.draft.model, target } };
     const kinds = { kind: 'parametric', schema: 'hsa.parametric-model/v1', parameterKinds: [], notChecked: [], motion: { schema: SCHEMA, result: RESULT }, path: { target: 'hsa.path-target/v1', proof: 'hsa.path-proof/v1' } };
-    const scope = { schema: 'hsa.scope/v1', judged: { tool: 'A', frame: 'khung' }, notJudged: [{ part: 'co', probes: ['la'], joints: [] }], support: ['r', 'truot', 'co_truot'].map((joint) => ({ joint, type: 'prismatic', apartMm: 0, status: 'UNVERIFIED' })), assumptions: [], machine: 'NOT_JUDGED' };
+    const scope = { schema: 'hsa.scope/v1', judged: { tool: 'A', frame: 'khung' }, chain: ['truotA'], notJudged: [{ part: 'co', probes: ['la'], joints: [] }], support: ['r', 'truot', 'co_truot'].map((joint) => ({ joint, type: 'prismatic', apartMm: 0, status: 'UNVERIFIED' })), assumptions: [], machine: 'NOT_JUDGED' };
     // Cờ chạy theo trục trên một thanh trượt riêng: chuyển động, có đầu đo, mà không đường mục tiêu nào nói tới.
     const motion = base.draft.model.motion;
     Object.assign(motion, { ground: ['khung'], probes: { ...motion.probes, la: { on: 'co', title: 'Lá cờ' } }, joints: { ...motion.joints, truot: { type: 'prismatic', base: { on: 'rotor' }, moving: { on: 'truotA' } }, co_truot: { type: 'prismatic', base: { on: 'rotor' }, moving: { on: 'co' } } } });
