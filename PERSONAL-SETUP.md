@@ -164,6 +164,9 @@ Có đặt `HARDWARE_STUDIO_DATA` thì dữ liệu theo biến đó, và bộ c�
 | "Không ghi đè cấu hình có sẵn" | Đã có mục cùng tên trỏ chương trình khác. Người dùng xem và tự gỡ nếu không cần |
 | "Bản … không còn nguyên" | Chạy lại Setup. Nó dựng bản thay cạnh bản hỏng |
 | "Nếu Claude hoặc Codex còn mở với bản cũ" | Đóng các phiên đó rồi chạy lại |
+| CAD3D trả `would_lose_work` | Dựng lại cơ cấu sẽ làm mất phần bạn thêm hoặc sửa tay. Chưa có gì bị đổi. Xem danh sách, rồi [chọn cách](docs/tu-duong-ve.md#đổi-đường-của-dự-án-có-sẵn) |
+| Báo cáo trục ghi "không khớp" kèm tên trường | Bằng chứng tự nói ngược hoặc của bản khác. Đừng sửa tệp cho khớp: chạy lại lần chạy đó |
+| Lần chạy trục báo hết giờ | Máy chậm hơn 55 giây cho một lần. Chưa có kết quả nào được giữ; chạy lại, hoặc bớt số vòng, số bước |
 | "Không tải được" | Mạng hoặc proxy. Chạy lại sau |
 | "Không thấy lệnh claude/codex trong PATH" | Cần bản dòng lệnh của client đó |
 | Trang không mở | `Start`, rồi đọc cửa sổ dòng lệnh của ứng dụng |
@@ -182,6 +185,18 @@ Setup dựng bản mới cạnh bản cũ, thử nó trong một kho tạm, sao 
 **Lên bản vòng 10, bản nháp có tham số đã duyệt từ trước sẽ được hỏi duyệt lại một lần.** Lời duyệt nay đi kèm nguồn của từng số và các giả định, mà lời duyệt cũ chưa có hai thứ đó. Mốc đã lưu vẫn là đã duyệt và xuất ra đúng từng byte như cũ. Trước lần ghi đầu ở dạng mới, tệp dự án cũ được chép nguyên vào `backup/models` trong kho CAD3D.
 
 **Từ vòng 10 lên 10.1, không phải duyệt lại gì.** Cơ cấu dựng từ đường vẽ ở vòng 10 chỉ có một lời nguồn cho cả đường; trang ghi như vậy cho tới khi có người khai từng đoạn, và khai thêm thì phải duyệt lại. Báo cáo chạy trục của vòng 10 không được đọc là đạt nữa: chạy lại để có bảng điều kiện đầy đủ.
+
+**Từ vòng 10.1 lên 11, không phải duyệt lại gì.** Báo cáo chạy trục của vòng 10.1 mở được nhưng không được đọc là đạt theo luật mới: luật mới xét thêm hạn của từng vòng, bước bị hụt và phần chưa ai chấm. Chạy lại để có báo cáo mới; tệp cũ giữ nguyên.
+
+### Tự sao lưu và phục hồi
+
+Setup tự sao lưu trước khi đổi bản. Muốn có thêm một bản của riêng mình: tắt ứng dụng, đóng hẳn Claude và Codex, rồi chép cả thư mục kho sang chỗ khác. Đây là lệnh người dùng tự chạy, không phải của bộ cài:
+
+```powershell
+Copy-Item -Recurse "$env:LOCALAPPDATA\HardwareStudioAI\workspaces" "$HOME\Documents\HardwareStudio-sao-luu"
+```
+
+Lệnh báo lỗi nếu thư mục đích đã có dữ liệu trùng tên; đổi tên thư mục đích cho mỗi lần sao lưu. Để phục hồi, đừng chép đè: đổi tên `workspaces` hiện tại trước, rồi mới chép bản sao về đúng tên đó. Kho đặt chỗ khác bằng `HARDWARE_STUDIO_DATA` thì chép thư mục ấy.
 
 **Rollback mở lại bản cũ cùng kho đã sao lưu lúc cập nhật**, không cho phần mềm cũ mở kho mà bản mới đã ghi. Việc làm sau lần cập nhật không mất: kho đó được đổi tên thành `workspaces-<giờ>`, và chạy Rollback lần nữa là quay về nó. Chạy Rollback bằng `personal.ps1` của commit mới, đừng checkout commit cũ rồi mới chạy. Đóng hẳn Claude và Codex trước: Windows không cho đổi tên kho đang mở.
 

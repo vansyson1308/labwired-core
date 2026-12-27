@@ -11,7 +11,10 @@ Có bằng chứng tải từ CI và muốn chấm lại: [CHAM-LAI.md](CHAM-LAI
 | `de_bai.py` | Lịch bài chuẩn 10B, bộ sinh biến thể theo seed, hai bài không thể làm được |
 | `cham.py` | Sinh các góc phải trả lời, rồi chấm CSV `goc,x,y,z` |
 | `kiem_duong.py` | Chấm một hồ sơ hành trình từng tầng: mã băm, đúng đề, bằng chứng tự nói ngược, đường tính lại từ STEP, bảng tọa độ, STEP từng góc. Lệnh `pha` làm hỏng hồ sơ từng chỗ, có và không băm lại, rồi nói tầng nào thấy |
-| `cham_truc.py` | Chấm lần chạy trục theo thời gian từ chính trace xung và đường tính lại từ STEP. Một bảng điều kiện, mục nào cũng bắt buộc, đúng chính sách `hsa.timed-policy/v1`; viết riêng với [`theo-gio.js`](../../machlab/truc/theo-gio.js) của ứng dụng để hai bên bắt lỗi của nhau |
+| `cham_truc.py` | Chấm lần chạy trục theo thời gian từ chính trace xung và đường tính lại từ STEP. Một bảng điều kiện, mục nào cũng bắt buộc, đúng chính sách `hsa.timed-policy/v2`. Chỉ nhận đề đúng dạng bài 10B; dạng khác thì nói không chấm, không ra số; viết riêng với [`theo-gio.js`](../../machlab/truc/theo-gio.js) của ứng dụng để hai bên bắt lỗi của nhau |
+| `ghim.py` | Lấy hợp đồng và chính sách bằng byte gốc từ đúng commit cad3d, để không phải tin mã băm mà báo cáo tự nêu |
+| `pham_vi.py` | Tự tính từ mô hình trong gói: đầu nào được chấm, chi tiết và khớp nào chưa. Viết riêng với `pham-vi.js` |
+| `phan_vi_du.py`, `tai_hien_r11.py` | Chín phản ví dụ: tám bằng chứng mâu thuẫn hoặc trễ hạn QC đã tìm ra ở vòng 10.1, và mất xung cuối. Đối chứng phải đạt, từng ca phải bị chặn đúng tên trường |
 | `tai_hien_p0.py` | Tái hiện dương tính giả của vòng 10 trên bất kỳ bản nào của bộ chấm |
 | `nguon.py` | Ai cho từng đoạn của đường mục tiêu: đủ chỗ, đúng trị, có chứng cứ, đúng điều đã khai |
 | `bai.py` | Chấm trọn một lượt của [`e2e/duong.mjs`](../e2e/duong.mjs): đề bị từ chối, từng hồ sơ, phá hồ sơ, từng lần chạy trục, và ứng dụng có nói đúng số không |
