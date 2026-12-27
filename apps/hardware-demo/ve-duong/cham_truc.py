@@ -42,17 +42,22 @@ BANG = {
     "khep": ("khep_kin_mm", False, "mm", ("tolerance", "closing")),
     "so_vong": ("so_vong", True, "vòng", None),
     "mat_buoc": ("mat_buoc_xy_mm", False, "mm", ("tolerance", "xyMax")),
+    "dung_han": ("dong_ho_us", False, "µs", None),
+    "dung_pha": ("lech_pha_buoc", False, "bước", None),
 }
 
 
-def nguong(dich=None):
-    """Mức phải theo: chặt hơn giữa tieu-chi.json và mức đề tự khai trong target.json."""
+def nguong(dich=None, nhip=0.0):
+    """Mức phải theo: chặt hơn giữa tieu-chi.json và mức đề tự khai trong target.json. `nhip` là µs mỗi bước: xung cuối
+    của một vòng được muộn nhiều nhất một nhịp, cộng độ phân giải của đồng hồ."""
     ra = {}
     for ten, (khoa, it_nhat, _, cho) in BANG.items():
         v = TC[khoa]
         cua_de = ((dich or {}).get(cho[0]) or {}).get(cho[1]) if cho else None
         if ten == "z_chuyen":  # đếm từ mặt vẽ
             v += ((dich or {}).get("levels") or {}).get("drawing", 0)
+        if ten == "dung_han":
+            v += nhip  # không có đáp số nào là hằng: hạn đi theo tốc độ và số bước
         ra[ten] = v if cua_de is None else (max if it_nhat else min)(v, cua_de)
     return ra
 
@@ -61,40 +66,104 @@ class TraceSai(ValueError):
     """Trace tự nó không nhất quán, hoặc không phải của lần chạy này."""
 
 
-def doc_trace(chu, cau_hinh, moc, dich, nguon="firmware_simulated"):
-    """Kiểm trace rồi trả (xung, buoc): xung là [(µs, số bước đã phát, số bước thật của mô hình)].
+class KhongHoTro(ValueError):
+    """Lịch hay đề nằm ngoài phạm vi của bộ chấm này. Chưa chấm được, không phải sai, và không bao giờ là đạt."""
 
-    `nguon` là nơi mà người gọi biết các lệnh đến từ. Trace của phép thử khai "schedule" và không có mã firmware;
-    nó không bao giờ được nhận là lần chạy firmware."""
+
+def ho_tro(dich, cau_hinh):
+    """Bộ chấm này chỉ biết đúng lịch của đề 10B. Thứ khác bị từ chối trước khi tính, không ngầm coi là 0 hay 360."""
+    c = json.loads(cau_hinh)["config"]
+    if c.get("program") not in ([{"do": "home"}, {"do": "turn", "degrees": 360 * TC["so_vong"]}], [{"do": "home"}, {"do": "move", "steps": c["stepsPerTurn"] * TC["so_vong"]}]):
+        raise KhongHoTro(f"config.program là {json.dumps(c.get('program'))}, chỉ chấm được một lần về gốc rồi quay {TC['so_vong']} vòng liền theo chiều dương")
+    for duong, thay, can in (
+        ("target.start.angle", dich["start"]["angle"], 0),
+        ("target.levels.drawing", dich["levels"]["drawing"], 0),
+        ("target.turn", dich["turn"], "ccw_seen_from_plus_z"),
+        ("target.law", dich["law"], "poly345"),
+        ("config.speedDegPerS", c["speedDegPerS"], TC["do_moi_giay"]),
+        ("config.stepsPerTurn", c["stepsPerTurn"] % 8, 0),
+    ):
+        if thay != can:
+            raise KhongHoTro(f"{duong} là {thay}, bộ chấm này chỉ hỗ trợ {can}")
+
+
+def trace_sai(chu, cau_hinh, can, nguon="firmware_simulated"):
+    """Mọi trường của trace, đối với cấu hình và với những mã `can` tính từ gói. @returns [câu lỗi], mỗi câu có
+    đường dẫn trường, giá trị thấy và giá trị phải có. Mã băm của trace khớp không miễn cho trường nào ở đây."""
     t, c = json.loads(chu), json.loads(cau_hinh)
-    can = lambda dung, sao: dung or (_ for _ in ()).throw(TraceSai(sao))
-    can(t.get("schema") == "hsa.drive-trace/v1" and t.get("physicallyMeasured") is False, "sai schema hoặc tự nhận là đo thật")
-    can(t["source"]["commands"] == nguon, f"lệnh khai là {t['source']['commands']}, phải là {nguon}")
-    can(hashlib.sha256(cau_hinh.encode()).hexdigest() == t["source"]["configSha256"], "mã cấu hình không khớp tệp cấu hình")
-    can(t["source"]["firmwareSha256"] == (c["firmware"]["sha256"] if nguon == "firmware_simulated" else None), "mã firmware ở hai nơi khác nhau")
-    can(t["for"]["contentHash"] == moc, "trace của cơ cấu khác")
-    can(t["for"]["targetSha256"] == dich, "trace của đường mục tiêu khác")
-    spt = c["config"]["stepsPerTurn"]
-    can(t["drive"]["step"]["num"] * spt == 360 * t["drive"]["step"]["den"], "cỡ bước không khớp số bước mỗi vòng")
+    loi = []
+
+    def bang(duong, thay, phai, gan=None):
+        dung = thay == phai and type(thay) is not bool or thay is phai
+        if gan is not None:
+            dung = isinstance(thay, (int, float)) and not isinstance(thay, bool) and abs(thay - phai) <= gan
+        if not dung and len(loi) < 20:
+            loi.append(f"{duong} là {json.dumps(thay, ensure_ascii=False)}, phải là {json.dumps(phai, ensure_ascii=False)}")
+
+    bang("schema", t.get("schema"), "hsa.drive-trace/v1")
+    bang("physicallyMeasured", t.get("physicallyMeasured"), False)
+    for k in ("contentHash", "targetSha256", "proofSha256"):
+        bang(f"for.{k}", t["for"].get(k), can[k])
+    bang("source.commands", t["source"]["commands"], nguon)
+    bang("source.configSha256", t["source"]["configSha256"], hashlib.sha256(cau_hinh.encode()).hexdigest())
+    bang("source.firmwareSha256", t["source"]["firmwareSha256"], c["firmware"]["sha256"] if nguon == "firmware_simulated" else None)
+    spt, nhip = c["config"]["stepsPerTurn"], c["config"]["ticks"] / 2
+    buoc = t["drive"]["step"]
+    if buoc["num"] * spt != 360 * buoc["den"]:
+        loi.append(f"drive.step là {buoc['num']}/{buoc['den']} độ, cấu hình nói {spt} bước mỗi vòng")
+    bang("drive.zeroDeg", t["drive"].get("zeroDeg"), 0)
+    bang("drive.turn", t["drive"].get("turn"), "ccw_seen_from_plus_z")
+    bang("clock.unit", t["clock"].get("unit"), "us")
+    bang("clock.cycleUs", t["clock"]["cycleUs"], nhip * spt)
+    bang("clock.cycleUs so với tốc độ của đề", t["clock"]["cycleUs"] * TC["do_moi_giay"], 360 * 10**6)
     e = t["events"]
-    can([x["seq"] for x in e] == list(range(len(e))) and all(a["tUs"] <= b["tUs"] for a, b in zip(e, e[1:])), "thứ tự sự kiện")
-    can(all(isinstance(x["tUs"], int) for x in e), "thời gian không phải micro giây nguyên")
-    can(t["clock"]["cycleUs"] * TC["do_moi_giay"] == 360 * 10**6, "chu kỳ khai khác tốc độ của đề")
-    # Công tắc gốc là một bit. Nó không biết góc, nên trace không được gán góc cho nó.
-    goc_cam = {x["id"] for x in t["sensors"] if x["kind"] == "home"}
-    can(not any(x["observed"] and x["observed"]["sensor"] in goc_cam and x["observed"]["angleDeg"] is not None for x in e), "gán góc cho công tắc gốc")
-    can(e[0]["kind"] == "start" and e[-1]["kind"] == "stop" and e[0]["steps"] == 0, "thiếu đầu hoặc cuối")
-    can(e[0]["observed"] is not None, "không có mốc về gốc lúc bắt đầu")
-    truoc, xung = 0, []
-    for x in e:
-        doi = x["steps"] - truoc
-        can((abs(doi) == 1) if x["kind"] == "step" else doi == 0, f"sự kiện {x['seq']} nhảy {doi} bước")
-        for v in (x, x["model"]):
-            can(abs(v["angleDeg"] - v["steps"] * 360 / spt) <= 1e-9, f"góc ở sự kiện {x['seq']} không khớp số bước")
-        if x["kind"] == "step":
-            xung.append((x["tUs"], x["steps"], x["model"]["steps"]))
-        truoc = x["steps"]
-    return xung, spt, c["config"]
+    dau = next((x["tUs"] for x in e if x["kind"] == "step"), None)
+    if dau is not None:
+        bang("clock.startUs", t["clock"]["startUs"], dau - nhip, 0.5)
+    goc = {x["id"]: x["kind"] for x in t["sensors"]}
+    truoc = {"tUs": 0, "steps": 0}
+    for i, x in enumerate(e):
+        o = f"events[{i}]"
+        bang(f"{o}.seq", x["seq"], i)
+        if not isinstance(x["tUs"], int) or x["tUs"] < truoc["tUs"]:
+            loi.append(f"{o}.tUs là {x['tUs']}, phải là micro giây nguyên không nhỏ hơn {truoc['tUs']}")
+        if (x["kind"] == "start") != (i == 0) or (x["kind"] == "stop") != (i == len(e) - 1):
+            loi.append(f"{o}.kind là {x['kind']}, start và stop chỉ ở hai đầu")
+        doi = x["steps"] - truoc["steps"]
+        if abs(doi) != (x["kind"] == "step"):
+            loi.append(f"{o}.steps nhảy {doi} bước ở một sự kiện {x['kind']}")
+        for ten, v in ((o, x), (f"{o}.model", x["model"])):
+            if v is None:
+                loi.append(f"{ten} là null, không có góc của mô hình thì không chấm được")
+                continue
+            a = v["steps"] * 360 / spt
+            bang(f"{ten}.angleDeg", v["angleDeg"], a, 1e-9)
+            bang(f"{ten}.angleMod360Deg", v.get("angleMod360Deg"), a % 360, 1e-9)
+        q = x["observed"]
+        if q and q["sensor"] not in goc:
+            loi.append(f"{o}.observed.sensor là {q['sensor']}, trace không khai cảm biến đó")
+        elif q and goc[q["sensor"]] == "home":  # Công tắc gốc là một bit. Nó không biết góc nào cả.
+            bang(f"{o}.observed.angleDeg", q["angleDeg"], None)
+        truoc = x
+        if len(loi) >= 20:
+            break
+    if e[0]["observed"] is None:
+        loi.append("events[0].observed là null, không có mốc về gốc lúc bắt đầu")
+    return loi
+
+
+def doc_trace(chu, cau_hinh, can, nguon="firmware_simulated"):
+    """Kiểm trace rồi trả (xung, buoc, cấu hình): xung là [(µs, số bước đã phát, số bước thật của mô hình)].
+
+    `can` là {contentHash, targetSha256, proofSha256} tính từ các byte trong gói. `nguon` là nơi mà người gọi biết
+    các lệnh đến từ: trace của phép thử khai "schedule", không có mã firmware, và không bao giờ được nhận là lần
+    chạy firmware."""
+    loi = trace_sai(chu, cau_hinh, can, nguon)
+    if loi:
+        raise TraceSai("; ".join(loi[:3]) + (f"; và {len(loi) - 3} chỗ nữa" if len(loi) > 3 else ""))
+    c = json.loads(cau_hinh)["config"]
+    xung = [(x["tUs"], x["steps"], x["model"]["steps"]) for x in json.loads(chu)["events"] if x["kind"] == "step"]
+    return xung, c["stepsPerTurn"], c
 
 
 def goc_can(spt):
@@ -119,12 +188,12 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
     """
     ds = de_bai.doan(de)
     vong = so_vong or TC["so_vong"]
-    muc = nguong(dich)
     _nhip(xung)
     if not xung:
         raise TraceSai("trace không có xung tiến nào")
     chu_ky = 1e6 * 360 / TC["do_moi_giay"]
     nhip = chu_ky / spt
+    muc = nguong(dich, nhip)
     dau = xung[0][0] - nhip
     het = dau + vong * chu_ky
     cho = lambda n: tai_goc((n % spt) * 360 / spt)
@@ -174,20 +243,33 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
             a = b
     # Hết từng vòng: theo giờ của lịch, trạng thái sau mọi xung có giờ không quá lúc đó, ở đúng số bước thật.
     luc = [x[0] for x in xung]
-    goc_dau, lech_buoc = cho(lech_dau), None
+    goc_dau, lech_buoc, cuoi_vong = cho(lech_dau), None, []
     for v in range(1, vong + 1):
         us = dau + v * chu_ky
         n = bisect_right(luc, us)
         that = xung[n - 1][2] if n else lech_dau
         ghi("khep", math.dist(cho(that), goc_dau), us, "sau")
+        cuoi_vong.append({"turn": v, "dueUs": us, "stepUs": None, "offUs": None, "sent": n, "model": that - lech_dau, "behindDeg": 360 * v - (that - lech_dau) * 360 / spt, "behindSteps": None, "closingMm": math.dist(cho(that), goc_dau)})
         if abs(n - v * spt) > 1 or abs(that - lech_dau - v * spt) > spt / 2:
             lech_buoc = lech_buoc or f"hết vòng {v} đã phát {n} bước, mô hình đi {that - lech_dau}, phải là {v * spt}"
+        # Xung cuối của vòng, chứ không phải lúc hết giờ: nó phải tới đúng hạn, và ngay sau nó trục phải đi đủ bước.
+        # Đầu công tác không giúp được gì ở đây, vì ở khoảng dừng cuối nó đứng yên dù trục muộn hay hụt.
+        if len(xung) >= v * spt:
+            t, _, that = xung[v * spt - 1]
+            lech = (spt * (t - luc[0]) - (v * spt - 1) * chu_ky) / spt  # sớm là số âm; sớm quá cũng là sai lịch
+            ghi("dung_han", abs(lech), t, None)
+            ghi("dung_pha", abs(that - lech_dau - v * spt), t, None)
+            cuoi_vong[-1].update(stepUs=t, offUs=lech, behindSteps=v * spt - (that - lech_dau))
+    thieu = len(xung) < vong * spt
     xau["xy_rms"] = (math.sqrt(tich / (het - dau)), None, None)
     xau["so_vong"] = (len(xung) // spt, None, None)
-    ten_viet = {"xy_max": "XY theo thời gian, lớn nhất", "xy_rms": "XY theo thời gian, trung bình bình phương", "z_theo_lich": "Z lệch lịch, kể cả khi nhấc hạ", "z_ve": "Z khi vẽ", "z_chuyen": "Z ít nhất khi chuyển trên cao", "xy_nhac_ha": "XY khi nhấc hạ", "khep": "Khép XYZ hết từng vòng", "so_vong": "Số vòng liền chạy trọn", "mat_buoc": "Mất bước, XY lớn nhất"}
+    ten_viet = {"xy_max": "XY theo thời gian, lớn nhất", "xy_rms": "XY theo thời gian, trung bình bình phương", "z_theo_lich": "Z lệch lịch, kể cả khi nhấc hạ", "z_ve": "Z khi vẽ", "z_chuyen": "Z ít nhất khi chuyển trên cao", "xy_nhac_ha": "XY khi nhấc hạ", "khep": "Khép XYZ hết từng vòng", "so_vong": "Số vòng liền chạy trọn", "mat_buoc": "Mất bước, XY lớn nhất", "dung_han": "Xung cuối từng vòng đúng hạn", "dung_pha": "Trục đúng pha hết từng vòng"}
     dong = {}
     for ten, (_, it_nhat, don_vi, _) in BANG.items():
         o = {"viec": ten_viet[ten], "don_vi": don_vi, "nguong": muc[ten], "it_nhat": it_nhat}
+        if ten in ("dung_han", "dung_pha") and thieu:
+            dong[ten] = {**o, "lech": None, "us": None, "goc": None, "phia": None, "dat": False, "ap_dung": True, "vi_sao": f"không có xung thứ {(len(xung) // spt + 1) * spt}, là xung cuối của vòng {len(xung) // spt + 1}"}
+            continue
         if ten not in xau:  # đề không có đoạn nào thuộc loại đó
             dong[ten] = {**o, "lech": None, "us": None, "goc": None, "phia": None, "dat": True, "ap_dung": False}
             continue
@@ -201,7 +283,17 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
         d["trang_thai"] = P if d["dat"] else I if ten == "so_vong" and len(xung) == spt * vong else F
     tre = max((abs(t - (dau + nhip * k)), t) for k, t in enumerate(luc, 1))
     het_thay = {d["trang_thai"] for d in dong.values()}
-    return {"dat": het_thay == {P}, "ket_luan": F if F in het_thay else I if I in het_thay else P, "dong": dong, "rieng_mm": {k: {"mm": xau[k][0], "us": xau[k][1]} for k in ("luong_tu", "dinh_thoi", "mat_buoc")}, "nhip_lech_nhat_us": tre[0], "khoang_xet_us": [dau, het], "so_xung": len(xung)}
+    return {"dat": het_thay == {P}, "ket_luan": F if F in het_thay else I if I in het_thay else P, "dong": dong, "tren_duong": _chung(dong, TREN_DUONG), "dung_lich": _chung(dong, DUNG_LICH), "cuoi_vong": cuoi_vong, "rieng_mm": {k: {"mm": xau[k][0], "us": xau[k][1]} for k in ("luong_tu", "dinh_thoi", "mat_buoc")}, "nhip_lech_nhat_us": tre[0], "chu_ky_us": chu_ky, "khoang_xet_us": [dau, het], "so_xung": len(xung)}
+
+
+#: Hai câu hỏi khác nhau: đầu bút có ở đúng chỗ không, và chương trình có được chạy đủ, đúng hạn, không mất bước không.
+TREN_DUONG = ("xy_max", "xy_rms", "z_theo_lich", "z_ve", "z_chuyen", "xy_nhac_ha", "khep")
+DUNG_LICH = ("so_vong", "thu_tu", "dung_han", "dung_pha")
+
+
+def _chung(dong, ten):
+    thay = {dong[t]["trang_thai"] for t in ten}
+    return next((x for x in (F, I) if x in thay), P)
 
 
 def _binh_phuong(thay, d, u0, u1):

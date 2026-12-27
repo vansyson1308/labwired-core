@@ -203,7 +203,7 @@ let designContract;
 try { await session.open(); designContract = readContract(await session.call('cad_capabilities')); } finally { await session.close(); }
 rmSync(probe, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 
-const pathContract = join(cad, 'docs/round10-contract.json');
+const pathContract = join(cad, 'docs/round11-contract.json');
 const manifest = {
   schema: 'hardware-studio.release-manifest', version: VERSION, platform: `${process.platform}-${process.arch}`,
   kind: values.personal ? 'PERSONAL_BUILD' : 'INTERNAL_PREVIEW',
@@ -222,7 +222,7 @@ const manifest = {
   engineCommit: engine.commit,
   designContract,
   // Hợp đồng đường mục tiêu của đúng commit CAD3D này; null là commit đó chưa có.
-  pathContract: existsSync(pathContract) ? { file: 'docs/round10-contract.json', sha256: sha256(pathContract) } : null,
+  pathContract: existsSync(pathContract) ? { file: 'docs/round11-contract.json', sha256: sha256(pathContract) } : null,
   dlls,
   components: { npm: npm.length, licenses: 'LICENSES/' },
   beforePublicRelease: 'LICENSES/CAN-XEM-LAI.txt',

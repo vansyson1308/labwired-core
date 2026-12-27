@@ -4,6 +4,7 @@
 // bằng chứng chỉ được chép khi mọi phần bên trong cũng nói vậy; mâu thuẫn thì bỏ cả câu trả lời.
 import { inflateRawSync } from 'node:zlib';
 import { TARGET_SCHEMA, readTarget } from '../machlab/truc/bao-cao.js';
+import { readScope, scopeOf } from '../machlab/truc/pham-vi.js';
 import { Problem } from './problem.mjs';
 import { targetOfAnswer } from './sources.mjs';
 
@@ -29,7 +30,22 @@ export function readPathAbility(can) {
 export function readWanted(o) {
   const raw = o?.draft?.model?.target;
   if (!raw || typeof raw !== 'object') return null;
-  try { const { segments, wider, frame, tool } = readTarget(raw); return { ok: true, raw, frame, tool, wider, segments, sources: targetOfAnswer(o, raw) }; } catch (error) { return { ok: false, raw, why: error.message }; }
+  try { const { segments, wider, frame, tool } = readTarget(raw); return { ok: true, raw, frame, tool, wider, segments, sources: targetOfAnswer(o, raw), scope: ownScope(o.draft.model, raw) }; } catch (error) { return { ok: false, raw, why: error.message }; }
+}
+
+/** Phần nào của máy không được chấm, tính từ chính mô hình nên có trước mọi lần chạy. null là mô hình chưa có khớp đủ để tính. */
+function ownScope(model, target) {
+  let sheet;
+  try { sheet = scopeOf(model, target); } catch { return null; }
+  const title = (x, id) => (typeof x?.title === 'string' ? x.title.slice(0, 120) : id);
+  const on = (part) => Object.entries(model.motion.probes).filter(([, p]) => p.on === part).map(([id, p]) => title(p, id));
+  return { sheet, outputs: sheet.notJudged.map((part) => ({ part, name: title(model.occurrences?.[part], part), probes: on(part) })) };
+}
+
+/** hsa.scope/v1 của CAD3D, đã đối với phạm vi tính lại từ mô hình. Bản cũ không trả thì null; trả mà sai thì bỏ câu trả lời. */
+export function readScopeOf(answer, { contentHash, wanted }) {
+  if (!answer?.scope) return null;
+  try { return readScope(answer.scope, { contentHash, tool: wanted.tool, frame: wanted.frame, own: wanted.scope?.sheet }); } catch (error) { throw new Problem('contract', `${error.message}. Đã bỏ câu trả lời đó.`); }
 }
 
 /** Trường đầu tiên của bằng chứng sai dạng, thiếu, hoặc nói khác những phần nó dựa vào; null là không thấy. */

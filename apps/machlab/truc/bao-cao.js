@@ -9,14 +9,15 @@
 // tính lại độc lập với CAD) và total (tổng mọi sai số theo thời gian). Mỗi tầng là PASS, FAIL, INCONCLUSIVE hoặc
 // BLOCKED; thiếu bằng chứng không bao giờ là PASS, và số chưa có là null chứ không phải 0.
 import { BenchError } from '../src/core/bench.js';
-import { CHECKS, KINDS, POLICY, POLICY_SHA256, TIMED, timed, unjudged } from './theo-gio.js';
+import { scopeBroken } from './pham-vi.js';
+import { CHECKS, CLOCK_US, KINDS, POLICY, POLICY_SHA256, TIMED, VERDICTS, deadlineUs, timed, unjudged } from './theo-gio.js';
 import { mod360 } from './truc-bench.js';
 
 export const TARGET_SCHEMA = 'hsa.path-target/v1';
-export const INTEGRATION_SCHEMA = 'hsa.path-integration/v2';
+export const INTEGRATION_SCHEMA = 'hsa.path-integration/v3';
 /** Ngưỡng của bài vẽ, chốt trước trong apps/hardware-demo/ve-duong/tieu-chi.json; phép thử so hai nơi. */
 export const LIMITS_MM = Object.freeze({ xyMax: TIMED.xyMax, xyRms: TIMED.xyRms, zDraw: TIMED.zDrawing, zTravel: TIMED.zClear, zSchedule: TIMED.zMax, xyLift: TIMED.xyLifting, closing: TIMED.closing, lostStep: 0.10 });
-const key = (deg) => Math.round(mod360(deg) * 1e6) % 360e6;
+export const key = (deg) => Math.round(mod360(deg) * 1e6) % 360e6;
 const ease = (u) => u * u * u * (10 + u * (-15 + 6 * u));
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const so = (v, n = 4) => String(Number(v.toFixed(n))).replace('.', ',');
@@ -198,7 +199,7 @@ function plan(run, c, step) {
 }
 /** Lịch chuẩn: đúng một lượt quay đều, chiều dương, rời 0°. Chương trình khác không có góc lý tưởng nào để so. */
 const standard = (moves) => moves.length === 1 && moves[0].way === 1 && Math.abs(moves[0].from) < 1e-9;
-const checkLimits = (l) => ({ xyMax: l.xyMax, xyRms: l.xyRms, zMax: l.zSchedule, zDrawing: l.zDraw, zClear: l.zTravel, xyLifting: l.xyLift, closing: l.closing, turns: TIMED.turns });
+const checkLimits = (l) => ({ xyMax: l.xyMax, xyRms: l.xyRms, zMax: l.zSchedule, zDrawing: l.zDraw, zClear: l.zTravel, xyLifting: l.xyLift, closing: l.closing, turns: TIMED.turns, phase: TIMED.phase });
 
 const SAY = {
   xyMax: (c) => `Theo thời gian, XY lệch ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
@@ -208,13 +209,15 @@ const SAY = {
   zClear: (c) => `Theo thời gian, khi chuyển Z chỉ còn ${beside(c.value, c.limit)}, phải từ ${so(c.limit)} trở lên`,
   xyLifting: (c) => `Theo thời gian, XY khi nhấc hạ lệch ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
   closing: (c) => `Hết vòng ${Math.round(c.angleDeg / 360)}, đầu công tác cách chỗ xuất phát ${beside(c.value, c.limit)}, quá ${so(c.limit)}`,
+  deadline: (c) => c.why || `Xung cuối của vòng ${Math.round(c.angleDeg / 360)} lệch hạn ${so(c.value, 1)} µs, quá ${so(c.limit)}`,
+  phase: (c) => c.why || `Hết vòng ${Math.round(c.angleDeg / 360)}, trục của mô hình lệch ${so(c.value)} bước so với lệnh, dù đầu công tác có thể vẫn khép`,
   turns: (c) => c.why, order: (c) => c.why,
 };
 /** Tổng mọi sai số theo thời gian: cả bảng điều kiện phải đạt, không mục nào bù cho mục nào. */
 function total(run, c, poseOf, goal, limits, moves) {
   const known = checkLimits(limits);
-  const checks = !moves.length ? unjudged(known, 'Không có lượt quay nào', 'INCONCLUSIVE') : !standard(moves) ? unjudged(known, 'Không phải một lượt quay đều theo chiều dương từ 0°, nên không có lịch lý tưởng để so')
-    : timed(moves[0], c, { stepsPerTurn: run.config.stepsPerTurn, first: moves[0].held, poseOf, goal, limits: known });
+  const { checks, turnEnds } = !moves.length ? { turnEnds: [], checks: unjudged(known, 'Không có lượt quay nào', 'INCONCLUSIVE') } : !standard(moves) ? { turnEnds: [], checks: unjudged(known, 'Không phải một lượt quay đều theo chiều dương từ 0°, nên không có lịch lý tưởng để so') }
+    : timed(moves[0], c, { stepsPerTurn: run.config.stepsPerTurn, first: moves[0].held, poseOf, goal, limits: { ...known, deadline: deadlineUs(moves[0].beatUs * run.config.stepsPerTurn, run.config.stepsPerTurn) } });
   const why = [];
   for (const [name, x] of Object.entries(checks)) {
     if (x.status === 'FAIL') x.why = SAY[name](x);
@@ -222,39 +225,54 @@ function total(run, c, poseOf, goal, limits, moves) {
   }
   const old = (x) => (Number.isFinite(x.value) && x.atUs !== null ? { mm: x.value, tUs: x.atUs, commandDeg: x.angleDeg, ...(x.side === 'before' && { before: true }) } : null);
   const bad = ['xyMax', 'zMax', 'zDrawing', 'zClear', 'xyLifting', 'closing'].find((n) => checks[n].status === 'FAIL') ?? 'xyMax';
-  return layer(worstOf(Object.values(checks).map((x) => x.status)), why, { worst: old(checks[bad]), of: bad, limitMm: checks[bad].limit, rmsMm: checks.xyRms.value, moves: moves.length, z: old(checks.zMax), zTravelLowest: old(checks.zClear), checks });
+  return layer(worstOf(Object.values(checks).map((x) => x.status)), why, { worst: old(checks[bad]), of: bad, limitMm: checks[bad].limit, rmsMm: checks.xyRms.value, moves: moves.length, z: old(checks.zMax), zTravelLowest: old(checks.zClear), checks, turnEnds, verdicts: Object.fromEntries(Object.entries(VERDICTS).map(([v, names]) => [v, worstOf(names.map((n) => checks[n].status))])) });
 }
 
 /**
- * hsa.path-integration/v2: một bằng chứng cơ khí, các trace đã đối với nó, và từng điều kiện theo thời gian.
- * Bản 1 không có bảng điều kiện, nên lời PASS của nó không phải PASS của bản này.
+ * hsa.path-integration/v3: một bằng chứng cơ khí, các trace đã đối với nó, từng điều kiện theo thời gian, và phần
+ * của máy mà không điều nào ở đây nói tới. Lời PASS của bản 1 và 2 không phải PASS của bản này: chúng không hỏi mỗi
+ * vòng xong lúc nào.
  * @param traces [{file, sha256, commands, firmwareSha256, configSha256}]
+ * @param scope mục `sheet` của readScope
  */
-export function integration(told, { proof, programs, traces }) {
+export function integration(told, { proof, programs, traces, scope }) {
+  const blocked = (why) => ({ status: 'BLOCKED', basis: null, why, worstMm: null, limitMm: null, atUs: null, angleDeg: null });
   const one = (name) => {
     const { state, why, worst, limitMm } = told.layers[name];
-    const say = [...why, ...(worst?.bound ? [`Cận cho mọi góc, từ fastest của bằng chứng: ${mm(worst.mm)}`] : [])];
-    return { status: state, why: say.join('. '), worstMm: worst?.mm ?? null, limitMm, atUs: worst?.tUs === undefined || worst?.tUs === null ? null : Math.round(worst.tUs), angleDeg: worst?.commandDeg ?? null };
+    const say = [...why, ...(worst?.bound ? [`Cận cho mọi góc, từ fastest của bằng chứng: ${mm(worst.mm)}`] : [])].join('. ');
+    // Tầng BLOCKED là chưa tính gì, nên không có số nào kèm theo.
+    if (state === 'BLOCKED') return blocked(say);
+    return { status: state, basis: name === 'mechanical' ? 'inherited' : 'recomputed', why: say, worstMm: worst?.mm ?? null, limitMm, atUs: worst?.tUs === undefined || worst?.tUs === null ? null : Math.round(worst.tUs), angleDeg: worst?.commandDeg ?? null };
   };
-  const layers = Object.fromEntries(Object.entries(LAYERS).map(([mine, name]) => [name, one(mine)]));
-  let checks = told.layers.total.checks;
-  const block = (names, why) => { for (const n of names) layers[n] = { status: 'BLOCKED', why, worstMm: null, limitMm: null, atUs: null, angleDeg: null }; };
+  const layers = Object.fromEntries(MEASURED.map((name) => [name, one(name)]));
+  let { checks } = told.layers.total;
   // Không có trace nào thì mọi thứ nói về lần chạy đều không có bằng chứng kèm theo.
-  if (!traces.length) { block(['drive', 'geometry', 'quantization', 'timing', 'stepLoss', 'timed'], 'Chưa có drive trace'); checks = unjudged(Object.fromEntries(Object.entries(checks).map(([n, x]) => [n, x.limit])), 'Chưa có drive trace'); }
+  if (!traces.length) { for (const n of MEASURED) if (n !== 'mechanical') layers[n] = blocked('Chưa có drive trace'); checks = unjudged(Object.fromEntries(Object.entries(checks).map(([n, x]) => [n, x.limit])), 'Chưa có drive trace'); }
   // Lịch do phép thử đặt không nói gì về firmware, dù trục có đi đúng tới đâu.
-  if (traces.some((t) => t.commands !== 'firmware_simulated')) block(['drive'], 'Giờ phát xung không do firmware phát ra');
+  if (traces.some((t) => t.commands !== 'firmware_simulated')) layers.drive = blocked('Giờ phát xung không do firmware phát ra');
+  const of = (names, worst = null) => {
+    const status = worstOf(names.map((n) => checks[n].status));
+    const why = [...new Set(names.filter((n) => checks[n].status !== 'PASS').map((n) => checks[n].why))].join('. ');
+    if (status === 'BLOCKED') return blocked(why);
+    return { status, basis: 'recomputed', why, worstMm: worst?.value ?? null, limitMm: worst?.value === undefined || worst.value === null ? null : worst.limit, atUs: Number.isFinite(worst?.atUs) ? Math.round(worst.atUs) : null, angleDeg: worst?.angleDeg ?? null };
+  };
+  layers.onPath = of(VERDICTS.onPath, checks[VERDICTS.onPath.find((n) => checks[n].status === 'FAIL') ?? 'xyMax']);
+  layers.onTime = of(VERDICTS.onTime);
+  layers.timed = of(CHECKS);
   const [i] = told.schedule ? told.ideal : [];
-  const schedule = i && traces.length ? { startUs: i.fromUs, cycleUs: i.cycleUs, turns: Math.floor((i.toDeg - i.fromDeg) / 360 + 1e-9), stepsPerTurn: i.stepsPerTurn } : null;
-  const doc = { schema: INTEGRATION_SCHEMA, physicallyMeasured: false, policy: { id: POLICY, sha256: POLICY_SHA256 }, proof, programs, schedule, traces, layers, checks, overall: worstOf([...Object.values(layers), ...Object.values(checks)].map((l) => l.status)) };
+  const { turnEnds } = told.layers.total;
+  const schedule = i && traces.length && turnEnds?.length ? { startUs: i.fromUs, cycleUs: i.cycleUs, turns: turnEnds.length, stepsPerTurn: i.stepsPerTurn, tickUs: CLOCK_US } : null;
+  const doc = { schema: INTEGRATION_SCHEMA, physicallyMeasured: false, proof, programs, policy: { id: POLICY, sha256: POLICY_SHA256 }, schedule, traces, layers, checks, turnEnds: schedule ? turnEnds : [], scope, overall: worstOf([...Object.values(layers), ...Object.values(checks)].map((l) => l.status)) };
   const wrong = contradictsWhole(doc, told.kinds);
   if (wrong) throw new BenchError('integration-rule', `Báo cáo tích hợp tự mâu thuẫn ở ${wrong}`);
   return { doc, text: `${JSON.stringify(doc, null, 1)}\n` };
 }
-/** Tên tầng ở đây và tên tương ứng trong hợp đồng. */
-const LAYERS = { mechanical: 'mechanical', drive: 'drive', geometry: 'geometry', quantization: 'quantization', timing: 'timing', stepLoss: 'stepLoss', total: 'timed' };
+/** Những tầng tính từ hình học, trace và mô hình; hai lời onPath, onTime và timed ghép từ bảng điều kiện. */
+const MEASURED = ['mechanical', 'drive', 'geometry', 'quantization', 'timing', 'stepLoss'];
+const JUDGED = ['onPath', 'onTime', 'timed'];
 
 /**
- * Chỗ đầu tiên một báo cáo tích hợp nói quá những gì nó có, hoặc null. Bản 1 luôn là 'schema': đọc được,
+ * Chỗ đầu tiên một báo cáo tích hợp nói quá những gì nó có, hoặc null. Bản 1 và 2 luôn là 'schema': đọc được,
  * nhưng không kết luận được theo chính sách hiện nay.
  * @param kinds loại đoạn có trong đường mục tiêu mà báo cáo nêu mã. Riêng báo cáo thì không phân biệt được điều kiện
  *   không áp dụng với điều kiện bị bỏ sót; không có `kinds` thì chỗ đó chưa được kiểm.
@@ -264,25 +282,65 @@ export function contradictsWhole(d, kinds = null) {
   if (d.physicallyMeasured !== false) return 'physicallyMeasured';
   if (d.policy?.id !== POLICY || d.policy.sha256 !== POLICY_SHA256) return 'policy';
   const states = [];
-  for (const name of Object.values(LAYERS)) { const l = d.layers?.[name]; if (!STATUS.includes(l?.status) || (l.status !== 'PASS' && !l.why)) return `layers.${name}`; states.push(l.status); }
+  for (const name of [...MEASURED, ...JUDGED]) {
+    const l = d.layers?.[name];
+    if (!STATUS.includes(l?.status) || (l.status !== 'PASS' && !l.why)) return `layers.${name}`;
+    // Tầng nào cũng nói nó từ đâu ra. Chỉ phần cơ khí được chép lại từ bằng chứng của CAD3D.
+    if ((l.basis === null) !== (l.status === 'BLOCKED') || !(l.basis === null || l.basis === 'recomputed' || (l.basis === 'inherited' && name === 'mechanical'))) return `layers.${name}.basis`;
+    states.push(l.status);
+  }
   for (const name of CHECKS) {
     const c = d.checks?.[name];
     if (!STATUS.includes(c?.status) || (c.status !== 'PASS' && !c.why)) return `checks.${name}`;
-    if (name !== 'order') {
-      const base = TIMED[name];
-      const least = c.bound === 'least';
-      if (!Number.isFinite(c.limit) || least !== ['zClear', 'turns'].includes(name) || (least ? c.limit < base : c.limit > base)) return `checks.${name}`;
-      const none = kinds && KINDS[name] && !KINDS[name].some((k) => kinds.includes(k));
-      if (none ? c.value !== null : kinds && c.status === 'PASS' && c.value === null) return `checks.${name}`;
-      const kept = c.value === null ? Boolean(c.why) && name in KINDS : Number.isFinite(c.value) && (least ? c.value >= c.limit : c.value <= c.limit);
-      if ((c.status === 'PASS' && !kept) || (c.status === 'FAIL' && (kept || c.value === null))) return `checks.${name}`;
-    }
     states.push(c.status);
+    if (name === 'order') { if (c.value !== null) return 'checks.order'; continue; }
+    const least = c.bound === 'least';
+    if (least !== ['zClear', 'turns'].includes(name)) return `checks.${name}`;
+    if (name === 'deadline') {
+      // Hạn theo nhịp của lịch nêu trong chính báo cáo, không rộng hơn cũng không chặt hơn. Không có lịch thì không có gì để đối.
+      const due = d.schedule ? deadlineUs(d.schedule.cycleUs, d.schedule.stepsPerTurn) : null;
+      if (due !== null && !(Math.abs(c.limit - due) <= 1e-9)) return 'checks.deadline';
+    } else if (!Number.isFinite(c.limit) || (least ? c.limit < TIMED[name] : c.limit > TIMED[name])) return `checks.${name}`;
+    const none = kinds && KINDS[name] && !KINDS[name].some((k) => kinds.includes(k));
+    if (none ? c.value !== null : kinds && c.status === 'PASS' && c.value === null) return `checks.${name}`;
+    const kept = c.value === null ? Boolean(c.why) && name in KINDS : Number.isFinite(c.value) && (least ? c.value >= c.limit : c.value <= c.limit);
+    // Không có xung cuối vòng thì trượt mà không có số nào để ghi.
+    const absent = ['deadline', 'phase'].includes(name) && c.value === null;
+    if ((c.status === 'PASS' && !kept) || (c.status === 'FAIL' && !absent && (kept || c.value === null))) return `checks.${name}`;
   }
-  const all = CHECKS.map((n) => d.checks[n].status);
-  if (!d.schedule && all.includes('PASS')) return 'schedule';
+  const end = turnsWrong(d);
+  if (end) return end;
+  const all = (names) => worstOf(names.map((n) => d.checks[n].status));
+  if (!d.schedule && CHECKS.some((n) => d.checks[n].status === 'PASS')) return 'schedule';
   if (d.traces?.some((t) => (t.commands === 'firmware_simulated') !== Boolean(t.firmwareSha256))) return 'traces';
-  if (d.layers.timed.status !== worstOf(all)) return 'layers.timed';
+  for (const [v, names] of [...Object.entries(VERDICTS), ['timed', CHECKS]]) if (d.layers[v].status !== all(names)) return `layers.${v}`;
   if (d.layers.drive.status === 'PASS' && !(d.traces?.length && d.traces.every((t) => t.commands === 'firmware_simulated' && t.firmwareSha256))) return 'layers.drive';
-  return d.overall === worstOf(states) ? null : 'overall';
+  const scope = scopeBroken(d.scope);
+  if (scope) return scope;
+  const due = worstOf(states);
+  // Chưa chấm và chưa kết luận đều là chưa đạt; báo cáo nói chữ nào trong hai cũng không nói quá.
+  return d.overall === due || (['BLOCKED', 'INCONCLUSIVE'].includes(due) && ['BLOCKED', 'INCONCLUSIVE'].includes(d.overall)) ? null : 'overall';
+}
+
+/** Hàng hết vòng đối với lịch và với bảng điều kiện: mỗi vòng một hàng, giờ hẹn đúng lịch, số xấu nhất đúng là số đã ghi. */
+function turnsWrong(d) {
+  const [s, rows] = [d.schedule, d.turnEnds];
+  if (!Array.isArray(rows)) return 'turnEnds';
+  if (!s) return rows.length ? 'turnEnds' : null;
+  if (s.tickUs !== CLOCK_US) return 'schedule.tickUs';
+  if (rows.length !== s.turns) return 'turnEnds';
+  const near = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-6;
+  for (const [i, r] of rows.entries()) {
+    if (r.turn !== i + 1 || !near(r.dueUs, s.startUs + r.turn * s.cycleUs)) return `turnEnds[${i}].dueUs`;
+    if ((r.stepUs === null) !== (r.offUs === null) || (r.stepUs !== null && !near(r.offUs, r.stepUs - r.dueUs))) return `turnEnds[${i}].offUs`;
+    if ((r.model === null) !== (r.behindDeg === null) || (r.model !== null && !near(r.behindDeg, 360 * (r.turn - r.model / s.stepsPerTurn)))) return `turnEnds[${i}].behindDeg`;
+    if (r.model === null && d.layers.stepLoss.status === 'PASS') return `turnEnds[${i}].model`;
+    if (r.behindSteps !== null && (r.stepUs === null || r.model === null)) return `turnEnds[${i}].behindSteps`;
+  }
+  const most = (key) => (rows.length && rows.every((r) => r[key] !== null) ? Math.max(...rows.map((r) => Math.abs(r[key]))) : null);
+  for (const [name, key] of [['deadline', 'offUs'], ['phase', 'behindSteps']]) {
+    const [due, got] = [most(key), d.checks[name].value];
+    if (due === null ? got !== null : !near(got, due)) return `checks.${name}`;
+  }
+  return null;
 }

@@ -11,7 +11,7 @@ import { anglesOf, contradictsWhole, integration, readTarget, report, targetAt }
 import { SLOW_MS } from './cham.mjs';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 import { breaks, driveTrace, named } from '../truc/hsa-trace.js';
-import { CHECKS, POLICY_SHA256, TIMED } from '../truc/theo-gio.js';
+import { CHECKS, POLICY, POLICY_SHA256, TIMED, VERDICTS, deadlineUs } from '../truc/theo-gio.js';
 
 const sha = (x) => createHash('sha256').update(x).digest('hex');
 const engine = axisEngine({ lab: readAxisLab(), watchdogMs: SLOW_MS });
@@ -42,13 +42,16 @@ test('không về gốc thì không có trace; mất gốc giữa chừng thì t
 });
 
 const src = process.env.CAD3D_SRC;
+/** Hợp đồng vòng 11 nằm trên bản vòng 10 và không đổi byte nào của bản đó. */
+const contract11 = src && join(src, 'docs/round11-contract.json');
 const contract = src && join(src, 'docs/round10-contract.json');
-test('đúng lược đồ và luật của CAD3D, và bắt được mọi ví dụ hỏng của họ', { skip: !(contract && existsSync(contract)) && 'chưa đặt CAD3D_SRC tới checkout đã ghim' }, async () => {
+test('đúng lược đồ và luật của CAD3D, và bắt được mọi ví dụ hỏng của họ', { skip: !(contract && existsSync(contract11)) && 'chưa đặt CAD3D_SRC tới checkout đã ghim' }, async () => {
   const Ajv = createRequire(import.meta.url)('ajv/dist/2020').default;
   const { files } = JSON.parse(readFileSync(contract, 'utf8'));
   const read = (p) => JSON.parse(readFileSync(join(src, p), 'utf8'));
   const shape = (name) => new Ajv({ strict: false }).compile(read(files.schemas[name]));
-  const [traceOk, reportOk] = ['hsa.drive-trace/v1', 'hsa.path-integration/v2'].map(shape);
+  const shape11 = (name) => new Ajv({ strict: false }).compile(read(JSON.parse(readFileSync(contract11, 'utf8')).files.schemas[name]));
+  const [traceOk, reportOk] = [shape('hsa.drive-trace/v1'), shape11('hsa.path-integration/v3')];
   const at = (n) => Object.keys(files.fixtures).find((f) => f.endsWith(n));
   const good = read(at('drive.trace.json'));
   assert.deepEqual([traceOk(good), breaks(good)], [true, null]);
@@ -63,14 +66,14 @@ test('đúng lược đồ và luật của CAD3D, và bắt được mọi ví 
   const { trace, run: r, text } = await made({ stepsPerTurn: 800, speedDegPerS: 360 });
   assert.ok(traceOk(trace), JSON.stringify(traceOk.errors));
   assert.ok(anglesOf(r).length >= 800);
-  const told = integration(report(r, { target }), { proof: { sha256: 'c'.repeat(64), packageSha256: 'd'.repeat(64), contentHash: mechanism.contentHash, targetSha256: mechanism.targetSha256, revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: sha(readFileSync(contract)) }, traces: [named(trace, 'trace.json', sha(text))] });
+  const told = integration(report(r, { target }), { proof: { sha256: 'c'.repeat(64), packageSha256: 'd'.repeat(64), contentHash: mechanism.contentHash, targetSha256: mechanism.targetSha256, revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: sha(readFileSync(contract11)) }, scope: { tool: target.tool, frame: target.frame, notJudged: [], unverifiedJoints: ['truc'], machine: 'NOT_JUDGED' }, traces: [named(trace, 'trace.json', sha(text))] });
   assert.ok(reportOk(told.doc), JSON.stringify(reportOk.errors));
   assert.deepEqual([told.doc.overall, told.doc.layers.mechanical.status], ['BLOCKED', 'BLOCKED']);
 });
 
-const NONE = !(contract && existsSync(contract)) && 'chưa đặt CAD3D_SRC tới checkout đã ghim';
-const files10 = () => JSON.parse(readFileSync(contract, 'utf8')).files;
-const fixture = (n) => { const { fixtures } = files10(); const f = Object.keys(fixtures).find((x) => x.endsWith(n)); return f && JSON.parse(readFileSync(join(src, f), 'utf8')); };
+const NONE = !(contract && existsSync(contract11)) && 'chưa đặt CAD3D_SRC tới checkout đã ghim';
+/** Tệp thử của CAD3D theo tên, của vòng 10 hay vòng 11. */
+const fixture = (round, n) => { const { fixtures } = JSON.parse(readFileSync(round === 11 ? contract11 : contract, 'utf8')).files; const f = Object.keys(fixtures).find((x) => x.endsWith(n)); return JSON.parse(readFileSync(join(src, f), 'utf8')); };
 /** Đặt `v` vào chỗ `path` của một bản sao; `drop` là bỏ hẳn trường đó. */
 const change = (good, { set = {}, nulls = [] }) => {
   const v = structuredClone(good);
@@ -81,58 +84,95 @@ const change = (good, { set = {}, nulls = [] }) => {
 };
 
 test('chính sách ngưỡng ở đây đúng bằng tệp của CAD3D, và nêu đúng mã của tệp đó', { skip: NONE }, () => {
-  const bytes = readFileSync(join(src, 'docs/timed-policy.v1.json'));
-  const { checks } = JSON.parse(bytes);
-  assert.equal(sha(bytes), POLICY_SHA256);
+  const bytes = readFileSync(join(src, 'docs/timed-policy.v2.json'));
+  const { id, checks, verdicts } = JSON.parse(bytes);
+  assert.deepEqual([id, sha(bytes)], [POLICY, POLICY_SHA256]);
   assert.deepEqual(Object.keys(checks).toSorted(), CHECKS.toSorted());
   for (const [name, limit] of Object.entries(TIMED)) assert.equal(checks[name].limit, limit, name);
+  assert.deepEqual(Object.entries(verdicts).map(([v, names]) => [v, names.toSorted()]), Object.entries(VERDICTS).map(([v, names]) => [v, names.toSorted()]));
+  assert.deepEqual([checks.deadline.limit, checks.deadline.limitBy], [null, { beats: 1, clockTicks: 1 }]);
 });
 
+/** Một lần chạy theo mô tả của CAD3D thành bản ghi của Mạch Lab. null là trục rời gốc ở chỗ khác 0°, ở đây không chạy được. */
+const runFrom = ({ stepsPerTurn: spt, turns, cycleUs, startUs, wholeUs = false, moved = [], missing = 0, lost, zeroDeg }, phase) => {
+  if (phase && zeroDeg !== 0) return null;
+  const deg = (n) => (n * 360) / spt;
+  const rows = Array.from({ length: spt * turns - missing }, (_, i) => {
+    const n = i + 1;
+    const m = lost && n >= lost.after ? n - lost.steps : n;
+    const us = startUs + (n * cycleUs) / spt;
+    return [(wholeUs ? Math.floor(us + 1e-9) : us) + (moved.find((x) => n >= x.from && n <= x.to)?.byUs ?? 0), n, deg(n), deg(n % spt), deg(m), deg(((m % spt) + spt) % spt)];
+  });
+  const op = { do: 'turn', degrees: 360 * turns };
+  return { columns: ['tUs', 'commandStep', 'commandDeg', 'commandDegMod360', 'modelDeg', 'modelDegMod360'], rows, events: [], refused: null, config: { stepsPerTurn: spt, ticks: (2 * cycleUs) / spt, startDeg: 0, program: [{ do: 'home' }, op] }, results: [{ op: { do: 'home' }, outcome: 'homed', fromUs: 0, toUs: startUs }, { op, outcome: missing ? 'failed' : 'done', fromUs: startUs, toUs: Math.max(rows.at(-1)[0], startUs + turns * cycleUs) }] };
+};
+
 test('mọi lịch chạy có đáp số của CAD3D: từng điều kiện đúng số, đúng chỗ, đúng trạng thái', { skip: NONE }, () => {
-  const { cases, since9, unusable } = fixture('timed-cases.json');
-  const base = fixture('two-strokes.target.json');
-  assert.ok(cases.length >= 10 && since9.length >= 5);
+  const [before, now] = [fixture(10, 'timed-cases.json'), fixture(11, 'timed-cases.json')];
+  const base = fixture(10, 'two-strokes.target.json');
   const other = [];
-  for (const c of [...cases, ...since9]) {
-    const { stepsPerTurn: spt, turns, cycleUs, startUs, moved = [], missing = 0, lost } = c.run;
+  for (const c of [...before.cases, ...before.since9, ...now.cases]) {
     const target = structuredClone(c.target.whole ?? base);
     const { phase = 0, xyMax } = c.target;
-    // Trục của Mạch Lab luôn về gốc ở 0°. Ca cho trục rời gốc ở chỗ khác thì ở đây không chạy được; ca cùng đề ấy
-    // với trục rời gốc ở 0° nằm trong since9 và được chấm đủ.
-    if (phase && c.run.zeroDeg !== 0) { other.push(c.name); continue; }
+    const run = runFrom(c.run, phase);
+    if (!run) { other.push(c.name); continue; }
     if (phase) { target.start.angle += phase; for (const s of target.segments) s.to += phase; }
     if (xyMax !== undefined) target.tolerance.xyMax = xyMax;
     const goal = readTarget(target);
-    const deg = (n) => (n * 360) / spt;
-    const rows = Array.from({ length: spt * turns - missing }, (_, i) => {
-      const n = i + 1;
-      const m = lost && n >= lost.after ? n - lost.steps : n;
-      return [startUs + (n * cycleUs) / spt + (moved.find((x) => n >= x.from && n <= x.to)?.byUs ?? 0), n, deg(n), deg(n % spt), deg(m), deg(m % spt)];
-    });
-    const op = { do: 'turn', degrees: 360 * turns };
-    const run = { columns: ['tUs', 'commandStep', 'commandDeg', 'commandDegMod360', 'modelDeg', 'modelDegMod360'], rows, events: [], refused: null, config: { stepsPerTurn: spt, ticks: (2 * cycleUs) / spt, startDeg: 0, program: [{ do: 'home' }, op] }, results: [{ op: { do: 'home' }, outcome: 'homed', fromUs: 0, toUs: startUs }, { op, outcome: missing ? 'failed' : 'done', fromUs: startUs, toUs: Math.max(rows.at(-1)[0], startUs + turns * cycleUs) }] };
     const got = report(run, { poseOf: (d) => targetAt(goal, d).at, target }).layers.total;
-    assert.equal(got.state, c.timed, c.name);
     for (const [name, due] of Object.entries(c.checks)) {
       const g = got.checks[name];
       const where = `${c.name}, ${name}: ${JSON.stringify(g)} chờ ${JSON.stringify(due)}`;
-      assert.deepEqual([g.status, g.limit], [due.status, due.limit], where);
-      assert.ok(due.value === null ? g.value === null : Math.abs(g.value - due.value) <= 1e-9, where);
-      if (due.angleDeg !== null && due.value > 1e-9) { const off = Math.abs(g.angleDeg - due.angleDeg) % 360; assert.ok(Math.min(off, 360 - off) <= 1e-6, where); assert.equal(g.side, due.side, where); }
+      assert.equal(g.status, due.status, where);
+      assert.ok(due.limit === g.limit || Math.abs(g.limit - due.limit) <= 1e-9, where);
+      assert.ok(due.value === null ? g.value === null : Math.abs(g.value - due.value) <= (g.unit === 'us' ? 1e-6 : 1e-9), where);
+      if (due.angleDeg !== null && !(Math.abs(due.value) <= 1e-9)) { const off = Math.abs(g.angleDeg - due.angleDeg) % 360; assert.ok(Math.min(off, 360 - off) <= 1e-6, where); assert.equal(g.side, due.side, where); }
+    }
+    // Đáp số của vòng 10 không biết hai điều kiện mới, nên lời chung của nó không phải lời chung bây giờ.
+    if (!c.turnEnds) continue;
+    assert.deepEqual([got.state, got.verdicts], [c.timed, { onPath: c.onPath, onTime: c.onTime }], c.name);
+    assert.equal(got.turnEnds.length, c.turnEnds.length, c.name);
+    for (const [i, due] of c.turnEnds.entries()) for (const [k, v] of Object.entries(due)) {
+      const g = got.turnEnds[i][k];
+      assert.ok(v === null ? g === null : Math.abs(g - v) <= 1e-6, `${c.name}, turnEnds[${i}].${k}: ${g} chờ ${v}`);
     }
   }
-  assert.deepEqual(other, ['anotherPhase']);
-  assert.deepEqual(unusable.map((u) => u.name), ['twoStepsAtOneTime', 'noSchedule']);
+  assert.deepEqual(other, ['anotherPhase', 'anotherPhase']);
+  const twin = report(runFrom(now.unusable.find((u) => u.name === 'lastTwoStepsAtOneTime').run, 0), { poseOf: (d) => targetAt(readTarget(base), d).at, target: base });
+  assert.deepEqual([twin.layers.total.state, twin.layers.total.turnEnds], ['BLOCKED', []]);
+});
+
+test('hạn từng vòng ở mọi tốc độ: micro giây cuối cùng còn kịp thì đạt, thêm một là trượt, cả hai phía', { skip: NONE }, () => {
+  const { edges } = fixture(11, 'timed-cases.json');
+  const target = fixture(10, 'two-strokes.target.json');
+  const still = () => [-4, -2, 2.5];
+  assert.ok(edges.length >= 20);
+  for (const e of edges) {
+    const at = (us) => {
+      const run = runFrom({ stepsPerTurn: e.stepsPerTurn, turns: 3, cycleUs: e.cycleUs, startUs: e.firstStepUs - e.cycleUs / e.stepsPerTurn, wholeUs: true }, 0);
+      run.rows[e.turn * e.stepsPerTurn - 1][0] = us;
+      run.results[1].toUs = Math.max(us, run.results[1].toUs);
+      // Chỉ xung cuối của một vòng bị dời; xung bên cạnh lùi hay tiến theo cho giờ vẫn tăng.
+      for (let i = e.turn * e.stepsPerTurn; i < run.rows.length && run.rows[i][0] <= run.rows[i - 1][0]; i += 1) run.rows[i][0] = run.rows[i - 1][0] + 1;
+      for (let i = e.turn * e.stepsPerTurn - 2; i > 0 && run.rows[i][0] >= run.rows[i + 1][0]; i -= 1) run.rows[i][0] = run.rows[i + 1][0] - 1;
+      return report(run, { poseOf: still, target }).layers.total;
+    };
+    const said = [e.earliestUs - 1, e.earliestUs, e.latestUs, e.latestUs + 1].map((us) => { const t = at(us); const { offUs } = t.turnEnds[e.turn - 1]; assert.notEqual(offUs, null); return Math.abs(offUs) <= t.checks.deadline.limit; });
+    assert.deepEqual(said, [false, true, true, false], JSON.stringify(e));
+    assert.ok(Math.abs(deadlineUs(e.cycleUs, e.stepsPerTurn) - e.limitUs) <= 1e-9);
+  }
 });
 
 test('báo cáo tích hợp: ví dụ đúng của CAD3D qua, mọi ví dụ hỏng bị bắt', { skip: NONE }, () => {
-  const { good, bad, since9 } = fixture('integration.shape.json');
+  const { good, cases } = fixture(11, 'integration.shape.json');
   const Ajv = createRequire(import.meta.url)('ajv/dist/2020').default;
-  const shape = new Ajv({ strict: false }).compile(JSON.parse(readFileSync(join(src, files10().schemas['hsa.path-integration/v2']), 'utf8')));
-  assert.deepEqual([shape(good), contradictsWhole(good)], [true, null], JSON.stringify(shape.errors));
-  assert.ok(bad.length >= 21);
-  for (const b of bad) { const v = change(good, b); assert.ok(b.due === 'shape' ? !shape(v) : contradictsWhole(v), b.name); }
-  // Điều kiện không áp dụng chỉ đúng khi mục tiêu thật sự không có đoạn loại đó, nên phải biết mục tiêu mới nói được.
-  assert.ok(since9.length >= 5);
-  for (const b of since9) { const v = change(good, b); assert.deepEqual([shape(v), contradictsWhole(v, b.kinds) === null], [true, b.due === null], `${b.name}: ${contradictsWhole(v, b.kinds)}`); }
+  const shape = new Ajv({ strict: false }).compile(JSON.parse(readFileSync(join(src, JSON.parse(readFileSync(contract11, 'utf8')).files.schemas['hsa.path-integration/v3']), 'utf8')));
+  const every = ['draw', 'travel', 'lift', 'lower', 'dwell'];
+  assert.deepEqual([shape(good), contradictsWhole(good, every)], [true, null], JSON.stringify(shape.errors));
+  assert.ok(cases.length >= 28);
+  for (const b of cases) {
+    const v = change(good, b);
+    const said = contradictsWhole(v, b.kinds ?? every);
+    assert.deepEqual([shape(v), said === null], [b.due !== 'shape', b.due === null], `${b.name} (${b.due}): ${said}`);
+  }
 });

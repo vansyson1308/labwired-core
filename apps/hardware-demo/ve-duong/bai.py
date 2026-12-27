@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Chấm trọn một lượt của e2e/duong.mjs, từ những tệp nó ghi lại. Cần Open CASCADE.
 
-    python -I bai.py THƯ_MỤC_DUONG --ghi KQ.json
+    python -I bai.py THƯ_MỤC_DUONG --ghi KQ.json [--ghim THƯ_MỤC] [--cad-sha SHA] [--lab-sha SHA]
+
+`--ghim` là hợp đồng và chính sách của đúng commit CAD3D (ghim.py); mặc định là thư mục ghim cạnh chuong-trinh trong
+gói bằng chứng. `--cad-sha` và `--lab-sha` là hai commit mà người chấm lấy ở nơi khác: khác thì không chấm.
 
 Mã thoát: 0 mọi việc như phải có, 1 có việc sai, 2 còn việc chưa chấm được. Kết quả phải có của từng lần chạy trục
 được ghi trước trong PHAI_CO và xét riêng: 3200 bước sạch phải đạt, 800 bước sạch phải trượt đúng vì XY. Một mức
@@ -21,15 +24,17 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE)]
 import cham  # noqa: E402
 import cham_truc  # noqa: E402
+import ghim  # noqa: E402
+import pham_vi  # noqa: E402
 import kiem_duong as kd  # noqa: E402
 
 P, F, B = "PASS", "FAIL", "BLOCKED"
 GAN = 2e-3  # mm: hai cách tính cùng một số, một bên từ bộ giải của CAD3D, một bên từ mặt cắt STEP
 #: dòng của bộ chấm -> tên điều kiện trong báo cáo của ứng dụng
-DOI = {"xy_max": "xyMax", "xy_rms": "xyRms", "z_theo_lich": "zMax", "z_ve": "zDrawing", "z_chuyen": "zClear", "xy_nhac_ha": "xyLifting", "khep": "closing", "so_vong": "turns"}
+DOI = {"xy_max": "xyMax", "xy_rms": "xyRms", "z_theo_lich": "zMax", "z_ve": "zDrawing", "z_chuyen": "zClear", "xy_nhac_ha": "xyLifting", "khep": "closing", "so_vong": "turns", "dung_han": "deadline", "dung_pha": "phase"}
 #: Kết quả chốt trước cho bài chuẩn: (số bước, lỗi chèn, nguồn) -> các dòng phải trượt; rỗng là phải đạt.
 PHAI_CO = {(3200, None, "firmware_simulated"): set(), (800, None, "firmware_simulated"): {"xy_max"}, (3200, None, "schedule"): {"z_theo_lich"}}
-TICH_HOP = "hsa.path-integration/v2"
+TICH_HOP = "hsa.path-integration/v3"
 
 
 def tu_choi(t):
@@ -99,19 +104,25 @@ def so_ung_dung(t, k, bao):
 
 def _so_bang(bang, k):
     """Bảng của ứng dụng đặt cạnh bảng tính lại: cùng ngưỡng, cùng số, cùng trạng thái ở từng dòng."""
+    ra = []
+
+    def khac(duong, thay, phai):
+        ra.append(f"{duong}: ứng dụng nói {json.dumps(thay)}, tính lại {json.dumps(phai)}")
+
     thu_tu = (bang.get("order") or {}).get("status")
-    ra = [] if thu_tu == k["dong"]["thu_tu"]["trang_thai"] else [f"order: ứng dụng {thu_tu}, tính lại {k['dong']['thu_tu']['trang_thai']}"]
+    if thu_tu != k["dong"]["thu_tu"]["trang_thai"]:
+        khac("order.status", thu_tu, k["dong"]["thu_tu"]["trang_thai"])
     for ten, khoa in DOI.items():
         d, c = k["dong"][ten], bang.get(khoa)
         if not c:
             ra.append(f"{khoa}: ứng dụng không có dòng này")
             continue
-        if c["limit"] != d["nguong"]:
-            ra.append(f"{khoa}: ứng dụng dùng ngưỡng {c['limit']}, phải là {d['nguong']}")
+        if (c["limit"] is None) != (d["nguong"] is None) or abs(c["limit"] - d["nguong"]) > 1e-9:
+            khac(f"{khoa}.limit", c["limit"], d["nguong"])
         if c["status"] != d["trang_thai"]:
-            ra.append(f"{khoa}: ứng dụng {c['status']}, tính lại {d['trang_thai']}")
+            khac(f"{khoa}.status", c["status"], d["trang_thai"])
         if (c["value"] is None) != (d["lech"] is None) or (d["lech"] is not None and abs(c["value"] - d["lech"]) > GAN):
-            ra.append(f"{khoa}: ứng dụng {c['value']}, tính lại {d['lech']}")
+            khac(f"{khoa}.value", c["value"], d["lech"])
     return ra
 
 
@@ -123,37 +134,78 @@ def so_mong_doi(t, k):
     co = {ten for ten, d in k["dong"].items() if d["trang_thai"] == F}
     if co == can and (k["ket_luan"] == P) == (not can):
         return []
-    return [f"phải trượt đúng ở {sorted(can)}, thực tế trượt ở {sorted(co)}" if can else f"phải đạt mọi dòng, thực tế trượt ở {sorted(co)} ({k['ket_luan']})"]
+    ten = lambda ds: ", ".join(k["dong"][x].get("viec", x) for x in sorted(ds)) or "không dòng nào"
+    return [f"phải trượt đúng ở: {ten(can)}; thực tế: {ten(co)}" if can else f"phải đạt mọi dòng, thực tế {k['ket_luan']} ở: {ten(co)}"]
 
 
-def so_tich_hop(t, chuan, ban, chu, trace, cau_hinh, bao, k, goi):
+def ky_vong(goi_byte, goi, ban, g):
+    """Những mã mà một báo cáo tích hợp PHẢI nêu, băm lại từ các byte trong gói và từ bộ ghim; không lấy từ báo cáo."""
+    m, dich = json.loads(goi["manifest.json"]), json.loads(goi["target.json"])
+    return {
+        "scope": pham_vi.pham_vi(json.loads(goi["project.json"])["model"], dich["tool"], dich["frame"]),
+        "policy": g["policy"],
+        "proof": {"sha256": kd.sha(goi["path-proof.json"]), "packageSha256": kd.sha(goi_byte), "contentHash": m["contentHash"], "targetSha256": kd.sha(goi["target.json"]), "revision": m["revision"]},
+        "programs": {"cad3dCommit": ban["cad3d"], "labCommit": ban["labwired"], "contractSha256": g["contractSha256"]},
+    }
+
+
+def cua_trace(can):
+    """Phần của ky_vong mà chính trace cũng phải nêu."""
+    p = can["proof"]
+    return {"contentHash": p["contentHash"], "targetSha256": p["targetSha256"], "proofSha256": p["sha256"]}
+
+
+def so_tich_hop(t, can, chu, trace, cau_hinh, bao, k, goi):
     """Báo cáo tích hợp: đúng những tệp nó nêu tên, đúng số, và kết luận không cao hơn phần thấp nhất của nó.
 
-    Mã băm chỉ nói tệp chưa đổi. Sửa một số rồi băm lại thì mã vẫn khớp, nên từng số cũng được tính lại.
+    Mã băm chỉ nói tệp chưa đổi. Sửa một số rồi băm lại thì mã vẫn khớp, nên từng số cũng được tính lại, và từng mã
+    được đối với `can`. Mỗi lỗi nêu đường dẫn trường, giá trị thấy và giá trị phải có.
     """
     d = json.loads(chu)
     ra, sha = [], lambda x: hashlib.sha256(x).hexdigest()
-    can = lambda dung, sao: dung or ra.append(f"tích hợp: {sao}")
-    pr, tr = d["proof"], d["traces"]
-    can(d["physicallyMeasured"] is False, "tự nhận là đo thật")
-    can(pr["packageSha256"] == chuan["goi_sha256"] and pr["contentHash"] == chuan["moc"], "của hồ sơ khác")
-    can(pr["sha256"] == sha(goi["path-proof.json"]) and pr["targetSha256"] == sha(goi["target.json"]), "bằng chứng hoặc đường mục tiêu khác tệp trong hồ sơ")
-    can(d["programs"]["cad3dCommit"] == ban["cad3d"] and d["programs"]["labCommit"] == ban["labwired"], "của cặp chương trình khác")
-    can(d["policy"]["id"] == "hsa.timed-policy/v1", "chính sách ngưỡng lạ")
-    khai = json.loads(trace)["source"]
-    can(len(tr) == 1 and tr[0]["sha256"] == sha(trace) and tr[0]["configSha256"] == sha(cau_hinh) and tr[0]["commands"] == khai["commands"] and tr[0]["firmwareSha256"] == khai["firmwareSha256"], "trace nêu trong báo cáo không phải tệp này")
+
+    def bang(duong, thay, phai, gan=0):
+        so = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        dung = abs(thay - phai) <= gan if so(thay) and so(phai) else thay is phai if isinstance(phai, bool) or phai is None else thay == phai
+        if not dung:
+            ra.append(f"tích hợp: {duong} là {json.dumps(thay, ensure_ascii=False)}, phải là {json.dumps(phai, ensure_ascii=False)}")
+
+    bang("schema", d.get("schema"), TICH_HOP)
+    bang("physicallyMeasured", d.get("physicallyMeasured"), False)
+    for phan, muc in can.items():
+        for ten, v in muc.items():
+            co = (d.get(phan) or {}).get(ten)
+            bang(f"{phan}.{ten}", sorted(co) if isinstance(v, list) and isinstance(co, list) else co, v)
+    khai, tr = json.loads(trace)["source"], d["traces"]
+    bang("traces.length", len(tr), 1)
+    for i, x in enumerate(tr):
+        for ten, v in (("file", t.get("ten_trace") or t["tep"]["trace"]), ("sha256", sha(trace)), ("configSha256", sha(cau_hinh)), ("commands", khai["commands"]), ("firmwareSha256", khai["firmwareSha256"])):
+            bang(f"traces[{i}].{ten}", x.get(ten), v)
     tang = d["layers"]
-    can(tang["mechanical"]["status"] == json.loads(goi["path-proof.json"])["status"], "tầng cơ khí khác path-proof.json")
-    can({n: x["status"] for n, x in tang.items()} == {("timed" if n == "total" else n): x["state"] for n, x in bao["layers"].items()}, "các tầng khác báo cáo hiện trên trang")
-    can(khai["commands"] == "firmware_simulated" or tang["drive"]["status"] != P, "trace thử mà tầng firmware vẫn đạt")
+    bang("layers.mechanical.status", tang["mechanical"]["status"], json.loads(goi["path-proof.json"])["status"])
+    phai = {"timed" if n == "total" else n: x["state"] for n, x in bao["layers"].items()}
     if k:
-        ra += [f"tích hợp: {x}" for x in _so_bang(d["checks"], k)]
-        lich = d["schedule"]
-        can(lich and lich["stepsPerTurn"] == t["buoc"] and lich["turns"] == cham.TC["chay_theo_thoi_gian"]["so_vong"] and abs(lich["startUs"] - k["khoang_xet_us"][0]) <= 1, f"lịch {lich}")
+        phai |= {"onPath": k["tren_duong"], "onTime": k["dung_lich"], "timed": k["ket_luan"]}
+    bang("layers", sorted(tang), sorted({*phai, "onPath", "onTime"}))
+    for ten, x in phai.items():
+        x = B if ten == "drive" and khai["commands"] != "firmware_simulated" else x
+        t_ = tang.get(ten) or {}
+        bang(f"layers.{ten}.status", t_.get("status"), x)
+        bang(f"layers.{ten}.basis", t_.get("basis"), None if x == B else "inherited" if ten == "mechanical" else "recomputed")
+    if khai["commands"] != "firmware_simulated" and tang["drive"]["status"] == P:
+        ra.append("tích hợp: layers.drive.status là PASS mà trace là nguồn thử")
+    if k:
+        ra += [f"tích hợp: checks.{x}" for x in _so_bang(d["checks"], k)]
+        lich = d["schedule"] or {}
+        for ten, v in (("stepsPerTurn", t["buoc"]), ("turns", cham.TC["chay_theo_thoi_gian"]["so_vong"]), ("cycleUs", k["chu_ky_us"]), ("startUs", k["khoang_xet_us"][0]), ("tickUs", cham.TC["chay_theo_thoi_gian"]["dong_ho_us"])):
+            bang(f"schedule.{ten}", lich.get(ten), v, 1e-6)
+        bang("turnEnds.length", len(d["turnEnds"]), len(k["cuoi_vong"]))
+        for i, (co, phai) in enumerate(zip(d["turnEnds"], k["cuoi_vong"])):
+            for ten, v in phai.items():
+                bang(f"turnEnds[{i}].{ten}", co.get(ten), v, 1e-6)
     thay = {x["status"] for x in tang.values()} | {x["status"] for x in d["checks"].values()}
-    thap = next((s for s in (F, B, cham_truc.I) if s in thay), P)
-    can(d["overall"] == thap, f"kết luận {d['overall']}, phần thấp nhất là {thap}")
-    can(d["overall"] == bao["overall"], f"kết luận {d['overall']}, trang nói {bao['overall']}")
+    bang("overall", d["overall"], next((s for s in (F, B, cham_truc.I) if s in thay), P))
+    bang("overall so với trang", d["overall"], bao["overall"])
     return ra
 
 
@@ -172,10 +224,53 @@ def so_lan_dung(t, k, bao):
     return ra
 
 
+def xet_truc(t, doc, can, de, dich, goi, duong):
+    """Một lần chạy: trace, cấu hình, báo cáo của trang và báo cáo tích hợp, tất cả đối với các byte trong gói.
+
+    @param doc hàm đọc một tệp theo tên thành chữ. @returns các đối số còn lại của `viec`: (sao, lỗi, thêm, chưa chấm)
+    """
+    trace, cau_hinh, chu_tich, bao = doc(t["tep"]["trace"]), doc(t["tep"]["config"]), doc(t["tep"]["integration"]), json.loads(doc(t["bao"]))
+    cu_qua = ban_cu(bao, json.loads(chu_tich))
+    them_tich = lambda k: [] if cu_qua else so_tich_hop(t, can, chu_tich, trace.encode(), cau_hinh.encode(), bao, k, goi)
+    try:
+        cham_truc.ho_tro(dich, cau_hinh)
+        xung, n, c = cham_truc.doc_trace(trace, cau_hinh, cua_trace(can), t.get("nguon", "firmware_simulated"))
+        if c.get("fault") != t["loi"]:
+            raise cham_truc.TraceSai(f"config.fault là {json.dumps(c.get('fault'))}, lần chạy khai {json.dumps(t['loi'])}")
+        dung = cham_truc.dung_giua_chung(xung, n, duong)
+        k = cham_truc.cham(de, xung, n, duong, json.loads(trace)["events"][0]["model"]["steps"], dich)
+    except cham_truc.KhongHoTro as e:
+        return "", f"ngoài phạm vi, không chấm: {e}", None, True
+    except cham_truc.TraceSai as e:
+        return "", str(e), None, False
+    if dung:
+        loi = so_lan_dung(t, dung, bao) + ([] if cu_qua else _so_bang(bao["layers"]["total"]["checks"], k)) + them_tich(k)
+        if cu_qua and not loi:
+            return "", f"firmware dừng ở xung {dung['so_xung']} đúng như ứng dụng nói; {cu_qua}", {"dung": dung}, True
+        return f"mất {dung['buoc_mat']} bước, lệch tới {dung['mat_buoc_mm']:.4f} mm; firmware dừng ở xung {dung['so_xung']}, ứng dụng nói đúng như vậy", "; ".join(loi) or None, {"dung": dung, "cham": k}, False
+    loi = so_mong_doi(t, k) + ([] if cu_qua else so_ung_dung(t, k, bao)) + them_tich(k)
+    truot = [d["viec"] for d in k["dong"].values() if not d["dat"]]
+    noi_gi = f"{'ĐẠT' if k['dat'] else 'KHÔNG ĐẠT'}{': ' + ', '.join(truot) if truot else ''}"
+    if cu_qua and not loi:
+        return "", f"tính lại từ trace: {noi_gi}; {cu_qua}", {"cham": k}, True
+    return f"{noi_gi}; XY {k['dong']['xy_max']['lech']:.4f}, Z {k['dong']['z_theo_lich']['lech']:.4f} mm; ứng dụng nói đúng từng dòng", "; ".join(loi) or None, {"cham": k}, False
+
+
+def ghim_cua(a, bai):
+    """Mã của hợp đồng và chính sách, cho đúng hai commit mà người chấm chờ."""
+    for ten, cho in (("cad3d", a.cad_sha), ("labwired", a.lab_sha)):
+        if cho and cho != bai["ban"][ten]:
+            raise ghim.GhimSai(f"dữ liệu là của {ten} {bai['ban'][ten]}, người chấm chờ {cho}")
+    return ghim.doc(a.ghim, bai["ban"]["cad3d"])
+
+
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("noi")
     p.add_argument("--ghi", required=True)
+    p.add_argument("--ghim", default=HERE.parent.parent / "ghim")
+    p.add_argument("--cad-sha")
+    p.add_argument("--lab-sha")
     a = p.parse_args(argv)
     sys.path.append(str(HERE.parent / "cham-hinh"))
     try:
@@ -185,7 +280,12 @@ def main(argv):
         return 2
     noi = Path(a.noi)
     bai = json.loads((noi / "bai.json").read_text(encoding="utf-8"))
-    ra = {"schema": "hardware-studio.cham-bai-ve/v1", "seed": bai["seed"], "ban": bai["ban"], "chinh_sach": {"tieu_chi": cham.TC["phien_ban"], "ma": hashlib.sha256((HERE / "tieu-chi.json").read_bytes()).hexdigest()}, "may_cham": {"python": platform.python_version(), "he": f"{platform.system()} {platform.machine()}", **{x: version(x) for x in ("cadquery-ocp", "vtk")}}, "viec": []}
+    try:
+        g = ghim_cua(a, bai)
+    except ghim.GhimSai as e:
+        print(f"CHƯA CHẤM: {e}", file=sys.stderr)
+        return 2
+    ra = {"schema": "hardware-studio.cham-bai-ve/v2", "ghim": g, "seed": bai["seed"], "ban": bai["ban"], "chinh_sach": {"tieu_chi": cham.TC["phien_ban"], "ma": hashlib.sha256((HERE / "tieu-chi.json").read_bytes()).hexdigest()}, "may_cham": {"python": platform.python_version(), "he": f"{platform.system()} {platform.machine()}", **{x: version(x) for x in ("cadquery-ocp", "vtk")}}, "viec": []}
     ma = 0
 
     def viec(ten, sao, loi, them=None, chua=False):
@@ -216,37 +316,17 @@ def main(argv):
         lot = [h["cach"] for h in k["hang"] if not h["bi_bat"]]
         viec("làm hỏng hồ sơ từng chỗ", f"bắt được {len(k['hang'])}/{len(k['hang'])}", f"lọt {', '.join(lot)}" if lot else None if k["dat"] else "đối chứng đã hỏng sẵn", {"pha": k})
         duong = f_duong.result() if f_duong else None
-    goi = kd.mo((noi / chuan["goi"]).read_bytes())
-    dich = kd.sha(goi["target.json"])
+    goi_byte = (noi / chuan["goi"]).read_bytes()
+    goi = kd.mo(goi_byte)
+    can, dich = ky_vong(goi_byte, goi, bai["ban"], g), json.loads(goi["target.json"])
     de, _ = _hoi(noi, chuan)
     da_chay = set()
     for t in bai["truc"]:
-        doc = lambda x: (noi / x).read_bytes().decode("utf-8")
         da_chay.add((t["buoc"], None if not t["loi"] else "", t.get("nguon", "firmware_simulated")))
-        nguon = t.get("nguon", "firmware_simulated")
-        bao, tich = json.loads(doc(t["bao"])), doc(t["tep"]["integration"])
-        cu_qua = ban_cu(bao, json.loads(tich))
-        them_tich = lambda k: [] if cu_qua else so_tich_hop(t, chuan, bai["ban"], tich, doc(t["tep"]["trace"]).encode(), doc(t["tep"]["config"]).encode(), bao, k, goi)
-        try:
-            xung, n, _ = cham_truc.doc_trace(doc(t["tep"]["trace"]), doc(t["tep"]["config"]), chuan["moc"], dich, nguon)
-            dung = cham_truc.dung_giua_chung(xung, n, cham_truc.tra(duong))
-            k = cham_truc.cham(de, xung, n, cham_truc.tra(duong), json.loads(doc(t["tep"]["trace"]))["events"][0]["model"]["steps"], json.loads(goi["target.json"]))
-            if dung:
-                loi = so_lan_dung(t, dung, bao) + ([] if cu_qua else _so_bang(bao["layers"]["total"]["checks"], k)) + them_tich(k)
-                if cu_qua and not loi:
-                    viec(f"trục {t['ten']}", "", f"firmware dừng ở xung {dung['so_xung']} đúng như ứng dụng nói; {cu_qua}", {"dung": dung}, chua=True)
-                    continue
-                viec(f"trục {t['ten']}", f"mất {dung['buoc_mat']} bước, lệch tới {dung['mat_buoc_mm']:.4f} mm; firmware dừng ở xung {dung['so_xung']}, ứng dụng nói đúng như vậy", "; ".join(loi) or None, {"dung": dung, "cham": k})
-                continue
-        except cham_truc.TraceSai as e:
-            viec(f"trục {t['ten']}", "", str(e))
-            continue
-        loi = so_mong_doi(t, k) + ([] if cu_qua else so_ung_dung(t, k, bao)) + them_tich(k)
-        truot = [d["viec"] for d in k["dong"].values() if not d["dat"]]
-        if cu_qua and not loi:
-            viec(f"trục {t['ten']}", "", f"tính lại từ trace: {'ĐẠT' if k['dat'] else 'KHÔNG ĐẠT'}{': ' + ', '.join(truot) if truot else ''}; {cu_qua}", {"cham": k}, chua=True)
-            continue
-        viec(f"trục {t['ten']}", f"{'ĐẠT' if k['dat'] else 'KHÔNG ĐẠT'}{': ' + ', '.join(truot) if truot else ''}; XY {k['dong']['xy_max']['lech']:.4f}, Z {k['dong']['z_theo_lich']['lech']:.4f} mm; ứng dụng nói đúng từng dòng", "; ".join(loi) or None, {"cham": k})
+        viec(f"trục {t['ten']}", *xet_truc(t, lambda x: (noi / x).read_bytes().decode("utf-8"), can, de, dich, goi, cham_truc.tra(duong)))
+    trung = sorted({t["ten"] for t in bai["truc"] if [x["ten"] for x in bai["truc"]].count(t["ten"]) > 1})
+    if trung:
+        viec("mỗi lần chạy một tên", "", f"trùng {', '.join(trung)}")
     # Mỗi kết quả chốt trước phải có đúng một lần chạy đứng sau nó; thiếu một lần là chưa chấm xong, không phải đạt.
     thieu = [k for k in PHAI_CO if k not in da_chay]
     viec("đủ các lần chạy đã chốt kết quả trước", f"{len(PHAI_CO)} lần", f"thiếu {thieu}" if thieu else None, chua=bool(thieu))
