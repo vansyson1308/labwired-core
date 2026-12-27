@@ -73,6 +73,27 @@ describe('lời của CAD3D', () => {
     assert.match(say([{ code: 'ideal_return', joints: ['day'] }, { code: 'dieu_moi', joints: ['ray'] }]), /còn mặc nhận thêm: dieu_moi \(ray\)$/);
     assert.doesNotMatch(say([{ code: 'homing_not_looked_at', joints: [] }]), /mặc nhận thêm/);
   });
+  test('bảy ca mẫu của CAD3D: phạm vi đúng thì nhận, bớt một chi tiết hay một đầu đo chưa chấm thì từ chối', { skip: process.env.CAD3D_SRC ? false : 'cần CAD3D_SRC' }, () => {
+    const file = (name) => JSON.parse(readFileSync(join(process.env.CAD3D_SRC, 'apps/parametric/tests/fixtures/round11', name), 'utf8'));
+    const { model: base, cases } = file('scope-cases.json');
+    assert.ok(Object.keys(cases).length >= 7);
+    const seen = { sót: 0, 'đầu đo': 0 };
+    for (const [name, { set, scope }] of Object.entries(cases)) {
+      const m = file(base);
+      for (const [at, v] of Object.entries(set)) { const way = at.split('/').slice(1); const last = way.pop(); way.reduce((o, k) => o[k], m)[last] = v; }
+      const mine = { contentHash: 'c'.repeat(64), tool: m.target.tool, frame: m.target.frame, own: scopeOf(m, m.target), moving: movingOf(m), probes: probesOf(m) };
+      const whole = { schema: 'hsa.scope/v1', contentHash: mine.contentHash, ...scope, support: mine.own.unverifiedJoints.map((joint) => ({ joint, type: 'x', apartMm: 0, status: 'UNVERIFIED' })), assumptions: [], machine: 'NOT_JUDGED' };
+      const s = readScope(whole, mine);
+      assert.deepEqual([s.sheet.notJudged.toSorted(), s.watched], [scope.notJudged.map((n) => n.part).toSorted(), scope.otherProbes], name);
+      if (mine.own.notJudged.length < s.sheet.notJudged.length) seen.sót += 1;
+      seen['đầu đo'] += s.watched.length;
+      for (const list of ['notJudged', 'otherProbes', 'chain']) for (const i of scope[list].keys()) {
+        if (list === 'chain' && scope.chain[i] === 'shaft') continue; // trục dẫn không phải chi tiết cần xếp bên
+        assert.throws(() => readScope({ ...whole, [list]: whole[list].toSpliced(i, 1) }, mine), { code: 'bad-scope' }, `${name}: bớt ${list}[${i}]`);
+      }
+    }
+    assert.ok(seen.sót >= 4 && seen['đầu đo'] >= 1, JSON.stringify(seen));
+  });
   test('mô hình hai đầu ra của CAD3D: tính ở đây ra đúng ba chi tiết mà họ nói chưa ai chấm', { skip: process.env.CAD3D_SRC ? false : 'cần CAD3D_SRC' }, () => {
     const m = JSON.parse(readFileSync(join(process.env.CAD3D_SRC, 'apps/parametric/tests/fixtures/round11/two-outputs.json'), 'utf8'));
     const s = scopeOf(m, m.target);
