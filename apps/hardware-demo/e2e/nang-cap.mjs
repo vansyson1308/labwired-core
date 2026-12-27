@@ -3,7 +3,7 @@
 // nâng lên commit đang thử, đổi client, đổi phạm vi, quay lại, và đi tới lần nữa. Mọi thứ nằm
 // trong một hồ sơ người dùng tạm; không đụng bản cài, kho hay cấu hình nào của máy đang chạy.
 //
-//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2|8|9|10]
+//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2|8|9|10|10.1]
 //
 // Client đầu là Claude Desktop, sau đó thêm Claude Code. Không đăng nhập, không gọi AI. Trang
 // duyệt của CAD3D do phép thử bấm thay người. Cần playwright-core, xem harness.mjs.
@@ -24,6 +24,7 @@ const PAIRS = {
   8: { lab: 'f6e00575c08fbc3f93c141d07b7d2fcf5de717ee', cad: '1ee641896dc4c731adff2a60ca924a8215c6e637', trace: true, model: true },
   9: { lab: 'ebd8803df77f19732e8b12c89035b798795f3c97', cad: '7627a2774b43c6f652308255710e2e666381e238', trace: true, model: true, motion: true },
   10: { lab: '13a7c61b4936e1095e18b7e25e42abc216995faf', cad: 'e8ae2bdeeb4cbfe3747f501568bdaf694f5b9a7a', trace: true, model: true, motion: true, path: true },
+  10.1: { lab: 'c96eaaa17657bbafd8f1b4981f468486a13bbeb9', cad: 'eaaaa94a93a7a8c2e8084ee118b93682aa8b8633', trace: true, model: true, motion: true, path: true, places: true },
 };
 /** Chữ L của tài liệu, để kho cũ có một cơ cấu tổng hợp từ đường. */
 const CHU_L = {
@@ -31,6 +32,8 @@ const CHU_L = {
   segments: [{ id: 'ha', kind: 'lower', to: 40, at: [-2, 3, 0] }, { id: 'net_doc', kind: 'draw', to: 110, at: [-2, -3, 0] }, { id: 'net_ngang', kind: 'draw', to: 170, at: [2, -3, 0] }, { id: 'nhac', kind: 'lift', to: 210, at: [2, -3, 2.5] }, { id: 've', kind: 'travel', to: 330, at: [-2, 3, 2.5] }, { id: 'nghi', kind: 'dwell', to: 360, at: [-2, 3, 2.5] }],
   levels: { drawing: 0, clear: 2 }, tolerance: { xyMax: 0.1, xyRms: 0.05, zMax: 0.1, zDrawing: 0.05, xyLifting: 0.05, closing: 0.01 },
 };
+/** Người cho hai điểm, chương trình chọn phần còn lại. */
+const TUNG_CHO = { target: { by: 'agent', evidence: 'chương trình chia góc và tự thêm nhấc, hạ' }, 'target.segments.net_doc.xy': { by: 'user', evidence: 'điểm (-2; -3)' }, 'target.segments.net_ngang.xy': { by: 'user', evidence: 'điểm (2; -3)' } };
 const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
 
 const [repo, outArg, binArg, round = '7.2'] = process.argv.slice(2);
@@ -161,8 +164,8 @@ try {
     const { contentHash } = await s.call('cad_open', { project: mover });
     const moved = { ...old, mover, trip: (await travel(s, { project: mover, contentHash }, { revision: 'R1', steps: [0, 37.5] })).sha256 };
     if (!OLD.path) return moved;
-    // Cặp vòng 10 đã tổng hợp cơ cấu từ đường, với một lời nguồn cho cả đường.
-    const drawn = (await s.call('cad_path_synthesize', { name: 'Chữ L của Ân', target: CHU_L, sources: { target: { by: 'user', evidence: 'cả bảng là của người dùng' } } })).project;
+    // Cặp vòng 10 đã tổng hợp cơ cấu từ đường, với một lời nguồn cho cả đường; cặp 10.1 thì từng chỗ một lời.
+    const drawn = (await s.call('cad_path_synthesize', { name: 'Chữ L của Ân', target: CHU_L, sources: OLD.places ? TUNG_CHO : { target: { by: 'user', evidence: 'cả bảng là của người dùng' } } })).project;
     await approveModel(drawn);
     await save(drawn, 'Mốc đầu');
     const at10 = await s.call('cad_open', { project: drawn });
@@ -174,6 +177,7 @@ try {
   assert.deepEqual(rows[made.plate].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
   if (made.model) assert.deepEqual(rows[made.model].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
   const files = design(kho);
+  const formWas = Object.fromEntries(Object.keys(files).filter((p) => /\/cad\/models\/[^/]+\.json$/.test(p)).map((p) => [p, JSON.parse(readFileSync(join(kho, p), 'utf8')).designVersion]));
   const original = Object.entries(files).find(([p, sha]) => p.includes('/segment-traces/') && sha === signal.sha256);
   assert.ok(original, 'Kho cũ không giữ trace đúng từng byte');
   report.before = { rows, files };
@@ -339,10 +343,12 @@ try {
     await (await browser.newPage()).goto(`http://127.0.0.1:${lock().port}/`);
     if (made.drawn) {
       const was = await store((s) => s.call('cad_open', { project: id }));
-      assert.equal(was.targetSources, undefined, 'Kho cũ không ghi từng đoạn mà bản mới tự kể ra');
-      await store(async (s) => { const p = await s.call('cad_propose', { project: id, version: was.version, set: {}, sources: { 'target.segments.net_doc.xy': { by: 'user', evidence: 'điểm (-2; -3)' } }, label: 'khai một điểm' }); await s.call('cad_apply', { project: id, proposal: p.proposal, version: p.baseVersion }); });
-      const told = Object.fromEntries((await store((s) => s.call('cad_open', { project: id }))).targetSources.flatMap((g) => g.places.map((p) => [p, g.by])));
-      assert.deepEqual([told['segments.net_doc.xy'], told['segments.net_ngang.xy']], ['user', 'unknown'], 'Lời cho cả đường bị chia thành lời cho từng đoạn');
+      const givers = (o) => Object.fromEntries(o.targetSources.flatMap((g) => g.places.map((p) => [p, g.by])));
+      if (OLD.places) assert.deepEqual([givers(was)['segments.net_doc.xy'], givers(was)['segments.net_ngang.xy'], givers(was)['segments.nhac.z']], ['user', 'user', 'agent'], 'Nâng cấp làm mất lời ai cho từng chỗ');
+      else assert.equal(was.targetSources, undefined, 'Kho cũ không ghi từng đoạn mà bản mới tự kể ra');
+      await store(async (s) => { const p = await s.call('cad_propose', { project: id, version: was.version, set: {}, sources: { 'target.segments.net_doc.xy': { by: OLD.places ? 'agent' : 'user', evidence: 'điểm (-2; -3)' } }, label: 'khai một điểm' }); await s.call('cad_apply', { project: id, proposal: p.proposal, version: p.baseVersion }); });
+      const told = givers(await store((s) => s.call('cad_open', { project: id })));
+      assert.deepEqual([told['segments.net_doc.xy'], told['segments.net_ngang.xy']], OLD.places ? ['agent', 'user'] : ['user', 'unknown'], 'Đổi lời của một chỗ mà chỗ khác đổi theo');
     }
     await approveModel(id);
     const now2 = (await table([id]))[id];
@@ -351,21 +357,28 @@ try {
     assert.notEqual(have[name], files[name]);
     // Kho vòng 10 đã có sẵn bản sao của dạng cũ hơn nữa. Chỉ bản vừa sinh ra mới là bản của lần ghi này.
     const fresh = Object.keys(have).filter((p) => p.includes('/backup/models/') && p.includes(id) && !(p in files));
-    assert.equal(fresh.length, 1, `Cần đúng một bản sao mới, có ${fresh.length}`);
+    // Bản sao có khi, và chỉ khi, dạng của tệp đổi. Dạng nào thì chính tệp nói; tệp cũ lấy từ bản chép trước nâng cấp.
+    const formNow = JSON.parse(readFileSync(join(kho, name), 'utf8')).designVersion;
+    report.form = { was: formWas[name], now: formNow };
+    assert.equal(fresh.length, formNow === formWas[name] ? 0 : 1, `Dạng tệp ${formWas[name]} → ${formNow}, có ${fresh.length} bản sao mới`);
     const [keptAt] = fresh;
-    assert.equal(have[keptAt], files[name], 'Tệp dạng cũ không được giữ nguyên trước khi ghi dạng mới');
-    log(`      đã duyệt lại; tệp dạng cũ nằm ở ${keptAt}`);
-    // Phục hồi trên một bản chép: tệp cũ đặt về chỗ cũ là đúng tệp mà cặp cũ đã ghi. Chép từng tệp thiết kế:
-    // tệp khóa của bàn làm việc đang mở thì Windows không cho đọc, và cpSync đệ quy không đáng tin với đường dẫn có dấu.
-    const copy = join(out, 'phuc-hoi');
-    for (const p of Object.keys(have)) { mkdirSync(dirname(join(copy, p)), { recursive: true }); copyFileSync(join(kho, p), join(copy, p)); }
-    copyFileSync(join(copy, keptAt), join(copy, name));
-    assert.equal(design(copy)[name], files[name]);
-    // Sổ đề xuất đang chờ không phải thiết kế: chính lời đề xuất ở trên vừa ghi vào nó. Mọi tệp khác phải như cũ.
-    const restored = design(copy);
-    const changed = Object.entries(files).filter(([p, sha]) => restored[p] !== sha).map(([p]) => p);
-    assert.deepEqual(changed, made.drawn ? ['v1/cad/proposals/models.json'] : [], 'Phục hồi: có tệp khác bản cũ');
-    step('Duyệt lại một dự án cũ: tệp dạng cũ được giữ nguyên trong kho trước lần ghi đầu; chép về chỗ cũ trên một bản sao thì đủ từng byte', keptAt);
+    if (!keptAt) {
+      step(`Duyệt lại một dự án cũ: dạng tệp vẫn là ${formNow} nên không cần bản sao; mốc, mã nội dung và hồ sơ cũ còn nguyên`);
+    } else {
+      assert.equal(have[keptAt], files[name], 'Tệp dạng cũ không được giữ nguyên trước khi ghi dạng mới');
+      log(`      đã duyệt lại; tệp dạng cũ nằm ở ${keptAt}`);
+      // Phục hồi trên một bản chép: tệp cũ đặt về chỗ cũ là đúng tệp mà cặp cũ đã ghi. Chép từng tệp thiết kế:
+      // tệp khóa của bàn làm việc đang mở thì Windows không cho đọc, và cpSync đệ quy không đáng tin với đường dẫn có dấu.
+      const copy = join(out, 'phuc-hoi');
+      for (const p of Object.keys(have)) { mkdirSync(dirname(join(copy, p)), { recursive: true }); copyFileSync(join(kho, p), join(copy, p)); }
+      copyFileSync(join(copy, keptAt), join(copy, name));
+      assert.equal(design(copy)[name], files[name]);
+      // Sổ đề xuất đang chờ không phải thiết kế: chính lời đề xuất ở trên vừa ghi vào nó. Mọi tệp khác phải như cũ.
+      const restored = design(copy);
+      const changed = Object.entries(files).filter(([p, sha]) => restored[p] !== sha).map(([p]) => p);
+      assert.deepEqual(changed, made.drawn ? ['v1/cad/proposals/models.json'] : [], 'Phục hồi: có tệp khác bản cũ');
+      step('Duyệt lại một dự án cũ: tệp dạng cũ được giữ nguyên trong kho trước lần ghi đầu; chép về chỗ cũ trên một bản sao thì đủ từng byte', keptAt);
+    }
   }
   await browser.close();
   copyFileSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));

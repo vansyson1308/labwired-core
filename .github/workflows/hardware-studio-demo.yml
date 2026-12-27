@@ -27,7 +27,15 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
-      - ".github/workflows/hardware-studio-demo.yml"
+      # Tài liệu cũng thuộc ứng viên: bằng chứng phải là của đúng commit cuối, kể cả khi chỉ chữ đổi.
+      - "README.md"
+      - "PERSONAL-SETUP.md"
+      - "CHANGELOG.md"
+      - "docs/round11-results.md"
+      - "docs/freeze-checklist.md"
+      - "docs/truc-mo-phong.md"
+      - "docs/tu-duong-ve.md"
+      - ".github/workflows/hardware-studio-*.yml"
   workflow_dispatch:
     inputs:
       cad_sha:
@@ -104,7 +112,7 @@ jobs:
             + if $co then [{phep: "tham-so", phong: "Phòng Ân'"'"'s 8"}] else [] end
             + if $dong then [{phep: "chuyen-dong", phong: "Phòng Ân'"'"'s 8"}, {phep: "truc", phong: "Phòng Ân'"'"'s 8"}] else [] end
             + if $ket then [{phep: "ket-luan", phong: "Phòng Ân'"'"'s 8"}] else [] end
-            + if $ve then [{phep: "duong", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
+            + if $ve then [{phep: "duong", phong: "Phòng Ân'"'"'s 8"}, {phep: "dau-phu", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
           echo "Thiết kế tham số trong commit này: $tham_so. Chuyển động: $dong_hoc. Kết luận riêng: $ket_luan. Cơ cấu từ đường: $ve_duong"
           { echo "sha=$sha"; echo "tham_so=$tham_so"; echo "dong_hoc=$dong_hoc"; echo "ve_duong=$ve_duong"; echo "phep=$phep"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -159,7 +167,7 @@ jobs:
           cp -r mcp/node_modules "$driver/apps/machlab/mcp/node_modules"
           cp -r node_modules/playwright-core "$driver/node_modules/"
           # Bộ thử sang máy Windows không có repo: thiếu một tệp thì phải lộ ở đây, không phải sau nửa giờ.
-          node ../hardware-demo/package/du-tep.mjs "$driver"/apps/hardware-demo/e2e/{driver,design,ho-so,doi-chu,cold,clients,tham-so,chuyen-dong,truc,ket-luan,duong}.mjs
+          node ../hardware-demo/package/du-tep.mjs "$driver"/apps/hardware-demo/e2e/{driver,design,ho-so,doi-chu,cold,clients,tham-so,chuyen-dong,truc,ket-luan,duong,dau-phu}.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tu-linux
