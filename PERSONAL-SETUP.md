@@ -193,10 +193,10 @@ Setup dựng bản mới cạnh bản cũ, thử nó trong một kho tạm, sao 
 Setup tự sao lưu trước khi đổi bản. Muốn có thêm một bản của riêng mình: tắt ứng dụng, đóng hẳn Claude và Codex, rồi chép cả thư mục kho sang chỗ khác. Đây là lệnh người dùng tự chạy, không phải của bộ cài:
 
 ```powershell
-Copy-Item -Recurse "$env:LOCALAPPDATA\HardwareStudioAI\workspaces" "$HOME\Documents\HardwareStudio-sao-luu"
+Copy-Item -Recurse "$env:LOCALAPPDATA\HardwareStudioAI\workspaces" "$HOME\HardwareStudio-sao-luu-$(Get-Date -Format yyyyMMdd-HHmmss)"
 ```
 
-Lệnh báo lỗi nếu thư mục đích đã có dữ liệu trùng tên; đổi tên thư mục đích cho mỗi lần sao lưu. Để phục hồi, đừng chép đè: đổi tên `workspaces` hiện tại trước, rồi mới chép bản sao về đúng tên đó. Kho đặt chỗ khác bằng `HARDWARE_STUDIO_DATA` thì chép thư mục ấy.
+Mỗi lần chạy là một thư mục mới có ngày giờ, nằm trong thư mục người dùng của bạn. Để phục hồi, đừng chép đè: đổi tên `workspaces` hiện tại trước, rồi mới chép bản sao về đúng tên đó. Kho đặt chỗ khác bằng `HARDWARE_STUDIO_DATA` thì chép thư mục ấy.
 
 **Rollback mở lại bản cũ cùng kho đã sao lưu lúc cập nhật**, không cho phần mềm cũ mở kho mà bản mới đã ghi. Việc làm sau lần cập nhật không mất: kho đó được đổi tên thành `workspaces-<giờ>`, và chạy Rollback lần nữa là quay về nó. Chạy Rollback bằng `personal.ps1` của commit mới, đừng checkout commit cũ rồi mới chạy. Đóng hẳn Claude và Codex trước: Windows không cho đổi tên kho đang mở.
 
