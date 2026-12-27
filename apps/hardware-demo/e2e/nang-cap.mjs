@@ -33,6 +33,8 @@ const CHU_L = {
   levels: { drawing: 0, clear: 2 }, tolerance: { xyMax: 0.1, xyRms: 0.05, zMax: 0.1, zDrawing: 0.05, xyLifting: 0.05, closing: 0.01 },
 };
 /** Người cho hai điểm, chương trình chọn phần còn lại. */
+/** Ai cho từng chỗ của đường, theo lời `cad_open`. */
+const givers = (o) => Object.fromEntries(o.targetSources.flatMap((g) => g.places.map((p) => [p, g.by])));
 const TUNG_CHO = { target: { by: 'agent', evidence: 'chương trình chia góc và tự thêm nhấc, hạ' }, 'target.segments.net_doc.xy': { by: 'user', evidence: 'điểm (-2; -3)' }, 'target.segments.net_ngang.xy': { by: 'user', evidence: 'điểm (2; -3)' } };
 const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
 
@@ -169,7 +171,7 @@ try {
     await approveModel(drawn);
     await save(drawn, 'Mốc đầu');
     const at10 = await s.call('cad_open', { project: drawn });
-    return { ...moved, drawn, way: (await travel(s, { project: drawn, contentHash: at10.contentHash }, { revision: 'R1', steps: [0, 75] })).sha256 };
+    return { ...moved, drawn, givers: at10.targetSources && givers(at10), way: (await travel(s, { project: drawn, contentHash: at10.contentHash }, { revision: 'R1', steps: [0, 75] })).sha256 };
   });
   const ids = [made.plate, made.digit, made.light, ...(made.model ? [made.model] : []), ...(made.mover ? [made.mover] : []), ...(made.drawn ? [made.drawn] : [])];
   await until('ảnh được gắn với dự án', async () => (await app()).workshop.drawings.find((d) => d.id === drawing)?.project === made.plate);
@@ -351,8 +353,11 @@ try {
     await (await browser.newPage()).goto(`http://127.0.0.1:${lock().port}/`);
     if (made.drawn) {
       const was = await store((s) => s.call('cad_open', { project: id }));
-      const givers = (o) => Object.fromEntries(o.targetSources.flatMap((g) => g.places.map((p) => [p, g.by])));
-      if (OLD.places) assert.deepEqual([givers(was)['segments.net_doc.xy'], givers(was)['segments.net_ngang.xy'], givers(was)['segments.nhac.z']], ['user', 'user', 'agent'], 'Nâng cấp làm mất lời ai cho từng chỗ');
+      if (OLD.places) {
+        // Bảng nguồn mà chính bản cũ đọc ra, từng chỗ một, gồm cả những chỗ nó nói là chưa rõ.
+        assert.deepEqual([made.givers['segments.net_doc.xy'], made.givers['segments.net_ngang.xy']], ['user', 'user']);
+        assert.deepEqual(givers(was), made.givers, 'Nâng cấp làm đổi lời ai cho từng chỗ');
+      }
       else assert.equal(was.targetSources, undefined, 'Kho cũ không ghi từng đoạn mà bản mới tự kể ra');
       await store(async (s) => { const p = await s.call('cad_propose', { project: id, version: was.version, set: {}, sources: { 'target.segments.net_doc.xy': { by: OLD.places ? 'agent' : 'user', evidence: 'điểm (-2; -3)' } }, label: 'khai một điểm' }); await s.call('cad_apply', { project: id, proposal: p.proposal, version: p.baseVersion }); });
       const told = givers(await store((s) => s.call('cad_open', { project: id })));
