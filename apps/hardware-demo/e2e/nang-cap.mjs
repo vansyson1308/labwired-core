@@ -32,6 +32,15 @@ const CHU_L = {
   segments: [{ id: 'ha', kind: 'lower', to: 40, at: [-2, 3, 0] }, { id: 'net_doc', kind: 'draw', to: 110, at: [-2, -3, 0] }, { id: 'net_ngang', kind: 'draw', to: 170, at: [2, -3, 0] }, { id: 'nhac', kind: 'lift', to: 210, at: [2, -3, 2.5] }, { id: 've', kind: 'travel', to: 330, at: [-2, 3, 2.5] }, { id: 'nghi', kind: 'dwell', to: 360, at: [-2, 3, 2.5] }],
   levels: { drawing: 0, clear: 2 }, tolerance: { xyMax: 0.1, xyRms: 0.05, zMax: 0.1, zDrawing: 0.05, xyLifting: 0.05, closing: 0.01 },
 };
+/**
+ * Dạng của tệp dự án trong kho CAD3D. Tệp không ghi số dạng; dạng là điều nó chứa: 2 có lời duyệt gắn với nguồn số,
+ * 3 có nguồn của từng chỗ trên đường, hay lời rằng số là trị thường dùng hoặc tính theo số khác.
+ */
+const formOf = (path) => {
+  const v = JSON.parse(readFileSync(path, 'utf8')), all = [v, ...(v.revisions ?? []), ...(v.undo ?? []), ...(v.redo ?? [])];
+  if (all.some((x) => Object.entries(x.sources ?? {}).some(([k, w]) => k.startsWith('.target.') || ['usual', 'follows'].includes(w.kind)))) return 3;
+  return [v, ...(v.revisions ?? [])].some((x) => x.approval?.sourcesSha256) ? 2 : 1;
+};
 /** Ai cho từng chỗ của đường, theo lời `cad_open`. */
 const givers = (o) => Object.fromEntries(o.targetSources.flatMap((g) => g.places.map((p) => [p, g.by])));
 /** Người cho hai điểm, chương trình chọn phần còn lại. */
@@ -179,7 +188,7 @@ try {
   assert.deepEqual(rows[made.plate].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
   if (made.model) assert.deepEqual(rows[made.model].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
   const files = design(kho);
-  const formWas = Object.fromEntries(Object.keys(files).filter((p) => /\/cad\/models\/[^/]+\.json$/.test(p)).map((p) => [p, JSON.parse(readFileSync(join(kho, p), 'utf8')).designVersion]));
+  const formWas = Object.fromEntries(Object.keys(files).filter((p) => /\/cad\/models\/[^/]+\.json$/.test(p)).map((p) => [p, formOf(join(kho, p))]));
   const original = Object.entries(files).find(([p, sha]) => p.includes('/segment-traces/') && sha === signal.sha256);
   assert.ok(original, 'Kho cũ không giữ trace đúng từng byte');
   report.before = { rows, files };
@@ -370,10 +379,11 @@ try {
     assert.notEqual(have[name], files[name]);
     // Kho vòng 10 đã có sẵn bản sao của dạng cũ hơn nữa. Chỉ bản vừa sinh ra mới là bản của lần ghi này.
     const fresh = Object.keys(have).filter((p) => p.includes('/backup/models/') && p.includes(id) && !(p in files));
-    // Bản sao có khi, và chỉ khi, dạng của tệp đổi. Dạng nào thì chính tệp nói; tệp cũ lấy từ bản chép trước nâng cấp.
-    const formNow = JSON.parse(readFileSync(join(kho, name), 'utf8')).designVersion;
+    // Bản sao có khi, và chỉ khi, tệp sang dạng mà bản cũ không đọc được nữa. Kho 10.1 đã ở dạng mới nhất.
+    const formNow = formOf(join(kho, name));
+    assert.deepEqual([formNow, formNow > formWas[name]], [made.drawn ? 3 : formNow, !OLD.places], `Dạng tệp ${formWas[name]} → ${formNow}`);
     report.form = { was: formWas[name], now: formNow };
-    assert.equal(fresh.length, formNow === formWas[name] ? 0 : 1, `Dạng tệp ${formWas[name]} → ${formNow}, có ${fresh.length} bản sao mới`);
+    assert.equal(fresh.length, formNow > formWas[name] ? 1 : 0, `Dạng tệp ${formWas[name]} → ${formNow}, có ${fresh.length} bản sao mới`);
     const [keptAt] = fresh;
     if (!keptAt) {
       step(`Duyệt lại một dự án cũ: dạng tệp vẫn là ${formNow} nên không cần bản sao; mốc, mã nội dung và hồ sơ cũ còn nguyên`);
