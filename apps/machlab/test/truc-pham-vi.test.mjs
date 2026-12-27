@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Phần nào của máy không được chấm: tính lại từ mô hình, và đối lời của CAD3D. Mô hình ở đây là hình giả.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { readScope, scopeBroken, scopeOf, scopeSays } from '../truc/pham-vi.js';
 
@@ -39,4 +41,23 @@ describe('lời của CAD3D', () => {
     ['giấu một đầu ra phụ', { notJudged: [] }], ['bỏ một khớp chưa kiểm', { support: told().support.slice(1) }], ['nhận cả máy là đạt', { machine: 'PASS' }], ['nhận một khớp là đã kiểm', { support: [{ ...told().support[0], status: 'PASS' }] }],
     ['của mô hình khác', { contentHash: 'd'.repeat(64) }], ['của đầu công tác khác', { judged: { tool: 'la', frame: 'khung' } }], ['bản khác', { schema: 'hsa.scope/v2' }], ['thiếu danh sách', { notJudged: undefined }],
   ]) test(`${name} thì từ chối`, () => assert.throws(() => readScope(told(change), ask), { code: 'bad-scope' }));
+  test('bản chép của mẫu lặp là ID.N: chi tiết được mang tên đó, khớp và đầu đo thì không', () => {
+    const twin = structuredClone(told());
+    twin.notJudged[0].part = 'co.12';
+    const s = readScope(twin, { ...ask, own: undefined });
+    assert.deepEqual([s.sheet.notJudged, scopeBroken(s.sheet)], [['co.12'], null]);
+    for (const wrong of ['co.', 'co.1.2', '.1', 'co.123456']) assert.equal(scopeBroken({ ...s.sheet, notJudged: [wrong] }), 'scope.notJudged', wrong);
+    assert.equal(scopeBroken({ ...s.sheet, unverifiedJoints: ['ray.1'] }), 'scope.unverifiedJoints');
+  });
+  test('điều mặc nhận có mã lạ được nêu ra, không bị bỏ', () => {
+    const say = (assumptions) => scopeSays(readScope(told({ assumptions }), ask)).join('\n');
+    assert.match(say([{ code: 'ideal_return', joints: ['day'] }, { code: 'dieu_moi', joints: ['ray'] }]), /còn mặc nhận thêm: dieu_moi \(ray\)$/);
+    assert.doesNotMatch(say([{ code: 'homing_not_looked_at', joints: [] }]), /mặc nhận thêm/);
+  });
+  test('mô hình hai đầu ra của CAD3D: tính ở đây ra đúng ba chi tiết mà họ nói chưa ai chấm', { skip: process.env.CAD3D_SRC ? false : 'cần CAD3D_SRC' }, () => {
+    const m = JSON.parse(readFileSync(join(process.env.CAD3D_SRC, 'apps/parametric/tests/fixtures/round11/two-outputs.json'), 'utf8'));
+    const s = scopeOf(m, m.target);
+    assert.deepEqual(s.notJudged, ['aux_cam', 'aux_roller', 'aux_slide']);
+    assert.deepEqual(s.unverifiedJoints, Object.keys(m.motion.joints).filter((id) => m.motion.joints[id].type !== 'fixed').sort());
+  });
 });

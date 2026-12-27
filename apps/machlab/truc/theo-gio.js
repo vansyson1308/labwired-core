@@ -9,7 +9,7 @@ import { mod360 } from './truc-bench.js';
 
 export const POLICY = 'hsa.timed-policy/v2';
 /** Mã của docs/timed-policy.v2.json ở commit CAD3D đã ghim; lúc đóng gói và lúc thử đều đối lại với tệp đó. */
-export const POLICY_SHA256 = 'c2c8bad4a2b5a7c638b89c4902b83fe7f12c529dd64033a5ee03034b2a07052e';
+export const POLICY_SHA256 = 'b1a6a5620d0a658f2a2bb3090c4e50f957b4ceac2130cf766c278693d80dd33e';
 /** Mức của chính sách. Đề chỉ được chặt hơn; phép thử so bảng này với tieu-chi.json của bài vẽ. */
 export const TIMED = Object.freeze({ xyMax: 0.10, xyRms: 0.05, zMax: 0.10, zDrawing: 0.05, zClear: 2.0, xyLifting: 0.05, closing: 0.01, turns: 3, phase: 0 });
 /** Độ phân giải của đồng hồ trong trace. */

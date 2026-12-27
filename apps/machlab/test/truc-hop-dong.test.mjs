@@ -94,17 +94,17 @@ test('chính sách ngưỡng ở đây đúng bằng tệp của CAD3D, và nêu
 });
 
 /** Một lần chạy theo mô tả của CAD3D thành bản ghi của Mạch Lab. null là trục rời gốc ở chỗ khác 0°, ở đây không chạy được. */
-const runFrom = ({ stepsPerTurn: spt, turns, cycleUs, startUs, wholeUs = false, moved = [], missing = 0, lost, zeroDeg }, phase) => {
+const runFrom = ({ stepsPerTurn: spt, turns, cycleUs, startUs, wholeUs = false, moved = [], missing = 0, lost, ahead = 0, zeroDeg }, phase) => {
   if (phase && zeroDeg !== 0) return null;
   const deg = (n) => (n * 360) / spt;
   const rows = Array.from({ length: spt * turns - missing }, (_, i) => {
     const n = i + 1;
-    const m = lost && n >= lost.after ? n - lost.steps : n;
+    const m = ahead + (lost && n >= lost.after ? n - lost.steps : n);
     const us = startUs + (n * cycleUs) / spt;
     return [(wholeUs ? Math.floor(us + 1e-9) : us) + (moved.find((x) => n >= x.from && n <= x.to)?.byUs ?? 0), n, deg(n), deg(n % spt), deg(m), deg(((m % spt) + spt) % spt)];
   });
   const op = { do: 'turn', degrees: 360 * turns };
-  return { columns: ['tUs', 'commandStep', 'commandDeg', 'commandDegMod360', 'modelDeg', 'modelDegMod360'], rows, events: [], refused: null, config: { stepsPerTurn: spt, ticks: (2 * cycleUs) / spt, startDeg: 0, program: [{ do: 'home' }, op] }, results: [{ op: { do: 'home' }, outcome: 'homed', fromUs: 0, toUs: startUs }, { op, outcome: missing ? 'failed' : 'done', fromUs: startUs, toUs: Math.max(rows.at(-1)[0], startUs + turns * cycleUs) }] };
+  return { columns: ['tUs', 'commandStep', 'commandDeg', 'commandDegMod360', 'modelDeg', 'modelDegMod360'], rows, events: [], refused: null, config: { stepsPerTurn: spt, ticks: (2 * cycleUs) / spt, startDeg: deg(((ahead % spt) + spt) % spt), program: [{ do: 'home' }, op] }, results: [{ op: { do: 'home' }, outcome: 'homed', fromUs: 0, toUs: startUs }, { op, outcome: missing ? 'failed' : 'done', fromUs: startUs, toUs: Math.max(rows.at(-1)[0], startUs + turns * cycleUs) }] };
 };
 
 test('mọi lịch chạy có đáp số của CAD3D: từng điều kiện đúng số, đúng chỗ, đúng trạng thái', { skip: NONE }, () => {

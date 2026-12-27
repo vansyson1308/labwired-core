@@ -5,6 +5,9 @@ import { BenchError } from '../src/core/bench.js';
 
 export const SCOPE_SCHEMA = 'hsa.scope/v1';
 const id = (v) => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(v);
+/** Chi tiết đã đặt vào chỗ. Bản chép thứ N của một mẫu lặp là `ID.N`; chỉ chi tiết có dạng này, khớp và đầu đo thì không. */
+const placed = (v) => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,39}(\.[0-9]{1,5})?$/.test(v);
+const IS = { tool: id, frame: placed, notJudged: placed, unverifiedJoints: id };
 
 /** Hai chi tiết của một khớp: mỗi loại khớp gọi hai bên bằng tên riêng, nhưng bên nào cũng nói mình ở trên chi tiết nào. */
 const ends = (j) => Object.values(j).filter((v) => v && typeof v === 'object' && typeof v.on === 'string').map((v) => v.on);
@@ -54,8 +57,8 @@ export function readScope(told, of) {
   if (told?.schema !== SCOPE_SCHEMA) no('schema', told?.schema, SCOPE_SCHEMA);
   if (told.machine !== 'NOT_JUDGED') no('machine', told.machine, 'NOT_JUDGED');
   if (told.contentHash !== of.contentHash) no('contentHash', told.contentHash, of.contentHash);
-  for (const k of ['tool', 'frame']) if (!id(told.judged?.[k]) || (of[k] !== undefined && told.judged[k] !== of[k])) no(`judged.${k}`, told.judged?.[k], of[k] ?? 'một tên');
-  const list = (name, key) => { const all = told[name]; if (!Array.isArray(all) || !all.every((x) => id(x?.[key]))) no(name, all, `danh sách có ${key}`); return all; };
+  for (const k of ['tool', 'frame']) if (!IS[k](told.judged?.[k]) || (of[k] !== undefined && told.judged[k] !== of[k])) no(`judged.${k}`, told.judged?.[k], of[k] ?? 'một tên');
+  const list = (name, key) => { const all = told[name]; if (!Array.isArray(all) || !all.every((x) => (key === 'part' ? placed : id)(x?.[key]))) no(name, all, `danh sách có ${key}`); return all; };
   const notJudged = list('notJudged', 'part');
   const support = list('support', 'joint');
   for (const [i, s] of support.entries()) if (s.status !== 'UNVERIFIED') no(`support[${i}].status`, s.status, 'UNVERIFIED');
@@ -73,21 +76,26 @@ export function readScope(told, of) {
 /** Chỗ sai đầu tiên của mục scope trong một báo cáo tích hợp, hoặc null. */
 export function scopeBroken(s) {
   if (!s || typeof s !== 'object') return 'scope';
-  for (const k of ['tool', 'frame']) if (!id(s[k])) return `scope.${k}`;
-  for (const k of ['notJudged', 'unverifiedJoints']) if (!Array.isArray(s[k]) || !s[k].every(id) || new Set(s[k]).size !== s[k].length) return `scope.${k}`;
+  for (const k of ['tool', 'frame']) if (!IS[k](s[k])) return `scope.${k}`;
+  for (const k of ['notJudged', 'unverifiedJoints']) if (!Array.isArray(s[k]) || !s[k].every(IS[k]) || new Set(s[k]).size !== s[k].length) return `scope.${k}`;
   return s.machine === 'NOT_JUDGED' ? null : 'scope.machine';
 }
+
+/** Những điều được mặc nhận mà trang và công cụ đã nói bằng lời ở chỗ khác. Mã lạ là thêm một điều nữa, nên phải nêu ra chứ không được bỏ. */
+const TOLD = ['nominal_solids', 'ideal_joints', 'held_fixed', 'ideal_return', 'declared_contact', 'homing_not_looked_at'];
 
 /** Những câu phải đứng cạnh mọi lời ĐẠT. `scope` là null khi CAD3D không cho: vẫn nói, và nói là chưa biết. */
 export function scopeSays(scope) {
   const whole = 'Đạt là nói về một trục dẫn và một đầu công tác. Cả máy chưa được chấm: chưa ai kiểm nó lắp được, đứng vững hay chạy được';
   if (!scope) return [whole, 'CAD3D không cho biết phần nào ngoài đường của đầu công tác này, nên coi như mọi phần khác đều chưa được chấm'];
-  const { sheet, outputs, support } = scope;
+  const { sheet, outputs, support, assumptions = [] } = scope;
+  const more = assumptions.filter((a) => !TOLD.includes(a.code));
   const far = support.filter((s) => s.apartMm > 1);
   return [
     `${whole}. Đầu công tác được chấm: ${sheet.tool}, trong trục tọa độ của ${sheet.frame}`,
     outputs.length ? `Chuyển động nhưng CHƯA CHẤM, không có đường mục tiêu nào cho chúng: ${outputs.map((o) => (o.probes.length ? `${o.part} (${o.probes.join(', ')})` : o.part)).join(', ')}` : 'Không có chi tiết chuyển động nào nằm ngoài đường của đầu công tác này',
     ...(support.length ? [`Khớp khai là lý tưởng, chưa kiểm có ổ trục hay thanh dẫn nào giữ: ${support.map((s) => s.joint).join(', ')}${far.length ? `. Hai bên khớp còn cách nhau: ${far.map((s) => `${s.joint} ${String(Number(s.apartMm.toFixed(1))).replace('.', ',')} mm`).join(', ')}` : ''}`] : []),
+    ...(more.length ? [`CAD3D còn mặc nhận thêm: ${more.map((a) => (a.joints.length ? `${a.code} (${a.joints.join(', ')})` : a.code)).join(', ')}`] : []),
   ];
 }
 

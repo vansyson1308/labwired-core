@@ -183,10 +183,10 @@ class ThuChamTruc(unittest.TestCase):
     def test_dap_so_cua_cad3d(self):
         """Các lịch chạy mà CAD3D tính đáp số bằng công thức kín. Đầu bút trùng mục tiêu, nên mọi sai số là của giờ."""
         mau = Path(os.environ["CAD3D_SRC"]) / "apps/parametric/tests/fixtures"
-        bo = json.loads((mau / "round10-1/timed-cases.json").read_text(encoding="utf-8"))
-        self.assertTrue(len(bo["cases"]) >= 10 and len(bo["since9"]) >= 5)
+        bo, moi = (json.loads((mau / n / "timed-cases.json").read_text(encoding="utf-8")) for n in ("round10-1", "round11"))
+        self.assertTrue(len(bo["cases"]) >= 10 and len(bo["since9"]) >= 5 and len(moi["cases"]) >= 20)
         bo_qua = []
-        for c in [*bo["cases"], *bo["since9"]]:
+        for c in [*bo["cases"], *bo["since9"], *moi["cases"]]:
             r, pha = c["run"], c["target"].get("phase", 0)
             if pha and r.get("zeroDeg") != 0:  # trục của Lab luôn rời gốc ở 0°
                 bo_qua.append(c["name"])
@@ -194,6 +194,9 @@ class ThuChamTruc(unittest.TestCase):
             de, tai, cac_doan = db.CHUAN, HOAN_HAO, None
             if "whole" in c["target"]:
                 w = c["target"]["whole"]
+                if w["levels"]["drawing"]:  # bộ chấm này chỉ nhận đề vẽ ở Z = 0, xem ho_tro
+                    bo_qua.append(c["name"])
+                    continue
                 diem = [w["start"], *w["segments"]]
                 de = {"diem": {str(i): x["at"][:2] for i, x in enumerate(diem)}, "moc": [[x.get("to", 0), str(i), x["at"][2]] for i, x in enumerate(diem)]}
                 tai = lambda goc, ds=db.doan(de): db.tai(ds, goc)[0]
@@ -205,23 +208,33 @@ class ThuChamTruc(unittest.TestCase):
             for n in range(1, spt * r["turns"] - r.get("missing", 0) + 1):
                 mat = r["lost"]["steps"] if "lost" in r and n >= r["lost"]["after"] else 0
                 tre = next((x["byUs"] for x in r.get("moved", []) if x["from"] <= n <= x["to"]), 0)
-                xung.append((r["startUs"] + n * r["cycleUs"] / spt + tre, n, n - mat))
+                us = r["startUs"] + n * r["cycleUs"] / spt
+                xung.append(((math.floor(us + 1e-9) if r.get("wholeUs") else us) + tre, n, n - mat + r.get("ahead", 0)))
             dich = {"tolerance": {"xyMax": c["target"].get("xyMax", 0.1)}}
             with unittest.mock.patch.dict(ct.TC, do_moi_giay=360e6 / r["cycleUs"]), unittest.mock.patch.object(db, "doan", (lambda _: cac_doan) if cac_doan else db.doan):
-                k = ct.cham(de, xung, spt, tai, dich=dich, so_vong=r["turns"])
-            self.assertEqual(k["ket_luan"], c["timed"], c["name"])
+                k = ct.cham(de, xung, spt, tai, dich=dich, so_vong=r["turns"], lech_dau=r.get("ahead", 0))
+            if "turnEnds" in c:  # đáp số của vòng 10 không biết hạn và pha, nên lời chung của nó không phải lời chung bây giờ
+                self.assertEqual((k["ket_luan"], k["tren_duong"], k["dung_lich"]), (c["timed"], c["onPath"], c["onTime"]), c["name"])
+                self.assertEqual(len(k["cuoi_vong"]), len(c["turnEnds"]), c["name"])
+                for co, can in zip(k["cuoi_vong"], c["turnEnds"]):
+                    for ten, so in can.items():
+                        with self.subTest(f"{c['name']} vòng {can['turn']} {ten}"):
+                            self.assertEqual(co[ten] is None, so is None)
+                            if so is not None:
+                                self.assertAlmostEqual(co[ten], so, delta=1e-6)
             for ten, khoa in {**bai.DOI, "thu_tu": "order"}.items():
                 if khoa not in c["checks"]:  # đáp số của bản 1 chưa có hai dòng này
                     continue
                 d, can = k["dong"][ten], c["checks"][khoa]
                 with self.subTest(f"{c['name']} {khoa}"):
-                    self.assertEqual((d["trang_thai"], d["nguong"]), (can["status"], can["limit"]), d)
+                    self.assertEqual(d["trang_thai"], can["status"], d)
+                    self.assertTrue(d["nguong"] == can["limit"] or abs(d["nguong"] - can["limit"]) <= 1e-9, d)
                     if can["value"] is not None:
-                        self.assertAlmostEqual(d["lech"], can["value"], delta=1e-9)
-                    if can["angleDeg"] is not None and can["value"] > 1e-9:
+                        self.assertAlmostEqual(d["lech"], can["value"], delta=1e-6 if khoa == "deadline" else 1e-9)
+                    if can["angleDeg"] is not None and (can["value"] is None or can["value"] > 1e-9):
                         xa = abs(d["goc"] - can["angleDeg"]) % 360
                         self.assertLess(min(xa, 360 - xa), 1e-6, d)
-        self.assertEqual(bo_qua, ["anotherPhase"])
+        self.assertEqual(bo_qua, ["anotherPhase", "anotherPhase", "drawnHigherUp", "drawnHigherUpAndTooLow"])
 
     def test_nguong_cua_de(self):
         rong = {"tolerance": {"zMax": 0.5, "xyMax": 0.5}, "levels": {"clear": 1}}

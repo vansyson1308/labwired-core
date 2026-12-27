@@ -268,13 +268,16 @@ def cham(de, xung, spt, tai_goc, lech_dau=0, dich=None, so_vong=None):
     for ten, (_, it_nhat, don_vi, _) in BANG.items():
         o = {"viec": ten_viet[ten], "don_vi": don_vi, "nguong": muc[ten], "it_nhat": it_nhat}
         if ten in ("dung_han", "dung_pha") and thieu:
-            dong[ten] = {**o, "lech": None, "us": None, "goc": None, "phia": None, "dat": False, "ap_dung": True, "vi_sao": f"không có xung thứ {(len(xung) // spt + 1) * spt}, là xung cuối của vòng {len(xung) // spt + 1}"}
+            v = len(xung) // spt + 1
+            dong[ten] = {**o, "lech": None, "us": dau + v * chu_ky, "goc": 360 * v, "phia": None, "dat": False, "ap_dung": True, "vi_sao": f"không có xung thứ {v * spt}, là xung cuối của vòng {v}"}
             continue
         if ten not in xau:  # đề không có đoạn nào thuộc loại đó
             dong[ten] = {**o, "lech": None, "us": None, "goc": None, "phia": None, "dat": True, "ap_dung": False}
             continue
         v, us, phia = xau[ten][:3]
-        dong[ten] = {**o, "lech": v, "us": us, "goc": None if us is None else (us - dau) / chu_ky * 360, "phia": phia, "dat": v >= muc[ten] if it_nhat else v <= muc[ten], "ap_dung": True}
+        # Hai dòng này hỏi về một vòng, nên góc của chúng là hết vòng đó, không phải chỗ đồng hồ đang chỉ khi xung tới.
+        vong_cua = next((x["turn"] for x in cuoi_vong if x["stepUs"] == us), None) if ten in ("dung_han", "dung_pha") else None
+        dong[ten] = {**o, "lech": v, "us": us, "goc": 360 * vong_cua if vong_cua else None if us is None else (us - dau) / chu_ky * 360, "phia": phia, "dat": v >= muc[ten] if it_nhat else v <= muc[ten], "ap_dung": True}
     if len(xung) != spt * vong:
         lech_buoc = f"phát {len(xung)} bước, phải là {spt * vong}"
     dong["thu_tu"] = {"viec": "Xung nối tiếp, đủ và đúng vòng", "don_vi": None, "nguong": None, "it_nhat": False, "lech": None, "us": None, "goc": None, "phia": None, "dat": lech_buoc is None, "ap_dung": True, "vi_sao": lech_buoc}

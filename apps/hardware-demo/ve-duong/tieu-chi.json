@@ -18,7 +18,7 @@
   "goc_trung_nhau_do": 1e-9,
   "step_so_replay_mm": 0.01,
   "truc_quay_do": 1e-6,
-  "chinh_sach_theo_gio": {"id": "hsa.timed-policy/v2", "sha256": "c2c8bad4a2b5a7c638b89c4902b83fe7f12c529dd64033a5ee03034b2a07052e"},
+  "chinh_sach_theo_gio": {"id": "hsa.timed-policy/v2", "sha256": "b1a6a5620d0a658f2a2bb3090c4e50f957b4ceac2130cf766c278693d80dd33e"},
   "chay_theo_thoi_gian": {
     "chot": "Thêm khi chưa có hợp đồng, cơ cấu hay kết quả vòng 10 nào của CAD3D. Ngưỡng bằng đúng ngưỡng hình học, không cộng thêm phần của bước.",
     "do_moi_giay": 360,
