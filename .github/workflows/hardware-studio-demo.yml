@@ -130,9 +130,9 @@ jobs:
         run: node tools/engine-dung-san.mjs so
       - run: npm ci
         working-directory: apps/machlab/mcp
-      - name: "Hồi quy engine: 155 câu trả lời của firmware không đổi"
+      - name: "Máy chủ MCP của Mạch Lab, gồm cả 155 câu trả lời của firmware không đổi"
         working-directory: apps/machlab/mcp
-        run: node --test test/hoi-quy.test.mjs
+        run: npm test
       - name: "Trục mô phỏng: firmware, mô hình, báo cáo và hợp đồng của cad3d"
         run: node --test test/truc*.test.mjs
       - name: "Firmware một trục của phép thử: dịch lại từ nguồn ra đúng từng byte"
