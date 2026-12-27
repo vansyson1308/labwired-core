@@ -142,7 +142,9 @@ test('chỉ được bảo quay một vòng: chưa kết luận; dừng sớm ha
 
 test('thiếu dữ liệu không thành đạt, và cũng không thành phản ví dụ', () => {
   const hole = judge(fake(), { forget: 200.25 });
-  assert.equal(hole.overall, 'INCONCLUSIVE');
+  // Tầng hình học bị chặn và nêu đúng góc thiếu (hợp đồng vòng 11, layers.of.geometry); từng điều kiện thì đã xem mà chưa rõ.
+  assert.deepEqual([hole.overall, hole.layers.geometry.state, hole.layers.total.state], ['BLOCKED', 'BLOCKED', 'INCONCLUSIVE']);
+  assert.match(hole.layers.geometry.why.join(), /200,25/);
   assert.equal(hole.checks.zMax.status, 'INCONCLUSIVE');
   const both = judge(fake({ late: QC }), { forget: 200.25 });
   assert.deepEqual([both.checks.zMax.status, both.checks.xyMax.status, both.overall], ['FAIL', 'INCONCLUSIVE', 'FAIL'], 'thiếu một góc không che được phản ví dụ');

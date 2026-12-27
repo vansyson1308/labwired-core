@@ -130,7 +130,7 @@ await trial(async () => {
   // 5. Thiếu hay sai thì không thành đạt: thiếu tư thế, giấu đầu phụ, phạm vi của mô hình khác, mã phần mềm khác.
   const other = (c) => ({ ...ask, mechanism: { ...mechanism, contentHash: c }, scope: { ...checked.scope, contentHash: c } });
   const none = await lab.call('lab_report_axis_run', { ...other('e'.repeat(64)) });
-  assert.deepEqual([none.overall, none.onPath, none.integration === null || none.integration.overall !== 'PASS'], ['BLOCKED', 'BLOCKED', true]);
+  assert.deepEqual([none.overall, none.layers.geometry.state, none.onPath, none.integration === null || none.integration.overall !== 'PASS'], ['BLOCKED', 'BLOCKED', 'INCONCLUSIVE', true]);
   assert.equal(await lab.refusal('lab_report_axis_run', { ...ask, grid: checked.atGrid, scope: { ...checked.scope, contentHash: 'e'.repeat(64) } }), 'bad-scope');
   assert.equal(await lab.refusal('lab_report_axis_run', { ...ask, programs: { cad3dCommit: manifest.cad3d.sha, labCommit: manifest.labwired.sha, contractSha256: 'e'.repeat(64) } }), 'programs-mismatch');
   step('Thiếu tư thế thì BLOCKED; phạm vi của mô hình khác hay mã phần mềm khác thì bị từ chối');

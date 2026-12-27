@@ -178,6 +178,8 @@ export function report(run, { poseOf = null, target = null, proof = null } = {})
       ...over('XY lệch', g.xy, limits.xyMax), ...(g.rms > limits.xyRms ? [`RMS của XY ${mm(g.rms)}, quá ${so(limits.xyRms)}`] : []), ...over('Z lệch lịch', g.z, limits.zSchedule), ...over('Z khi vẽ', g.draw, limits.zDraw), ...over('XY khi nhấc hạ', g.lift, limits.xyLift),
       ...(g.travel && g.travel.mm < limits.zTravel ? [`Khi chuyển, Z chỉ còn ${beside(g.travel.mm, limits.zTravel)}, phải từ ${so(limits.zTravel)} trở lên`] : [])],
     { worst: g.xy, limitMm: limits.xyMax, rmsMm: g.rms, z: g.z, zDraw: g.draw, zTravelLowest: g.travel, xyLift: g.lift });
+    // Hợp đồng vòng 11: góc không có tư thế thì tầng hình học bị chặn và nêu góc đó, chứ không phải đã xem mà chưa rõ.
+    if (layers.geometry.state === 'INCONCLUSIVE' && !none.length) layers.geometry.state = 'BLOCKED';
     layers.total = total(run, c, poseAt, goal, limits, moves);
   }
   // `before` ở chỗ lệch nhất nghĩa là ngay TRƯỚC sườn ở tUs, lúc trục còn đứng ở bước cũ.
