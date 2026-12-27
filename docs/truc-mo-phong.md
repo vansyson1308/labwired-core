@@ -87,7 +87,7 @@ Hạn của vòng thứ *n* là `startUs + n × cycleUs`. Ngưỡng của `deadl
 
 `phase` đọc góc của **mô hình**. Trên máy thật chỉ có công tắc gốc, và công tắc chỉ nói đóng hay mở: nó không cho biết trục đang ở góc nào, càng không cho biết đã hụt mấy bước.
 
-Mỗi mục có số, ngưỡng, chỗ xấu nhất và một trong bốn trạng thái. Có số vượt ngưỡng là `FAIL`. Thiếu tư thế, thiếu vòng hay thiếu lịch là `INCONCLUSIVE` hoặc `BLOCKED`, không bao giờ là `PASS`. Dừng giữa chừng là `FAIL`: trục đứng lại mà lịch đi tiếp.
+Mỗi mục có số, ngưỡng, chỗ xấu nhất và một trong bốn trạng thái. Có số vượt ngưỡng là `FAIL`. Thiếu tư thế, thiếu vòng hay thiếu lịch là `INCONCLUSIVE` hoặc `BLOCKED`, không bao giờ là `PASS`. Riêng tầng `geometry` thiếu tư thế thì luôn là `BLOCKED` và nêu góc thiếu. Dừng giữa chừng là `FAIL`: trục đứng lại mà lịch đi tiếp.
 
 Khoảng xét bắt đầu một nhịp trước xung tiến đầu tiên và kéo dài đúng số vòng đã đặt. Trạng thái ở một thời điểm tính cả mọi xung cùng thời điểm đó. Giữa hai xung trục đứng yên còn lịch vẫn đi, nên chỗ xấu nhất luôn ở ngay trước hoặc ngay sau một xung, hoặc ở mốc đổi đoạn; cả hai phía đều được xét, không lấy mẫu theo lưới.
 

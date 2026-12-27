@@ -63,6 +63,19 @@ Trước đây "đạt" của một đầu công tác dễ bị đọc là cả 
 
 Trang hiện dòng tóm tắt ngay cạnh nút duyệt, có nút tới chi tiết. Trang trục nói vùng đường được chấm và rủi ro lúc về gốc trước khi bấm Chạy. Dựng lại cơ cấu mà sẽ mất phần thêm tay thì bị từ chối, kèm danh sách từng chỗ.
 
+## Chi phí gọi
+
+Lượt AI của vòng 10.1 gọi 69 lần, trong đó 24 lần đọc góc theo trang và 24 lần gửi tư thế theo trang. Nay `lab_run_axis` trả sẵn lưới góc, CAD3D trả tư thế của cả lưới một lần, và báo cáo nhận cả lưới một lần:
+
+| Một cơ cấu, 3200 bước mỗi vòng | Vòng 10.1 | Vòng 11 |
+|---|---|---|
+| Lần chạy đầu | 1 chạy, 8 đọc, 1 `cad_path_check`, 8 báo cáo | 1 chạy, 1 `cad_path_check`, 1 báo cáo |
+| Chạy lại với tốc độ hay lỗi khác | như trên | 1 chạy, 1 báo cáo, không gửi lại tư thế |
+
+Dữ liệu của lần đầu vẫn lớn: khoảng 0,2 MB tư thế đi ra từ CAD3D rồi đi vào Mạch Lab. AI có chỗ chạy mã thì chép được. AI chỉ trò chuyện thì nên mời người dùng bấm **Chạy** ở màn Trục, nơi trang tự hỏi cả hai bên; mô tả công cụ nói đúng như vậy. [`dau-phu.mjs`](../apps/hardware-demo/e2e/dau-phu.mjs) đếm lại số lần gọi và số byte trong mỗi lượt CI, và lượt AI cuối ghi số của nó vào bản kê.
+
+Mỗi lần chạy trả lời khi xong, chờ tối đa 55 giây, và cả chương trình không quá 8 giây mô phỏng. Quá giờ hay bị hủy thì không có kết quả dở dang nào được giữ.
+
 ## Phụ thuộc của bộ chấm
 
 `cadquery-ocp` 8.0.1.1.0 bị nơi phát hành rút trên PyPI vì thiếu giấy phép. Hai repo cùng chuyển sang **8.0.1.2.0**, kèm `vtk` 9.6.2, ghim theo mã băm cho Linux và Windows, Python 3.13 x64.
