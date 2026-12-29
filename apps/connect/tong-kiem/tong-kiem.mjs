@@ -2,7 +2,7 @@
 // Tổng kiểm gói cuối bằng một lệnh. Người dùng gọi Tong-kiem.cmd; tệp này chạy bằng node.exe của chính gói.
 //
 //   node tong-kiem.mjs --goi GÓI.zip --goi-sha HEX64 --tien-ich TỆP.mcpb --out THƯ_MỤC_MỚI
-//        [--b connect-handoff.zip --b-sha HEX64] [--adapter TỆP.json] [--claude THƯ_MỤC] [--nguon CLONE] [--cu GÓI_BẢN_TRƯỚC_ĐÃ_GIẢI_NÉN]
+//        [--b connect-handoff.zip --b-sha HEX64 | --b-nguon THƯ_MỤC_connect LẤY_TỪ_NGUỒN_CÔNG_KHAI] [--adapter TỆP.json] [--claude THƯ_MỤC] [--nguon CLONE] [--cu GÓI_BẢN_TRƯỚC_ĐÃ_GIẢI_NÉN]
 //        [--bo-qua-a] chỉ chạy phần của B, khi phần của A đã chạy ở lệnh khác
 //
 // Mã thoát: 0 mọi ca đã chạy đều đạt và kiểm chéo đủ; 1 có ca hỏng; 3 không hỏng nhưng còn thiếu.
@@ -17,7 +17,7 @@ import { openZip, sha256 } from '../phat-hanh/mo-zip.mjs';
 import { inventory, markdown as provenance } from '../phat-hanh/quyen.mjs';
 
 const text = { type: 'string' };
-const { values: v } = parseArgs({ options: { goi: text, 'goi-sha': text, 'tien-ich': text, out: text, b: text, 'b-sha': text, adapter: text, claude: text, nguon: text, cu: text, 'bo-qua-a': { type: 'boolean' } } });
+const { values: v } = parseArgs({ options: { goi: text, 'goi-sha': text, 'tien-ich': text, out: text, b: text, 'b-sha': text, 'b-nguon': text, adapter: text, claude: text, nguon: text, cu: text, 'bo-qua-a': { type: 'boolean' } } });
 for (const k of ['goi', 'goi-sha', 'tien-ich', 'out']) if (!v[k]) { console.error(`Thiếu --${k}`); process.exit(2); }
 const out = resolve(v.out);
 if (existsSync(join(out, 'tong-kiem.json'))) { console.error(`${out} đã có kết quả. Chọn thư mục mới.`); process.exit(2); }
@@ -27,7 +27,7 @@ const HERE = import.meta.dirname;
 const temp = join(out, 'tam');
 mkdirSync(temp, { recursive: true });
 const windows = process.platform === 'win32';
-const hide = [[out, '<ra>'], [resolve(HERE, '../../..'), '<bộ kiểm>'], ...['goi', 'tien-ich', 'b', 'adapter', 'claude', 'nguon', 'cu'].filter((k) => v[k]).map((k) => [dirname(resolve(v[k])), `<nơi để ${k}>`]), [homedir(), '<nhà>']].sort((a, b) => b[0].length - a[0].length);
+const hide = [[out, '<ra>'], [resolve(HERE, '../../..'), '<bộ kiểm>'], ...['goi', 'tien-ich', 'b', 'b-nguon', 'adapter', 'claude', 'nguon', 'cu'].filter((k) => v[k]).map((k) => [dirname(resolve(v[k])), `<nơi để ${k}>`]), [homedir(), '<nhà>']].sort((a, b) => b[0].length - a[0].length);
 const clean = (t) => hide.reduce((s, [a, b]) => [a, a.replaceAll('\\', '/'), a.replaceAll('\\', '\\\\')].reduce((x, y) => x.replaceAll(y, b), s), String(t));
 
 const rows = [];
@@ -74,6 +74,24 @@ const extRoot = join(out, 'tien-ich');
 try { if (!extension) throw new Error('Không thấy tệp .mcpb'); openZip(ext, extRoot, extension); add({ id: 'tien-ich-mo', status: 'PASS', what: 'Mở được, mục lục sạch. Mã băm ở đây do chính lần này tính', sha256: extension }); } catch (error) { add({ id: 'tien-ich-mo', status: 'FAIL', why: error.message }); }
 
 // ------------------------------------------------------------------ gói của B
+/** Phép kiểm v2 của B: tự chọn ca theo hồ sơ `package`; thứ gì đưa thêm thì ca của nó cũng thành bắt buộc. */
+async function second(probe, { cwd, contract }) {
+  const bTemp = join(out, 'b-tam');
+  const at = join(out, 'b-ket-qua');
+  const adapter = join(out, 'adapter.json');
+  if (v.adapter) writeFileSync(adapter, readFileSync(resolve(v.adapter)));
+  else {
+    // Lớp đứng giữa là đúng tiện ích đang kiểm, chạy trên đúng gói này cài vào một hồ sơ riêng.
+    const m = await node('b-adapter', join(dirname(probe), 'adapter-from-package.mjs'), ['--package', goi, '--extension', extRoot, '--temp', bTemp, '--out', adapter], { cwd });
+    if (!add({ id: 'b-adapter', status: m.code === 0 ? 'PASS' : 'FAIL', command: m.command, seconds: m.seconds, ...(m.code && { why: m.said.slice(-300) }) })) return null;
+  }
+  const r = await node('b-probe', probe, ['--programs', join(goi, 'ung-dung'), '--profile', 'package', '--adapter', adapter, ...(contract ? ['--contract', contract] : []), ...(v.cu ? ['--old', join(resolve(v.cu), 'ung-dung')] : []), '--partner-zip', resolve(v.goi), '--partner-sha256', v['goi-sha'], '--temp', bTemp, '--out', at], { cwd });
+  const said = json(join(at, 'result.json'));
+  const left = (said?.cases ?? []).filter((c) => c.status !== 'PASS').map(({ id, status, required, why }) => ({ id, status, required, why }));
+  const why = [...(said?.installed?.wrong ?? []), ...left.filter((c) => c.required || c.status === 'FAIL').map((c) => `${c.status} ${c.id}: ${c.why}`)].join('; ') || r.said.slice(-300);
+  add({ id: 'b-probe', status: { 0: 'PASS', 3: 'BLOCKED' }[r.code] ?? 'FAIL', command: r.command, seconds: r.seconds, what: said && `${said.counts.PASS} ca đạt, bắt buộc ${said.required.passed}/${said.required.of}, lớp đứng giữa ${said.adapter}`, probeSha: said?.probeSha, probeFilesSha256: said?.probeFilesSha256, runtimeCommit: said?.runtimeCommit, counts: said?.counts, crossCheck: said?.crossCheck?.state, levels: said?.levels && Object.fromEntries(Object.entries(said.levels).map(([n, l]) => [n, l.status])), left, ...(r.code && { why }) });
+  return said;
+}
 const cross = { status: 'SELF_TESTED', why: 'Chưa có ZIP của agent B: chưa kiểm chéo.' };
 if (goi && v.b) {
   let root = null;
@@ -90,9 +108,11 @@ if (goi && v.b) {
     add({ id: 'b-hop-dong', status: k.code === 0 ? 'PASS' : k.code === 3 ? 'BLOCKED' : 'FAIL', command: k.command, seconds: k.seconds, contractVersion: contract.contractVersion, sourceSha: contract.sourceSha, probeSha: contract.handoff?.commit, ...(k.code && { why: k.said.split('\n').filter((l) => /^(SAI|CHƯA RÕ)/.test(l)).join('; ') }) });
     const probe = join(root, 'verify/connect/verify.mjs');
     const adapter = join(out, 'adapter.json');
-    if (v.adapter) writeFileSync(adapter, readFileSync(resolve(v.adapter)));
+    let said2 = null;
+    if (contract.contractVersion === 2 && existsSync(probe)) said2 = await second(probe, { cwd: root, contract: contract.sourceSha === bundle?.cad.sha && join(root, 'cad-contract.json') });
+    else if (v.adapter) writeFileSync(adapter, readFileSync(resolve(v.adapter)));
     else writeFileSync(adapter, `${JSON.stringify({ command: process.execPath, args: [resolve(HERE, '../test/lop-giua.mjs'), '{cad}', '--data-dir', '{data}'], prefix: '' }, null, 2)}\n`);
-    if (![1, 2].includes(contract.contractVersion) || !existsSync(probe)) add({ id: 'b-probe', status: 'BLOCKED', why: `Hợp đồng ${contract.contractVersion}, chưa biết cách gọi phép kiểm của nó` });
+    if (contract.contractVersion === 2 && existsSync(probe)) { /* đã chạy ở trên */ } else if (contract.contractVersion !== 1 || !existsSync(probe)) add({ id: 'b-probe', status: 'BLOCKED', why: `Hợp đồng ${contract.contractVersion}, chưa biết cách gọi phép kiểm của nó` });
     else {
       const app = join(goi, 'ung-dung');
       const bTemp = join(out, 'b-tam');
@@ -108,9 +128,21 @@ if (goi && v.b) {
       add({ id: 'b-probe-sdk-du', status: { 0: 'PASS', 3: 'BLOCKED' }[again.code] ?? 'FAIL', command: again.command, seconds: again.seconds, what: `${full?.checks.filter((c) => c.status === 'PASS').length ?? 0} ca đạt, gồm lớp giữa của tiện ích (P20)`, ...(again.code && { why: full?.checks.filter((c) => c.status !== 'PASS').map((c) => `${c.status} ${c.id}: ${c.why ?? c.trouble?.why}`).join('; ') ?? again.said.slice(-300) }) });
     }
     const mine = rows.filter((x) => x.id.startsWith('b-'));
-    Object.assign(cross, mine.every((x) => x.status === 'PASS') ? { status: 'CROSS_CHECKED', why: 'Mọi ca của B đạt trên đúng gói này.' } : { status: mine.some((x) => x.status === 'FAIL') ? 'FAIL' : 'PARTIAL', why: `Chưa đủ để ghi CROSS_CHECKED: ${mine.filter((x) => x.status !== 'PASS').map((x) => `${x.id} ${x.status}`).join(', ')}` });
+    // Hợp đồng v2 tự kể điều còn mở, như chưa ký hay chưa có phiên AI thật. Điều đó giữ b-hop-dong ở BLOCKED và được nêu lại, không phải là phép kiểm chéo hỏng.
+    const done = contract.contractVersion === 2
+      ? contract.sourceSha === bundle?.cad.sha && said2?.exitCode === 0 && said2.crossCheck.state === 'CROSS_CHECKED' && !mine.some((x) => x.status === 'FAIL')
+      : mine.every((x) => x.status === 'PASS');
+    const still = mine.filter((x) => x.status !== 'PASS').map((x) => x.id).join(', ');
+    Object.assign(cross, done && still ? { status: 'CROSS_CHECKED', why: `Phép kiểm của B đạt trên đúng gói này, qua đúng tiện ích này. Còn điều mở ở ${still}.` } : done ? { status: 'CROSS_CHECKED', why: 'Mọi ca của B đạt trên đúng gói này.' } : { status: mine.some((x) => x.status === 'FAIL') ? 'FAIL' : 'PARTIAL', why: `Chưa đủ để ghi CROSS_CHECKED: ${mine.filter((x) => x.status !== 'PASS').map((x) => `${x.id} ${x.status}`).join(', ')}` });
   }
-} else if (!v.b) add({ id: 'b-ma-bam', status: 'BLOCKED', why: cross.why });
+} else if (!v.b) {
+  add({ id: 'b-ma-bam', status: 'BLOCKED', why: cross.why });
+  // Cùng phép kiểm, lấy từ nguồn công khai của B: biết được gói này có đạt không, nhưng không thay cho gói B giao.
+  if (goi && v['b-nguon']) {
+    await second(join(resolve(v['b-nguon']), 'verify.mjs'), { cwd: resolve(v['b-nguon']) });
+    cross.why = 'Phép kiểm của agent B đã chạy từ nguồn công khai. Chưa có ZIP và hợp đồng của họ: chưa kiểm chéo.';
+  }
+}
 
 // ------------------------------------------------------------------ bộ phép thử của A
 if (goi && extension && !v['bo-qua-a']) {

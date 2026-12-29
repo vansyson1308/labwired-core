@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Kiểm gói bàn giao connect-handoff/v1 của CAD (agent B) bằng chính binary mà A đã dựng.
+// Kiểm gói bàn giao connect-handoff v1 hoặc v2 của CAD (agent B) bằng chính binary mà A đã dựng.
 //
-//   node kiem-b.mjs THƯ_MỤC_connect-handoff/v1 --goi GÓI_ĐÃ_GIẢI_NÉN [--cad CLONE_CAD3D]
+//   node kiem-b.mjs THƯ_MỤC_connect-handoff --goi GÓI_ĐÃ_GIẢI_NÉN [--cad CLONE_CAD3D]
 //
 // Mã thoát: 0 khớp, 1 sai, 3 còn điều chưa kết luận được. Lời khai trong gói không bao giờ được dùng thay cho phép kiểm:
 // công cụ và khả năng được hỏi lại từ binary thật; --cad để kiểm commit và dây tổ tiên trong git.
@@ -19,6 +19,7 @@ const [root, goi] = [positionals[0], v.goi].map((p) => p && resolve(p));
 if (!root || !goi) throw new Error('Cần thư mục bàn giao và --goi');
 const release = JSON.parse(readFileSync(new URL('release.json', import.meta.url), 'utf8'));
 const FIELDS = ['contractVersion', 'repo', 'sourceSha', 'os', 'arch', 'buildCommand', 'artifactPaths', 'artifactHashes', 'launch', 'dataDirPolicy', 'requiredTools', 'capabilitiesSample', 'workspaceChecks', 'reviewGates', 'compatibility', 'testResults', 'blockers'];
+const FIELDS2 = ['previousSourceSha', 'handoff', 'pages', 'session', 'cases', 'profiles', 'mappingFromV1'];
 let worst = 0;
 const say = (kind, text) => { console.log(`${kind.padEnd(8)} ${text}`); worst = kind === 'SAI' ? 1 : worst === 0 && kind === 'CHƯA RÕ' ? 3 : worst; };
 const check = (ok, text, detail = '') => say(ok ? 'KHỚP' : 'SAI', ok || !detail ? text : `${text}: ${detail}`);
@@ -36,9 +37,11 @@ const names = new Set(listed.filter(Boolean).map((m) => m[2].replace(/^\.\//, ''
 const loose = readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(root, join(f.parentPath, f.name)).replaceAll('\\', '/')).filter((f) => f !== 'SHA256SUMS' && !names.has(f));
 check(!loose.length, 'Không có tệp nằm ngoài SHA256SUMS', loose.join(', '));
 
-const lacks = FIELDS.filter((f) => !(f in contract));
-check(!lacks.length, 'Đủ 17 trường bắt buộc', lacks.join(', '));
-check(contract.contractVersion === 1, 'contractVersion là 1');
+const two = contract.contractVersion === 2;
+const must = two ? [...FIELDS, ...FIELDS2] : FIELDS;
+const lacks = must.filter((f) => !(f in contract));
+check(!lacks.length, `Đủ ${must.length} trường bắt buộc`, lacks.join(', '));
+check([1, 2].includes(contract.contractVersion), 'contractVersion là 1 hoặc 2');
 const schema = join(root, 'cad-contract.schema.json');
 if (existsSync(schema)) {
   const need = createRequire(new URL('../machlab/mcp/package.json', import.meta.url));
@@ -76,6 +79,13 @@ try {
   const keys = Object.keys(contract.capabilitiesSample?.capabilities ?? contract.capabilitiesSample ?? {}).filter((k) => !(k in can));
   check(!keys.length, 'Khả năng B khai đều có trong câu trả lời thật', keys.join(', '));
   check(Boolean(can.workspace?.id), 'Binary trả workspace.id');
+  if (two) {
+    // Mã phiên phải là của chính bàn làm việc đang trả lời ở địa chỉ mà binary nêu.
+    const { run, url } = can.workbench ?? {};
+    const meta = url && new URL(url).hostname === '127.0.0.1' ? await (await fetch(new URL('api/meta', url), { signal: AbortSignal.timeout(10000) })).json() : null;
+    check(typeof run === 'string' && run.length > 0 && new RegExp(contract.session?.pattern ?? '^$').test(run), 'workbench.run đúng mẫu đã hẹn');
+    check(typeof run === 'string' && run === meta?.run, 'workbench.run bằng run của /api/meta');
+  }
 } catch (error) { check(false, 'Hỏi được binary thật', error.message); } finally { await cad.close(); rmSync(temp, { recursive: true, force: true }); }
 const open = [contract.blockers ?? []].flat();
 if (open.length) say('CHƯA RÕ', `B còn ${open.length} điều chặn: ${open.map((b) => b.what ?? b.title ?? b.id ?? b).join('; ').slice(0, 400)}`);

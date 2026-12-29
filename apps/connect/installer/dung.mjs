@@ -26,7 +26,8 @@ const release = JSON.parse(readFileSync(join(import.meta.dirname, '../release.js
 const lab = v.lab ?? release.lab.sha;
 if (!/^[0-9a-f]{40}$/.test(lab)) throw new Error('--lab phải đủ 40 ký tự');
 const cad = git(REPO, 'show', `${lab}:apps/hardware-demo/package/cad-sha.txt`);
-if (cad !== release.cad.sha) throw new Error(`Commit Lab ghim CAD ${cad}, bản phát hành ghim ${release.cad.sha}`);
+// Dựng một commit Lab khác, như bản trước để thử nâng cấp, thì lấy đúng commit CAD mà commit đó ghim.
+if (lab === release.lab.sha && cad !== release.cad.sha) throw new Error(`Commit Lab ghim CAD ${cad}, bản phát hành ghim ${release.cad.sha}`);
 
 mkdirSync(out, { recursive: true });
 const home = resolve(v['cho-dung'] ?? join(out, 'cho-dung'));
