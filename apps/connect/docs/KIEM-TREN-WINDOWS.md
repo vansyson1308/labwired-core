@@ -9,13 +9,13 @@ Cần ZIP gói cài, tệp `.mcpb` và `Kiem-thu-Connect-02.zip` đã giải né
 **Tổng kiểm bằng một lệnh.** Nó so mã SHA-256 của ZIP trước khi mở, kiểm gói, chữ ký, quyền phân phối, rồi chạy cả bộ phép thử của phía Lab.
 
 ```bat
-Tong-kiem.cmd C:\goi\Hardware-AI-Studio-0.1.0-d4e652f5-80f0cbc4-win32-x64.zip MÃ_SHA256_ĐỦ_64_KÝ_TỰ C:\goi\Hardware-AI-Studio.mcpb C:\goi\ket-qua
+Tong-kiem.cmd C:\goi\Hardware-AI-Studio-0.1.0-9dc671cf-80f0cbc4-win32-x64.zip MÃ_SHA256_ĐỦ_64_KÝ_TỰ C:\goi\Hardware-AI-Studio.mcpb C:\goi\ket-qua
 ```
 
 Có ZIP của agent CAD thì thêm ZIP đó và mã đủ 64 ký tự của nó ở cuối:
 
 ```bat
-Tong-kiem.cmd C:\goi\Hardware-AI-Studio-0.1.0-d4e652f5-80f0cbc4-win32-x64.zip MÃ_GÓI C:\goi\Hardware-AI-Studio.mcpb C:\goi\ket-qua-2 C:\goi\connect-handoff.zip MÃ_CỦA_CAD
+Tong-kiem.cmd C:\goi\Hardware-AI-Studio-0.1.0-9dc671cf-80f0cbc4-win32-x64.zip MÃ_GÓI C:\goi\Hardware-AI-Studio.mcpb C:\goi\ket-qua-2 C:\goi\connect-handoff.zip MÃ_CỦA_CAD
 ```
 
 | Mã thoát | Nghĩa |
@@ -29,7 +29,7 @@ Tong-kiem.cmd C:\goi\Hardware-AI-Studio-0.1.0-d4e652f5-80f0cbc4-win32-x64.zip M�
 Muốn chạy riêng bộ thử với gói đã giải nén:
 
 ```bat
-Chay-thu.cmd C:\goi\Hardware-AI-Studio-0.1.0-d4e652f5-80f0cbc4-win32-x64 C:\goi\mcpb C:\goi\ket-qua-3
+Chay-thu.cmd C:\goi\Hardware-AI-Studio-0.1.0-9dc671cf-80f0cbc4-win32-x64 C:\goi\mcpb C:\goi\ket-qua-3
 ```
 
 Thêm tham số thứ tư là thư mục có lệnh `claude` để chạy cả phần nối Claude Code. Kết quả nằm ở `KET-QUA.md` và `ket-qua.json`; đường dẫn riêng đã được thay bằng nhãn. Xem lại trước khi gửi đi.
