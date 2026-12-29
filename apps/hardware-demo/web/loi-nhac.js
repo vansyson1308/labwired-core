@@ -90,3 +90,13 @@ export function prompt(kind, { lang = 'vi', client, release } = {}) {
 /** Đúng những dạng liên kết có trong tài liệu chính thức. Mã hóa đúng một lần. */
 const LINKS = { codex: 'codex://new?prompt=', 'claude-code': 'claude://code/new?q=', 'claude-chat': 'claude://claude.ai/new?q=' };
 export const openLink = (client, text) => { const base = LINKS[CLIENTS[client]?.open]; return base && text ? base + encodeURIComponent(text) : null; };
+
+/** Câu cho lần thử mà ứng dụng tự kiểm. `t` là bản nháp ứng dụng đã tạo; không thấy nó thì trợ lý phải dừng. */
+export const trialPrompt = (t) => [
+  `Đây là phép thử kết nối của Hardware AI Studio, trên bản nháp riêng ${t.project} mà ứng dụng đã tạo sẵn.`,
+  `1. Gọi cad_open với project "${t.project}". Nếu không tìm thấy thì dừng ngay, nói “Trợ lý đang mở kho khác” và không tạo dự án nào.`,
+  `2. Chỉ trong bản nháp đó, đổi ${t.path} từ ${t.from} thành ${t.to}: cad_propose rồi cad_apply.`,
+  `3. Gọi lab_export_trace với cấu hình ${t.preset} (sáng khi dưới ${t.onBelow}, tắt từ ${t.offAtOrAbove}) và dãy ${t.samples.join(', ')}. Kiểm bằng lab_verify_trace. Đưa nguyên văn text và sha256 vừa nhận cho cad_import_light_trace.`,
+  `4. Gọi cad_light_frame cho mẫu 2 và mẫu 4, rồi nói một câu vì sao cùng số đọc 51 mà đèn khác nhau.`,
+  'Không sửa dự án khác, không lưu mốc, không xuất hồ sơ.',
+].join('\n');

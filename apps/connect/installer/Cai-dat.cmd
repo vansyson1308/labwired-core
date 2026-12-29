@@ -10,7 +10,10 @@ if not exist "%HS_NODE%" goto broken
 if not exist "%HS_ROOT%bo-cai\apps\connect\installer\cai.mjs" goto broken
 chcp 65001 >nul
 "%HS_NODE%" "%HS_ROOT%bo-cai\apps\connect\installer\cai.mjs" %*
-exit /b %errorlevel%
+set "HS_CODE=%errorlevel%"
+if "%HS_CODE%"=="0" exit /b 0
+if /i "%~1"=="mo" pause
+exit /b %HS_CODE%
 :broken
 echo Goi bi thieu tep. Hay giai nen lai toan bo tep ZIP ra mot thu muc roi mo lai.
 if "%~1"=="" pause

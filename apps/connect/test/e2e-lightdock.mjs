@@ -3,12 +3,13 @@
 //
 //   node e2e-lightdock.mjs GÓI_ĐÃ_GIẢI_NÉN TIỆN_ÍCH_ĐÃ_GIẢI_NÉN THƯ_MỤC_RA
 //
-// Kỳ vọng ở đây tính bằng một quy tắc hai ngưỡng viết riêng, chỉ dùng trong phép thử; ứng dụng không biết nó.
+// Kỳ vọng ở luat-den.mjs, viết riêng và chỉ dùng trong phép thử; ứng dụng không biết nó.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { SERIES, lights, rule } from './luat-den.mjs';
 import { launch } from './trinh-duyet.mjs';
 import { Session } from '../../machlab/mcp/integration/session.mjs';
 import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
@@ -23,7 +24,6 @@ const [node, cai] = [join(gift, 'ung-dung/app/node', windows ? 'node.exe' : 'nod
 const setup = (...args) => { const r = spawnSync(node, [cai, ...args], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout); };
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const store = join(base, 'workspaces/v1/cad');
-const rule = (samples, low, high) => { let on = 0; return samples.map((v) => (on = v < low ? 1 : v >= high ? 0 : on)); };
 
 const open = async (name, command) => { const s = new Session(name, { ...command, cwd: out }, { log: join(out, `mcp-${name}.txt`), timeoutMs: 60000, name }); await s.open(); return s; };
 /** Hai cách nối, cùng một cách gọi. */
@@ -48,8 +48,8 @@ async function lesson(way, connect) {
   const dock = await c.cad.call('cad_create_lightdock', { name: `LightDock chạy thử (${way})` });
   assert.equal((await c.cad.call('cad_list_projects')).projects.length, had + 1);
   const runs = [];
-  for (const samples of [[80, 51, 20, 51, 80], [80, 40, 39, 40, 59, 60, 59]]) {
-    const want = rule(samples, 40, 60);
+  for (const [samples, want] of SERIES) {
+    assert.deepEqual(rule(samples, 40, 60), want);
     const file = await c.lab.call('lab_export_trace', { preset: preset.id, samples });
     assert.deepEqual([file.trace.samples, file.trace.outputs], [samples, want]);
     assert.equal(sha(file.text), file.sha256);
@@ -62,7 +62,7 @@ async function lesson(way, connect) {
       assert.equal(f.contentHash, dock.contentHash);
       leds.push(Number(f.led.on));
     }
-    assert.deepEqual(leds, want);
+    lights(samples, want, leds);
     runs.push({ samples, outputs: leds, trace: kept.trace, sha256: file.sha256, text: file.text });
   }
   const [first] = runs;
@@ -72,15 +72,27 @@ async function lesson(way, connect) {
     writeFileSync(join(out, `${way}-mau-${sample}.png`), images[0]);
   }
 
-  // 3. Một ca hỏng cố ý: đảo một mẫu.
-  const t = JSON.parse(first.text);
-  t.outputs[3] = 0;
-  assert.equal(await c.cad.refusal('cad_import_light_trace', { json: `${JSON.stringify(t)}\n`, sha256: first.sha256 }), 'traceAltered');
+  // 3. Những ca hỏng cố ý: đảo một mẫu, thiếu số 0 cuối, tráo tín hiệu của dãy khác, sai mã. Không ca nào vào được kho.
+  const held = async () => (await (await fetch(`${new URL(can.workbench.url).origin}/api/traces`)).json()).traces.map((x) => x.sha256).sort();
+  const keptBefore = await held();
+  const broken = (change) => { const x = JSON.parse(first.text); change(x); return `${JSON.stringify(x)}\n`; };
+  const t = JSON.parse(broken((x) => { x.outputs[3] = 0; }));
+  const refused = [];
+  for (const [name, json, sha256] of [
+    ['đảo mẫu 4, mã cũ', broken((x) => { x.outputs[3] = 0; }), first.sha256],
+    ['thiếu số 0 cuối, mã cũ', broken((x) => { x.outputs.pop(); }), first.sha256],
+    ['thiếu số 0 cuối, mã tính lại', broken((x) => { x.outputs.pop(); }), null],
+    ['tráo sang dãy hai, mã của dãy một', runs[1].text, first.sha256],
+    ['đúng tệp, sai mã', first.text, 'f'.repeat(64)],
+  ]) { const code = await c.cad.refusal('cad_import_light_trace', { json, sha256: sha256 ?? sha(json) }); assert.ok(code, `${name} mà CAD3D vẫn nhận`); refused.push([name, code]); }
+  assert.equal(refused[0][1], 'traceAltered');
+  assert.deepEqual(await held(), keptBefore);
+  // Đủ mẫu, mã tính lại, chỉ sai một đầu ra: CAD3D không chạy firmware nên nhận; Mạch Lab chạy lại thì bắt được.
   const caught = await c.lab.call('lab_verify_trace', { trace: t });
   assert.deepEqual([caught.status, caught.firstMismatch], ['mismatch', 4]);
   assert.ok(await c.lab.refusal('lab_export_trace', { preset: 'khong-co', samples: [80] }));
   await c.close();
-  return { dock, runs, had };
+  return { dock, runs, had, refused };
 }
 
 const report = {};
@@ -99,8 +111,8 @@ try {
       assert.deepEqual([f.led.on, f.sensor.reading], [true, 51]);
       await c.close();
     }
-    report[way] = { project: done.dock.project, contentHash: done.dock.contentHash, runs: done.runs.map(({ text, ...r }) => r) };
-    step(`${way}: kiểm chỉ đọc, 51 lần đầu tắt và lần sau sáng, dãy mới, ca hỏng cố ý, mở lại`);
+    report[way] = { project: done.dock.project, contentHash: done.dock.contentHash, runs: done.runs.map(({ text, ...r }) => r), refused: done.refused };
+    step(`${way}: kiểm chỉ đọc, 51 lần đầu tắt và lần sau sáng, ba dãy đủ mẫu, năm ca hỏng, mở lại`);
   }
   // 5. Mở đúng dự án trong ứng dụng đang chạy.
   const { port } = lock();

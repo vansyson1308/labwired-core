@@ -87,7 +87,7 @@ ${place()}`; },
 };
 const quoted = (text) => (state.connect.windows ? `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'` : `'${text.replaceAll("'", "'\\''")}'`);
 
-export const CLIENTS = { claude: ['Claude Code', 'Anthropic'], desktop: ['Claude Desktop', 'Anthropic'], codex: ['Codex CLI', 'OpenAI'] };
+export const CLIENTS = { claude: ['Claude Code', 'Anthropic'], desktop: ['Claude Desktop', 'Anthropic'], codex: ['Codex', 'OpenAI'] };
 const agreed = new Set(); // client mà người dùng đã đồng ý gửi, trong lần mở trang này
 /** Nói rõ cái gì đi đâu, và chỉ đưa lệnh ra khi người dùng đồng ý. */
 export function consent(client, what, make) {
@@ -123,7 +123,7 @@ function drawing(id) {
   $('way-ai').hidden = way === 'tay';
   if ($('way-hand').dataset.way !== `${d.id} ${way}`) { $('way-hand').dataset.way = `${d.id} ${way}`; $('way-hand').open = way === 'tay' || !way; }
   paint($('way-ai'), [d, shop().folder, way, clients[way]?.installed], () => {
-    if (!CLIENTS[way]) return [h('h2', { textContent: 'Nhờ AI đọc bản vẽ' }), h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex CLI' }), ' ở màn Bắt đầu, hoặc tự nhập số ở cột bên.')];
+    if (!CLIENTS[way]) return [h('h2', { textContent: 'Nhờ AI đọc bản vẽ' }), h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex' }), ' ở màn Bắt đầu, hoặc tự nhập số ở cột bên.')];
     const [name] = CLIENTS[way];
     return [
       h('h2', { textContent: `Nhờ ${name} đọc bản vẽ` }),
@@ -258,7 +258,7 @@ function project(id) {
   paint($('handover'), [p.id, p.revisions.length, d?.folder, way], () => [h('details', {}, h('summary', { textContent: name ? `Làm tiếp bằng ${name}` : 'Làm tiếp bằng AI' }),
     ...(name ? [h('p', { className: 'hint', textContent: `Mở phiên ${name} mới rồi dán lời nhờ. Nó tìm lại dự án theo ID, không cần client nào khác. Sửa phần thay đổi cho đúng ý bạn.` }),
       ...consent(way, 'câu hỏi và số của dự án', () => [...(way === 'desktop' ? [] : [d && copyable('Thư mục có ảnh gốc', `${state.connect.windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`), copyable('Mở client', way)]), copyable('Lời nhờ', asks.go(p))])]
-      : [h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex CLI' }), ' nếu muốn nhờ AI. Không bắt buộc: bạn sửa số trên trang CAD3D được.')]))]);
+      : [h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex' }), ' nếu muốn nhờ AI. Không bắt buộc: bạn sửa số trên trang CAD3D được.')]))]);
   paint($('changes'), p.changes, () => [h('h2', { textContent: 'Ai đã làm gì' }), h('ul', { className: 'log' }, ...p.changes.map((c) => h('li', {}, h('time', { textContent: when(c.at) }), ` ${c.what} `, h('code', { textContent: c.by }))))]);
 }
 

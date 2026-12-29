@@ -201,12 +201,12 @@ await trial(async () => {
   await page.locator('#test-result').waitFor({ timeout: 60000 });
   assert.match(await page.locator('#test-result').innerText(), /^MCP tự kiểm OK/);
   assert.ok(await page.locator('#codex').isHidden(), 'Đã chọn Claude Code thì không bày Codex ra');
-  assert.match(await page.locator('#claude [data-status="Client đã cấu hình"]').innerText(), /Không chạy được lệnh claude/);
-  assert.match(await page.locator('[data-status="Đã có cuộc gọi từ client"]').first().innerText(), /Chưa thấy lần ghi nào/);
+  assert.match(await page.locator('#claude [data-status="Đã cài"]').innerText(), /Không chạy được lệnh claude/);
+  assert.match(await page.locator('[data-status="Lần ghi gần nhất"]').first().innerText(), /Chưa thấy lần ghi nào/);
   await shot(page, '04-ket-noi');
   const { selfTest } = await import(pathToFileURL(join(root, 'app/lab/apps/hardware-demo/self-test.mjs')));
   const now = (await stateOf(app.port)).workshop;
-  const trialOf = async (servers) => (await selfTest({ servers, folder: now.folder, home: out, url: now.url, projects: now.projects })).steps.filter((s) => !s.ok).map((s) => s.say);
+  const trialOf = async (servers) => (await selfTest({ servers, folder: now.folder, home: out, mine: async () => ({ dataFolder: now.folder, workspace: { id: now.storeId }, workbench: { url: now.url, servedByThisProcess: true } }), projects: now.projects })).steps.filter((s) => !s.ok).map((s) => s.say);
   const wrongPlace = await trialOf({ lab, cad: { ...cad, args: ['--data-dir', join(out, 'kho nham')] } });
   assert.match(wrongPlace[0], /^Nhầm kho: /);
   const noFile = await trialOf({ lab, cad: { ...cad, command: join(root, 'app/cad3d/khong-co.exe') } });

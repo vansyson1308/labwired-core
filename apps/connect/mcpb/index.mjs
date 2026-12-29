@@ -146,30 +146,32 @@ export class Gateway {
   #tools = [];
   #connecting = null;
 
-  constructor(write, { version, env = process.env } = {}) { Object.assign(this, { write, version, env }); }
+  /** `given` chỉ cho phép thử: các máy chủ đưa sẵn thay cho bản đã cài, đi qua đúng cửa chuyển này. */
+  constructor(write, { version, env = process.env, given = null } = {}) { Object.assign(this, { write, version, env, given }); }
 
   send(message) { this.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`); }
 
   connect() { return (this.#connecting ??= this.#connect().finally(() => { this.#connecting = null; })); }
 
   async #connect() {
-    const twice = already(this.env);
+    const twice = this.given ? [] : already(this.env);
     if (twice.length) {
       this.state = { status: 'already-connected', say: `Claude Desktop đã có mục ${twice.join(', ')} do bộ cài thêm. Tiện ích không mở lần thứ hai. Muốn dùng tiện ích thay cho hai mục đó thì chạy Cai-dat.cmd, chọn 5, Claude Desktop, rồi mở lại Claude Desktop.` };
       return;
     }
     let studio;
-    try { studio = await findStudio(this.env); } catch (error) { this.state = { status: error.code === 'NOT_INSTALLED' ? 'not-installed' : 'blocked', say: saidBy(error) }; return; }
+    try { studio = this.given ?? await findStudio(this.env); } catch (error) { this.state = { status: error.code === 'NOT_INSTALLED' ? 'not-installed' : 'blocked', say: saidBy(error) }; return; }
     const env = childEnv(studio.data);
     this.#owner.clear();
     this.#tools = [];
     const bad = [];
-    const opened = await Promise.allSettled(['cad', 'lab'].map((k) => {
+    const keys = ['cad', 'lab'].filter((k) => studio.servers[k]);
+    const opened = await Promise.allSettled(keys.map((k) => {
       this.servers[k] = new Server(k, studio.servers[k], env, this.hello, (from, m) => this.#heard(from, m));
       return this.servers[k].open();
     }));
     const parts = {};
-    for (const [i, k] of ['cad', 'lab'].entries()) {
+    for (const [i, k] of keys.entries()) {
       const { value, reason } = opened[i];
       if (reason) { bad.push(`${LABEL[k]}: ${saidBy(reason)}`); parts[k] = { ok: false }; continue; }
       parts[k] = { ok: true, server: value.init.serverInfo, tools: value.tools.length, protocol: value.init.protocolVersion };
@@ -245,11 +247,9 @@ export class Gateway {
   close() { return Promise.all(Object.values(this.servers).map((s) => s.close())); }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
-  // Trong gói, manifest nằm ở gốc; chạy từ mã nguồn thì nằm cạnh tệp này.
-  const file = ['manifest.json', '../../../manifest.json'].map((f) => join(import.meta.dirname, f)).find((f) => existsSync(f));
-  const { version } = JSON.parse(readFileSync(file, 'utf8'));
-  const gate = new Gateway((text) => process.stdout.write(text), { version });
+/** Nối cửa chuyển với stdin và stdout của tiến trình này. */
+export function serve(options) {
+  const gate = new Gateway((text) => process.stdout.write(text), options);
   let leaving = false;
   const leave = async () => { if (leaving) return; leaving = true; await gate.close(); process.exit(0); };
   process.stdout.on('error', leave);
@@ -260,4 +260,10 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     gate.read(m).catch((error) => note(saidBy(error)));
   }).on('close', leave);
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, leave);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  // Trong gói, manifest nằm ở gốc; chạy từ mã nguồn thì nằm cạnh tệp này.
+  const file = ['manifest.json', '../../../manifest.json'].map((f) => join(import.meta.dirname, f)).find((f) => existsSync(f));
+  serve({ version: JSON.parse(readFileSync(file, 'utf8')).version });
 }

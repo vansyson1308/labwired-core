@@ -67,7 +67,7 @@ async function trial(logs) {
       return seen.say;
     });
     if (!up) return;
-    const self = await selfTest({ servers: own, folder: workspace().cad, home: logs, url: seen.can.workbench.url, projects: [] });
+    const self = await selfTest({ servers: own, folder: workspace().cad, home: logs, mine: () => cad.call('cad_capabilities'), projects: [] });
     steps.push(...self.steps);
     await step('Mặt nạ 808619 đúng 127 63 127 125 6 111, CAD3D dựng ra ảnh từng mẫu', async () => {
       const file = await lab.call('lab_export_segment_trace', { digits: DIGITS });

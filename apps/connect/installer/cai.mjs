@@ -5,26 +5,33 @@
 //   Cai-dat.cmd connect desktop|claude|codex [--dong-y]
 //   Cai-dat.cmd verify|disconnect desktop|claude|codex
 //   Cai-dat.cmd start | rollback | uninstall
+//   Cai-dat.cmd mo                           như start, cho lối tắt Start Menu: hỏng thì cửa sổ đứng lại
+//   Cai-dat.cmd xem desktop|claude|codex     chỉ đọc, trả một dòng JSON cho màn Kết nối
 //
 // Ba việc cài, nối, kiểm tách rời và chạy lại được. Mọi thay đổi do personal/main.mjs làm, cùng giao dịch và
 // cùng sao lưu với bản cá nhân. Tệp này chỉ chọn việc, xem Codex có dòng lệnh không, và chép chính bộ cài vào
 // thư mục ứng dụng để sau này còn ngắt hoặc gỡ được khi gói tải về đã bị xóa.
 //
 // Mã thoát: 0 đạt, 1 hỏng, 3 thiếu điều kiện hoặc còn chờ chủ máy đồng ý.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { installHome } from '../../hardware-demo/layout.mjs';
+import { check, running } from '../../hardware-demo/personal/app.mjs';
 import { clientOf } from '../../hardware-demo/personal/client.mjs';
+import { CodexFile } from '../../hardware-demo/personal/codex-file.mjs';
 import { Place, copyTree, windows } from '../../hardware-demo/personal/place.mjs';
+import { putShortcut, takeShortcut } from './loi-tat.mjs';
 
 const KIT = resolve(import.meta.dirname, '../../..');
 const ROOT = resolve(KIT, '..');
 const MAIN = join(KIT, 'apps/hardware-demo/personal/main.mjs');
 const isBundle = existsSync(join(ROOT, 'phat-hanh.json')) && existsSync(join(ROOT, 'ung-dung'));
 const CLIENTS = { desktop: 'Claude Desktop', codex: 'Codex', claude: 'Claude Code' };
-const JOBS = ['install', 'connect', 'verify', 'disconnect', 'start', 'rollback', 'uninstall'];
+const JOBS = ['install', 'connect', 'verify', 'disconnect', 'start', 'rollback', 'uninstall', 'xem', 'mo'];
+const OF_CLIENT = ['connect', 'verify', 'disconnect', 'xem'];
 const say = (text = '') => console.log(text);
 
 /**
@@ -61,6 +68,24 @@ function keepKit(home) {
     renameSync(half, to);
   }
   say(`Công cụ nối, kiểm, ngắt và gỡ được giữ ở: ${join(to, windows ? 'Cai-dat.cmd' : 'bo-cai/apps/connect/installer/cai.mjs')}`);
+  if (windows) say(`  ${putShortcut({ home, target: join(to, 'Cai-dat.cmd') })}`);
+}
+
+/** Client đang giữ gì, cho màn Kết nối trong ứng dụng. Không ghi, không in cấu hình của mục khác. */
+async function look(name) {
+  const { TRIED } = await import('../../hardware-demo/clients.mjs');
+  const place = new Place();
+  const { current, previous, clients, scopes, codexFile } = place.state;
+  if (!current) return { installed: false, say: 'Chưa cài ứng dụng.' };
+  const folder = scopes?.[name] ?? null;
+  let client = clientOf({ name, cwd: tmpdir(), folder: folder && existsSync(folder) ? folder : null });
+  let version = name === 'desktop' ? null : client.program && await client.version();
+  if (name === 'codex' && (codexFile || !version)) { client = new CodexFile(); version = null; }
+  if (!client.program || (name === 'claude' && !version)) return { installed: false, say: client.missing ?? `Không chạy được lệnh ${name} trên máy này.` };
+  const { servers } = await check(current.root, ['lenh'], place.data());
+  const seen = await client.look(servers, { roots: [place.versions, ...[current, previous].filter(Boolean).map((v) => v.root)], entries: clients[name] });
+  // `ours` là mục của chính ứng dụng nhưng trỏ bản khác: bấm Nối sẽ sửa. `foreign` là của người khác: không đụng.
+  return { installed: true, ...(version && { version, tried: TRIED[name] }), ...(client.byFile && { byFile: true }), servers: Object.fromEntries(Object.entries(seen).map(([k, s]) => [k, { status: { foreign: 'other' }[s.status] ?? s.status, ...(s.status === 'foreign' && { command: s.command, args: '', enabled: s.enabled }) }])) };
 }
 
 const main = (args) => spawnSync(process.execPath, [MAIN, ...args], { stdio: 'inherit' }).status ?? 1;
@@ -73,6 +98,13 @@ async function codexFlags() {
 }
 
 async function run(job, { client, flags = [], ask }) {
+  if (job === 'mo') {
+    const now = await running(new Place().data());
+    const code = main(['--action', 'Start']);
+    // Đang chạy sẵn thì Start không mở thêm trang; người bấm lối tắt vẫn cần thấy trang.
+    if (now && code === 0 && process.env.HARDWARE_STUDIO_NO_OPEN !== '1') spawn(...(windows ? [join(process.env.SystemRoot, 'System32/rundll32.exe'), ['url.dll,FileProtocolHandler', `${now.url}/`]] : ['xdg-open', [`${now.url}/`]]), { detached: true, stdio: 'ignore' }).on('error', () => say(`Mở trình duyệt tại ${now.url}/`)).unref();
+    return code;
+  }
   const name = `${job[0].toUpperCase()}${job.slice(1)}`;
   if (job === 'install') {
     if (!isBundle) { say('Đây là bộ công cụ đã cài, không có ứng dụng bên trong. Muốn cài bản khác thì tải gói mới.'); return 3; }
@@ -84,7 +116,14 @@ async function run(job, { client, flags = [], ask }) {
     if (code === 0) keepKit(home);
     return code;
   }
-  if (['start', 'rollback', 'uninstall'].includes(job)) return main(['--action', name]);
+  if (job === 'xem') {
+    try { say(JSON.stringify(await look(client))); return 0; } catch (error) { say(JSON.stringify({ installed: true, say: String(error.message).split('\n')[0], servers: { cad: { status: 'unknown' }, lab: { status: 'unknown' } } })); return 0; }
+  }
+  if (['start', 'rollback', 'uninstall'].includes(job)) {
+    const code = main(['--action', name]);
+    if (job === 'uninstall' && code === 0 && windows) say(takeShortcut({ home: installHome() }));
+    return code;
+  }
   const args = ['--action', name, '--client', client, ...(client === 'codex' ? await codexFlags() : [])];
   let code = main([...args, ...flags]);
   const waits = code === 3 && job === 'connect' && args.includes('--tep') && !flags.includes('--dong-y') && !new Place().state.codexFile;
@@ -130,7 +169,7 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const job = first?.toLowerCase();
   const client = rest[0]?.startsWith('--') ? undefined : rest.shift()?.toLowerCase();
   if (!job) process.exitCode = process.stdin.isTTY ? await menu() : 3;
-  else if (!JOBS.includes(job) || (['connect', 'verify', 'disconnect'].includes(job) ? !Object.hasOwn(CLIENTS, client ?? '') : client !== undefined)) {
+  else if (!JOBS.includes(job) || (OF_CLIENT.includes(job) ? !Object.hasOwn(CLIENTS, client ?? '') : client !== undefined)) {
     say('Dùng: Cai-dat.cmd install | connect desktop|codex|claude | verify desktop|codex|claude | disconnect desktop|codex|claude | start | rollback | uninstall');
     process.exitCode = 3;
   } else process.exitCode = await run(job, { client, flags: rest });

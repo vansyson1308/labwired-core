@@ -51,7 +51,7 @@ function start() {
       !can.ok && h('p', { id: 'pm-outdated', className: 'bad', textContent: `Bản CAD3D đi kèm chưa đủ: ${can.say.join('; ') || 'phiên bản hợp đồng quá cũ'}. Xem được, nhưng lưu mốc và xuất bị khóa.` }),
       words,
       ...(name ? consent(way, 'mô tả và số của thiết kế', () => [h('p', { className: 'hint', textContent: `Mở phiên ${name} mới rồi dán. Ứng dụng không tự gửi.` }), out])
-        : [h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex CLI' }), ' ở màn Bắt đầu để lấy lời nhờ.')]),
+        : [h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex' }), ' ở màn Bắt đầu để lấy lời nhờ.')]),
     ];
   });
   const mine = shop().projects.filter((p) => p.kind === 'parametric');
