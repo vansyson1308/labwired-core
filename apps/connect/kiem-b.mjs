@@ -73,11 +73,11 @@ try {
   const need = (contract.requiredTools ?? []).map((t) => t.name ?? t);
   check(need.length > 0 && need.every((n) => real.has(n)), `Binary có đủ ${need.length} công cụ B yêu cầu`, need.filter((n) => !real.has(n)).join(', '));
   const { images: _i, ...can } = await cad.call('cad_capabilities');
-  const keys = Object.keys(contract.capabilitiesSample ?? {}).filter((k) => !(k in can));
+  const keys = Object.keys(contract.capabilitiesSample?.capabilities ?? contract.capabilitiesSample ?? {}).filter((k) => !(k in can));
   check(!keys.length, 'Khả năng B khai đều có trong câu trả lời thật', keys.join(', '));
   check(Boolean(can.workspace?.id), 'Binary trả workspace.id');
 } catch (error) { check(false, 'Hỏi được binary thật', error.message); } finally { await cad.close(); rmSync(temp, { recursive: true, force: true }); }
 const open = [contract.blockers ?? []].flat();
-if (open.length) say('CHƯA RÕ', `B còn ${open.length} điều chặn: ${open.map((b) => b.title ?? b.id ?? b).join('; ').slice(0, 400)}`);
+if (open.length) say('CHƯA RÕ', `B còn ${open.length} điều chặn: ${open.map((b) => b.what ?? b.title ?? b.id ?? b).join('; ').slice(0, 400)}`);
 console.log(['Kết luận: khớp.', 'Kết luận: sai, không dùng gói bàn giao này.', '', 'Kết luận: chưa đủ để nói khớp.'][worst]);
 process.exitCode = worst;

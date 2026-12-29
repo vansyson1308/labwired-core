@@ -103,8 +103,8 @@ export function inspectBundle(root, { source = null, key = null } = {}) {
 
   const origin = {};
   const count = (k) => { origin[k] = (origin[k] ?? 0) + 1; };
-  const lab = source ? treeOf(source, m.lab.sha) : null;
-  const setup = source ? treeOf(source, m.installer.sha) : null;
+  const tree = (sha) => { try { return treeOf(source, sha); } catch { wrong.push(`clone ở --nguon không có commit ${sha}`); return new Map(); } };
+  const [lab, setup] = source ? [tree(m.lab?.sha), tree(m.installer?.sha)] : [null, null];
   const strange = [];
   const same = (tree, path, bytes) => { const want = tree.get(path); return want && [blob(bytes), blob(plain(bytes))].includes(want); };
   for (const { path } of walk(app)) {
