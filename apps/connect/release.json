@@ -6,6 +6,7 @@
   "lab": { "repo": "https://github.com/vansyson1308/labwired-core", "sha": "f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4" },
   "cad": { "repo": "https://github.com/vansyson1308/cad3d", "sha": "80f0cbc41947a3d4a204a39887176e4aa74f66c0" },
   "sourceGuide": "https://github.com/vansyson1308/labwired-core/blob/f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4/PERSONAL-SETUP.md",
+  "page": null,
   "guide": null,
   "cadHandoff": null,
   "installer": { "name": "Hardware-AI-Studio-0.1.0-f8b01ab4-80f0cbc4-win32-x64.zip", "platform": "win32-x64", "url": null, "bytes": null, "sha256": null, "signature": null },

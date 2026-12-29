@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { CLIENTS, KINDS, openLink, prompt } from '../../hardware-demo/web/loi-nhac.js';
+import { CLIENTS, CONNECT_PAGE, KINDS, openLink, prompt } from '../../hardware-demo/web/loi-nhac.js';
 
 const release = JSON.parse(readFileSync(new URL('../release.json', import.meta.url), 'utf8'));
 const ready = { ...release, installer: { ...release.installer, sha256: 'ab'.repeat(32), url: 'https://phat-hanh.test/a%20b.zip?x=1&y=2#z' } };
@@ -50,4 +50,11 @@ test('mỗi client gọi đúng đích của nó', () => {
 test('câu kiểm và câu thử đúng nguyên văn đã chốt', () => {
   assert.equal(prompt('check'), 'Kiểm tra kết nối Hardware AI Studio bằng lab_capabilities và cad_capabilities. Cho tôi mã kho CAD và các khả năng thực sự có. Không sửa dự án.');
   assert.equal(prompt('tryout'), 'Tạo một bản nháp đèn LightDock riêng. Thử dãy 80, 51, 20, 51, 80 với ngưỡng 40/60. Kiểm chứng tín hiệu rồi mở mô hình 3D và giải thích tại sao hai lần 51 khác nhau.');
+});
+
+test('Studio và trang dùng một nguồn: cùng địa chỉ trang, cùng tệp lời nhắc', () => {
+  assert.equal(CONNECT_PAGE, release.page);
+  const studio = readFileSync(new URL('../../hardware-demo/web/connect.js', import.meta.url), 'utf8');
+  assert.match(studio, /from '\.\/loi-nhac\.js'/);
+  assert.match(readFileSync(new URL('../../hardware-demo/http.mjs', import.meta.url), 'utf8'), /'loi-nhac\.js'/);
 });

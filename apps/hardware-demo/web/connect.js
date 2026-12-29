@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Ba trạng thái đứng riêng: ứng dụng tự kiểm, client nói nó đã cấu hình, client đã ghi vào kho.
 import { $, copyable, h, paint, send, when } from './dom.js';
+import { CONNECT_PAGE, prompt } from './loi-nhac.js';
 
 const CLIENTS = { claude: 'Claude Code', desktop: 'Claude Desktop', codex: 'Codex CLI' };
 const HOUSE = { claude: 'Anthropic', desktop: 'Anthropic', codex: 'OpenAI' };
@@ -17,7 +18,15 @@ function configured(seen) {
   return [good ? 'good' : none ? '' : 'bad', `${seen.version ? `Bản ${seen.version}${seen.version === seen.tried ? '' : ` (đã thử với ${seen.tried})`}, hỏi` : 'Đọc tệp cấu hình'} lúc ${when(seen.at)}. ${all}.${seen.folder ? ` Chỉ dùng được khi mở client trong ${seen.folder}.` : ''}`];
 }
 
-function client(name, { commands, clients, writes, busy }) {
+/** Ô điền tay cho client có màn thêm máy chủ STDIO: mỗi ô một nút chép, đúng thứ tự tham số. */
+const byHand = (servers) => h('details', { data: { hand: '' } }, h('summary', { textContent: 'Điền tay trong Settings, MCP servers, STDIO' }),
+  h('p', { className: 'hint', textContent: 'Thêm hai máy chủ, mỗi tham số một dòng. Bỏ qua nếu đã có mục cùng tên.' }),
+  ...Object.keys(PART).flatMap((k) => [h('h3', { textContent: PART[k] }), copyable('Tên', `hardware-studio-${k}`), copyable('Lệnh', servers[k].command), ...servers[k].args.map((a, i) => copyable(`Tham số ${i + 1}`, a))]));
+
+/** Hai câu dùng chung với trang /connect. Chạy trong phiên mới của client mới là bằng chứng đã nối. */
+const sayings = () => h('details', { data: { sayings: '' } }, h('summary', { textContent: 'Câu thử trong một phiên mới của client' }), copyable('Kiểm tra, không sửa gì', prompt('check')), copyable('Chạy thử với LightDock, tạo một bản nháp riêng', prompt('tryout')));
+
+function client(name, { commands, clients, writes, busy, servers }) {
   const seen = clients[name];
   const write = writes[name];
   const [tone, said] = configured(seen);
@@ -43,7 +52,9 @@ function client(name, { commands, clients, writes, busy }) {
       c.removeHere && copyable('Gỡ khỏi thư mục đang đứng', c.removeHere),
       c.once && copyable('Dùng thử một phiên, không đổi cấu hình', c.once),
       c.toml && copyable('Khối cho %USERPROFILE%\\.codex\\config.toml', c.toml)),
+    name === 'codex' && byHand(servers),
     ]),
+    sayings(),
   ];
 }
 
@@ -103,10 +114,12 @@ export function show(state, view) {
     test && test.ok !== null && h('p', { id: 'test-result', className: test.ok ? 'good' : 'bad', textContent: test.ok ? `MCP tự kiểm OK lúc ${when(test.at)}. Việc còn lại là thêm vào client.` : 'Tự kiểm chưa đạt. Sửa bước hỏng ở trên trước khi thêm vào client.' }),
   ]);
   for (const name of Object.keys(CLIENTS)) paint($(name), [connect.commands[name], connect.clients[name], connect.writes[name], busy.includes(name)], () => client(name, connect));
-  paint($('folders'), [workshop.folder, workshop.url, connect.servers], () => [
+  paint($('folders'), [workshop.folder, workshop.storeId, workshop.url, connect.servers], () => [
     h('h2', { textContent: 'Để so khi nghi nhầm kho' }),
     h('p', { textContent: 'Hỏi client gọi cad_capabilities. dataFolder phải trùng dòng dưới. Chuyển thư mục cài thì kho không mất, nhưng phải gỡ và thêm lại cấu hình vì đường dẫn tới chương trình đã đổi.' }),
     copyable('Kho thiết kế', workshop.folder),
+    workshop.storeId && copyable('Mã kho, workspace.id trong câu trả lời', workshop.storeId),
+    CONNECT_PAGE && h('p', {}, h('a', { href: CONNECT_PAGE, target: '_blank', rel: 'noreferrer', textContent: 'Trang hướng dẫn kết nối' })),
     h('p', { className: 'hint', textContent: `Bàn làm việc CAD3D: ${workshop.url ?? 'chưa mở'}` }),
   ]);
 }

@@ -14,6 +14,9 @@ export const CLIENTS = {
 const NAME_EN = { 'claude-code': 'Claude Desktop, Code tab', 'claude-chat': 'Claude Desktop, Chat tab' };
 export const clientName = (client, lang = 'vi') => (lang === 'en' && NAME_EN[client]) || CLIENTS[client].name;
 
+/** Địa chỉ HTTPS của trang /connect. Trùng `page` trong apps/connect/release.json; null là chưa đăng nên Studio không hiện liên kết. */
+export const CONNECT_PAGE = null;
+
 const TOOL = (r) => `%LOCALAPPDATA%\\HardwareStudioAI\\cong-cu\\${r.id}\\Cai-dat.cmd`;
 
 const TEXT = {
