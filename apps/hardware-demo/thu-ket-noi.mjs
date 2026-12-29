@@ -54,7 +54,8 @@ export class Trial extends EventEmitter {
     Object.assign(this, { workshop, studio, build, file: join(workshop.place.root, 'thu-ket-noi.json'), all: {}, note: '' });
     try { if (existsSync(this.file)) { const { clients } = JSON.parse(readFileSync(this.file, 'utf8')); for (const c of CLIENTS) if (clients?.[c]?.project) this.all[c] = clients[c]; } } catch { this.note = 'Không đọc được sổ của phép thử kết nối; coi như chưa thử.'; }
     // Lần thử dở của lần mở trước không được tự chạy tiếp: người dùng bấm lại, vẫn đúng bản nháp đó.
-    for (const t of Object.values(this.all)) if (t.phase !== 'done') t.phase = 'stopped';
+    // Lần đã xong thì phải đọc lại kho rồi mới nói bản nháp còn đúng; lời của lần mở trước không tính.
+    for (const t of Object.values(this.all)) if (t.phase !== 'done') t.phase = 'stopped'; else { t.kept = 'unknown'; delete t.seenAt; }
     workshop.on('change', () => this.look());
   }
 

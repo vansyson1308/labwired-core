@@ -109,6 +109,11 @@ describe('bản nháp thử', () => {
     assert.equal(trial.state.codex.standing, 'earlier');
     // Mở lại ứng dụng: sổ còn, nội dung được đọc lại.
     const again = new Trial({ workshop: b.workshop, studio: b.studio, build: 'bản 1' });
+    assert.equal(again.state.codex.standing, 'unknown', 'Chưa đọc kho thì chưa được nói bản nháp còn đúng');
+    b.workshop.run = null;
+    await again.look();
+    assert.equal(again.state.codex.standing, 'unknown', 'Kho chưa mở cũng vậy');
+    b.workshop.run = 'r2';
     await again.look();
     assert.equal(again.state.codex.standing, 'earlier');
     assert.equal(new Trial({ workshop: b.workshop, studio: b.studio, build: 'bản 2' }).state.codex.standing, 'other-build');
@@ -184,7 +189,8 @@ describe('năm mức', () => {
     assert.deepEqual(of(seen('same'), ok, { desktop: { phase: 'elsewhere' } }).slice(3), ['bad', '']);
     const done = (standing) => ({ phase: 'done', standing, samples: [1], done: { at: '2026-01-01T00:00:00Z', seconds: 3, by: 'claude-ai' } });
     assert.deepEqual(of(seen('none'), ok, { desktop: done('now') }), ['good', '', 'good', 'good', 'good'], 'Tiện ích .mcpb: không có trong tệp cấu hình mà vẫn thử xong');
-    for (const old of ['other-build', 'changed', 'missing', 'unknown']) assert.deepEqual(of(seen('same'), ok, { desktop: done(old) }).slice(3), ['bad', 'bad'], old);
+    for (const old of ['other-build', 'changed', 'missing']) assert.deepEqual(of(seen('same'), ok, { desktop: done(old) }).slice(3), ['bad', 'bad'], old);
+    assert.deepEqual(of(seen('same'), ok, { desktop: done('unknown') }).slice(3), ['', ''], 'Chưa đọc được kho: không xanh, cũng không kết tội');
   });
 });
 

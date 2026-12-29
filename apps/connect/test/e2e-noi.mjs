@@ -218,7 +218,8 @@ try {
   } else run(kit, 'mo');
   await page.goto(`${url()}/#/ket-noi`);
   await level('codex', 'Đã chạy thử').filter({ hasText: 'mẫu khớp' }).waitFor({ timeout: 30000 });
-  const now = await api();
+  const now = await wait('đọc lại bản nháp của cả hai trợ lý', async () => { const x = await api(); return x.connect.trials.desktop.standing !== 'unknown' && x; });
+  assert.ok(now.workshop.line);
   assert.notEqual(now.workshop.line, was.workshop.line, 'Phải là một phiên mới');
   assert.deepEqual([now.connect.trials.codex.standing, now.connect.trials.desktop.standing], ['earlier', 'earlier']);
   assert.deepEqual(now.workshop.projects.map((x) => [x.id, x.version, x.contentHash]).sort(), was.workshop.projects.map((x) => [x.id, x.version, x.contentHash]).sort());

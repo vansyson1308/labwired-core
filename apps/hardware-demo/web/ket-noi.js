@@ -16,7 +16,7 @@ const KEEP = {
   'other-build': (t) => `Đã xác minh lúc ${when(t.done.at)} với bản ứng dụng khác. Cần thử lại với bản này.`,
   changed: () => 'Bản nháp thử đã bị sửa sau lần xác minh. Cần thử lại.',
   missing: () => 'Bản nháp thử không còn trong kho này. Cần thử lại.',
-  unknown: () => 'Chưa đọc lại được bản nháp thử.',
+  unknown: (t) => `Đã xác minh lúc ${when(t.done.at)}, nhưng lần mở này chưa đọc lại được bản nháp thử.`,
 };
 const holds = (t) => t?.phase === 'done' && ['now', 'earlier'].includes(t.standing);
 
@@ -37,8 +37,9 @@ export function levels(name, { clients, test, trials }) {
   let store = ['', 'Chưa xác minh. Chỉ bản nháp thử mới xác minh được.'];
   let tried = ['', 'Chưa thử.'];
   if (t?.phase === 'done') {
-    store = [holds(t) ? 'good' : 'bad', KEEP[t.standing](t)];
-    tried = [holds(t) ? 'good' : 'bad', holds(t) ? `${t.samples.length} mẫu khớp giữa firmware và CAD3D, mất ${t.done.seconds.toLocaleString('vi-VN')} giây kể từ lúc tạo bản nháp. Tên client tự khai: ${t.done.by}.` : 'Kết quả cũ không còn dùng được.'];
+    const tone = holds(t) ? 'good' : t.standing === 'unknown' ? '' : 'bad';
+    store = [tone, KEEP[t.standing](t)];
+    tried = [tone, holds(t) ? `${t.samples.length} mẫu khớp giữa firmware và CAD3D, mất ${t.done.seconds.toLocaleString('vi-VN')} giây kể từ lúc tạo bản nháp. Tên client tự khai: ${t.done.by}.` : t.standing === 'unknown' ? 'Chờ đọc lại kho.' : 'Kết quả cũ không còn dùng được.'];
   } else if (t?.phase === 'elsewhere') store = ['bad', 'Trợ lý không thấy bản nháp: nó đang mở kho khác. Nối lại theo hướng dẫn dưới.'];
   else if (t?.changed) store = ['good', `Trợ lý đã sửa đúng bản nháp trong kho này lúc ${when(t.changed.at)}.`];
   if (t && ['waiting', 'elsewhere'].includes(t.phase)) tried = ['', 'Đang chờ trợ lý. Chưa có kết quả.'];

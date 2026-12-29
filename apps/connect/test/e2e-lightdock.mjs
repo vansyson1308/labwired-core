@@ -140,6 +140,9 @@ try {
         await page.goto(`${workshop.url}dock.html#project=${ids[i]}&trace=${trace}&sample=${n}`);
         const lit = outputs[n - 1] === 1;
         await page.waitForFunction((want) => document.getElementById('trace-now')?.textContent === want, `Mẫu ${n}/${samples.length} • ánh sáng ${samples[n - 1]} • đèn ${lit ? 'BẬT' : 'TẮT'}`, { timeout: 15000 });
+        // Chữ đổi ngay, hình thì phải chờ nhân dựng xong. Chỉ đo khi chính hình đã có và mang nhãn đèn của mẫu này.
+        await page.getByText(`PB5 ${lit ? 'BẬT' : 'TẮT'}`, { exact: true }).waitFor({ timeout: 30000 });
+        await page.getByText('Kernel đang dựng').first().waitFor({ state: 'hidden', timeout: 30000 });
         if (n === 1) {
           const rows = await page.locator('#player table tbody tr').evaluateAll((all) => all.map((r) => [...r.cells].map((c) => Number(c.textContent))));
           assert.deepEqual(rows, samples.map((v, k) => [k + 1, v, outputs[k]]));
