@@ -9,12 +9,12 @@ Ngày 2026-12-29. Không đăng nhập và không gọi AI ở bất kỳ phép 
 | Loại | Giá trị |
 |---|---|
 | Runtime Lab đang ghim | trường `lab.sha` của `release.json` |
-| Runtime CAD | `80f0cbc41947a3d4a204a39887176e4aa74f66c0` |
-| Phép kiểm v1 của agent CAD | `076ca5b5bd87bd62bb8fc37201ebfa8423ef7fcc` |
+| Runtime CAD đang ghim | `de5f00f595e10316ffdb23b2a177d6b7601e3614`; trước đó `80f0cbc41947a3d4a204a39887176e4aa74f66c0` |
+| Phép kiểm của agent CAD | v2 `3af93d804d5f067f64165fb61f0442aa930cf828`; v1 `076ca5b5bd87bd62bb8fc37201ebfa8423ef7fcc` |
 | Commit tích hợp, mã băm từng gói, từng tệp chạy | `da-dung*.json` và `tong-kiem.json` trong `bang-chung` |
-| Gói Windows dựng trên CI, 76.576.606 byte | SHA-256 `38483fa74f5a5f7e6432b06a1466bc5a436ad6671ec4b491243acc26d915ce54` |
+| Gói Windows dựng trên CI, 76.590.535 byte | SHA-256 `a11b8ee8a33848c5fab5c129532e2e0008671b41580a5eddeb98b051f1714b4e` |
 | Tiện ích `.mcpb` dựng trên Windows CI | SHA-256 `0a04e945be792a7cdd881ff0d3cd43cc1e5f6f751f95c96f691884409d7044e9` |
-| Gói Linux dùng để thử | SHA-256 `6d2c26c5856629b9f3d3b823cb626cfa7e124de0f95c3d2c1714e75b07943361` |
+| Gói Linux dùng để thử | SHA-256 `536cd610d7fab9a7c64300a8a6209b9fe8a92f246b848e8dd22e769d5384e2c0` |
 | Tiện ích `.mcpb` trong bộ bàn giao, dựng và thử trên Linux | SHA-256 `54bd5aea9667e3d68967823bcf28c79b3b45fbf0ba3617960eee3d2b86c06808` |
 
 Chưa tệp nào được ký, nên chưa có mã băm sau ký.
@@ -23,7 +23,7 @@ Hai tệp `.mcpb` dựng ở hai hệ điều hành nên khác mã băm. Mỗi b
 
 ## Tổng kiểm, theo môi trường
 
-Gói `0.1.0-9dc671cf-80f0cbc4`. Linux: 2026-12-29 15:40 UTC. Windows CI: [lượt 52553890022](https://github.com/vansyson1308/labwired-core/actions/runs/52553890022), 2026-12-29 15:56 UTC, commit `8836de63f2aabc6b57a306957b8b9de7703c111e`.
+Gói `0.1.0-b303d156-de5f00f5`. Linux: 2026-12-29 16:58 UTC. Windows CI: [lượt 52568526021](https://github.com/vansyson1308/labwired-core/actions/runs/52568526021), 2026-12-29 17:32 UTC, commit `feb3eb321581236f28a6be0ea462314100627fcd`.
 
 | Phép | Linux | Windows CI |
 |---|---|---|
@@ -31,31 +31,30 @@ Gói `0.1.0-9dc671cf-80f0cbc4`. Linux: 2026-12-29 15:40 UTC. Windows CI: [lượ
 | `goi-ma-bam` | PASS | PASS |
 | `goi-doc-lap` | PASS | PASS |
 | `quyen-phan-phoi` | PASS | PASS |
-| `chu-ky` | BLOCKED, 0,1 giây | BLOCKED, 6,3 giây |
+| `chu-ky` | BLOCKED, 0,1 giây | BLOCKED, 1,5 giây |
 | `tien-ich-mo` | PASS | PASS |
-| `b-ma-bam` | PASS | BLOCKED |
-| `a-trang-edge` | — | PASS, 46,3 giây |
-| `a-goi-hong` | PASS, 8,3 giây | PASS, 77,1 giây |
-| `a-khoi-dong` | PASS, 2,4 giây | PASS, 3,3 giây |
-| `a-tien-ich` | PASS, 20,7 giây | PASS, 106,4 giây |
-| `a-trang-chrome` | — | PASS, 28,9 giây |
-| `a-lightdock` | PASS, 29,8 giây | PASS, 57,5 giây |
-| `a-noi-trong-studio` | PASS, 30,6 giây | PASS, 96,5 giây |
-| `a-man-studio` | PASS, 40,1 giây | PASS, 67,2 giây |
-| `a-tro-ngai` | PASS, 13,9 giây | PASS, 61,2 giây |
-| `a-bo-cai` | PASS, 62,4 giây | PASS, 182,6 giây |
-| `a-nang-cap` | PASS, 52,3 giây | PASS, 133 giây |
+| `b-ma-bam` | BLOCKED | BLOCKED |
+| `b-adapter` | PASS, 8,6 giây | PASS, 59,3 giây |
+| `b-probe` | PASS, 92,7 giây | PASS, 139,3 giây |
+| `a-trang-edge` | — | PASS, 56,9 giây |
+| `a-goi-hong` | PASS, 9 giây | PASS, 98,5 giây |
+| `a-khoi-dong` | PASS, 2,3 giây | PASS, 4,5 giây |
+| `a-tien-ich` | PASS, 21,2 giây | PASS, 118,9 giây |
+| `a-trang-chrome` | — | PASS, 38,6 giây |
+| `a-lightdock` | PASS, 27,4 giây | PASS, 78,6 giây |
+| `a-noi-trong-studio` | PASS, 28,1 giây | PASS, 132,1 giây |
+| `a-man-studio` | PASS, 39,3 giây | PASS, 81,9 giây |
+| `a-tro-ngai` | PASS, 12,8 giây | PASS, 83,4 giây |
+| `a-bo-cai` | PASS, 56,6 giây | PASS, 246,9 giây |
+| `a-nang-cap` | PASS, 46,9 giây | PASS, 190,5 giây |
 | `a-codex-that` | NOT_RUN | NOT_RUN |
 | `a-claude-code-that` | NOT_RUN | NOT_RUN |
 | `a-claude-chat-that` | NOT_RUN | NOT_RUN |
 | `a-codex-cli-that` | NOT_RUN | NOT_RUN |
 | `a-claude-cli-that` | NOT_RUN | NOT_RUN |
-| `b-hop-dong` | BLOCKED, 0,4 giây | — |
-| `b-probe` | FAIL, 38,3 giây | — |
-| `b-probe-sdk-du` | PASS, 10,9 giây | — |
-| `a-trang-chromium` | PASS, 14,9 giây | — |
+| `a-trang-chromium` | PASS, 16,2 giây | — |
 
-Tổng: Linux BLOCKED 3, FAIL 1, NOT_RUN 5, PASS 16; Windows CI BLOCKED 2, NOT_RUN 5, PASS 16. “—” là phép không có ở môi trường đó.
+Tổng: Linux BLOCKED 3, NOT_RUN 5, PASS 16; Windows CI BLOCKED 2, NOT_RUN 5, PASS 18. “—” là phép không có ở môi trường đó.
 
 “Linux” là gói Linux dựng từ cùng nguồn, chạy bằng quyền quản trị trong container. “Windows CI” là gói Windows trên Windows Server 2025, tài khoản thường. Không cái nào là Windows 10 hay 11.
 
@@ -88,7 +87,7 @@ Giới hạn đã biết: đổi một đầu ra rồi tính lại mã thì CAD3
 
 Hai kho khác nhau ở cùng đường dẫn có cùng `workspace.id`. Màn Kết nối chỉ sáng mức “Đúng kho” khi thay đổi do client làm xuất hiện trong đúng bản nháp thử của phiên này. Ca âm có phép thử: kho song sinh cùng dữ liệu, bản sao cùng id, cổng dùng lại, chỉ một máy chủ chạy. Đây là mô phỏng tình huống; bản `.msix` thật NOT_RUN.
 
-Agent CAD báo trước rằng bản v2 sẽ thêm `workbench.run` vào `cad_capabilities`. Studio đọc cùng giá trị đó từ `/api/meta` của địa chỉ do chính máy chủ đưa, và chỉ so bằng nhau, nên cách so này chạy với R11 và không cần đổi khi có v2. Ca chạy với v2: NOT_RUN, chưa có commit runtime v2.
+Từ commit CAD đang ghim, `cad_capabilities` nêu `workbench.run`, cùng giá trị với `/api/meta` và “Mã phiên” trên trang CAD. Bộ kiểm hợp đồng hỏi lại binary thật và so hai giá trị đó. Studio đọc mã phiên từ `/api/meta` của địa chỉ do chính máy chủ đưa, chỉ so bằng nhau, nên chạy với cả bản cũ và bản mới.
 
 ## Trở ngại trên máy người dùng
 
@@ -111,9 +110,20 @@ Agent CAD báo trước rằng bản v2 sẽ thêm `workbench.run` vào `cad_cap
 | Nâng cấp từ bản Personal tự dựng của R11 | PASS, trên gói `807715ee` | NOT_RUN |
 | Dựng CAD từ bản sao cục bộ; gói tự khai nguồn chưa công khai | PASS, trên gói `807715ee` | NOT_RUN |
 
-## Phép kiểm v1 của agent CAD trên gói này
+## Phép kiểm của agent CAD trên gói này
 
-Chạy từ clone công khai, vì ZIP v1 chưa được đưa vào phiên này: **SELF_TESTED**. Trên Linux ca gốc là FAIL, giữ nguyên là FAIL. Hai nguyên nhân: phép kiểm chỉ tìm tên có `.exe`; nó cũng nạp SDK dạng CommonJS mà gói không mang. Chạy thêm với SDK đủ thì 24 ca đạt, gồm lớp giữa của tiện ích; đó là ca riêng, không thay ca gốc. Đã báo agent CAD.
+Phép kiểm v2 lấy từ nguồn công khai, đúng commit nêu ở trên, hồ sơ `package`, thêm bản cũ R11 và lớp đứng giữa. Lớp đứng giữa là đúng tệp `.mcpb` và đúng gói đã đo, cài vào một hồ sơ riêng.
+
+| | Linux | Windows CI, tài khoản thường |
+|---|---|---|
+| Ca đạt; bắt buộc | 87; 84/84 | 86; 84/84 |
+| Qua tiện ích, A01–A10 | 10/10 | 10/10 |
+| Hỏng | 0 | 0 |
+| Chưa chạy | 10: C19, C22, T14, T15, L01–L06 | 11: C10, C18, C22, T14, T15, L01–L06 |
+
+Trạng thái là **SELF_TESTED**. Chương trình của họ tự in CROSS_CHECKED vì nó chỉ so gói phía Lab. Tổng kiểm không nhận chữ đó khi chưa có `connect-handoff-v2.zip` và hợp đồng bên trong. Đường nhận ZIP v2 đã thử bằng một ZIP dựng tại chỗ có nhãn FIXTURE, trên Linux.
+
+Phép kiểm v1 trên gói trước (`9dc671cf-80f0cbc4`) là FAIL trên Linux và giữ nguyên như vậy trong `bang-chung/cap-cu-80f0cbc4`: nó chỉ tìm tên có `.exe` và cần SDK dạng CommonJS. Bản v2 không còn hai điều đó.
 
 ## Đo
 
@@ -121,11 +131,13 @@ Mỗi số là một lần đo trong tổng kiểm ở trên, trừ khi ghi khá
 
 | Việc | Linux | Windows CI |
 |---|---|---|
-| Cài lần đầu; cài lại khi đã có | 8,9 giây; 1,3 giây | 36,1 giây; 1,8 giây |
-| CAD3D trả lời lần đầu; bốn lần sau | 116 ms; 42–61 ms | 193 ms; 53–69 ms |
-| Mạch Lab trả lời lần đầu; bốn lần sau | 424 ms; 306–359 ms | 494 ms; 398–612 ms |
-| Từ câu nhờ tới “Đã chạy thử”, client MCP thử | 7,8 giây | 7,0 giây |
-| Tổng kiểm trọn bộ `noi-trong-studio`, ba lượt liền | 29,3; 30,6; 28,6 giây | Một lượt: 96,5 giây |
+| Cài lần đầu; cài lại khi đã có | 7,9 giây; 1,3 giây | 49,2 giây; 2,8 giây |
+| CAD3D trả lời lần đầu; bốn lần sau | 127 ms; 41–62 ms | 246 ms; 66–92 ms |
+| Mạch Lab trả lời lần đầu; bốn lần sau | 387 ms; 271–425 ms | 598 ms; 554–869 ms |
+| Từ câu nhờ tới “Đã chạy thử”, client MCP thử | 7,2 giây | 9,4 giây |
+| Phép `noi-trong-studio` trọn đường | Ba lượt liền: 28,8; 27,8; 27,8 giây | Một lượt: 132,1 giây |
+
+Lượt Windows trước, gói `9dc671cf-80f0cbc4`, nhanh hơn: cài 36,1 giây, câu nhờ 7,0 giây. Máy CI mỗi lượt mỗi khác, nên chưa đủ để nói gói nào nhanh hơn.
 
 “Lần đầu” là lần gọi đầu của phép đo, không phải sau khi khởi động lại máy; bộ đệm của hệ điều hành có thể đã ấm.
 
