@@ -153,7 +153,7 @@ async function menu() {
       say('  7  Gỡ ứng dụng, giữ bản vẽ');
       say('  0  Thoát');
       const pick = (await lines.question('Chọn: ')).trim();
-      const job = { 1: 'install', 2: 'connect', 3: 'verify', 4: 'start', 5: 'disconnect', 6: 'rollback', 7: 'uninstall' }[pick];
+      const job = { 1: 'install', 2: 'connect', 3: 'verify', 4: 'mo', 5: 'disconnect', 6: 'rollback', 7: 'uninstall' }[pick];
       if (pick === '0') return 0;
       if (!job) continue;
       const client = ['connect', 'verify', 'disconnect'].includes(job) ? await which() : undefined;
@@ -161,8 +161,7 @@ async function menu() {
       if (job === 'uninstall' && !await ask('Gỡ ứng dụng và hai mục MCP của nó? Bản vẽ được giữ. (c = có, Enter = không) ')) continue;
       const code = await run(job, { client, ask });
       if (job === 'install' && code === 0) {
-        await run('mo', {});
-        say('Studio đang mở trong trình duyệt. Vào màn Kết nối, bấm Nối cạnh trợ lý bạn dùng. Không cần làm gì thêm ở cửa sổ này.');
+        say('Studio đã mở trong trình duyệt. Vào màn Kết nối, bấm Nối cạnh trợ lý bạn dùng. Không thấy trang thì chọn 4.');
       }
     }
   } finally { lines.close(); }

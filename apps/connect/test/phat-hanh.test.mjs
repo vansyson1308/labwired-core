@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { zipFolder } from '../installer/zip.mjs';
 import { embedded } from '../phat-hanh/chu-ky-pe.mjs';
@@ -13,7 +13,9 @@ import { judge, readVerify } from '../phat-hanh/kiem-chu-ky.mjs';
 import { inspectBundle, violations } from '../phat-hanh/kiem-phat-hanh.mjs';
 import { openZip, sha256 } from '../phat-hanh/mo-zip.mjs';
 
-const room = () => mkdtempSync(join(tmpdir(), 'phat-hanh-'));
+const rooms = [];
+const room = () => { const at = mkdtempSync(join(tmpdir(), 'phat-hanh-')); rooms.push(at); return at; };
+after(() => { for (const at of rooms) rmSync(at, { recursive: true, force: true }); });
 test('ZIP: chỉ mở khi đúng đủ 64 ký tự; tiền tố, sai mã, tệp cụt và thư mục có sẵn đều bị từ chối, không ghi gì', () => {
   const at = room();
   mkdirSync(join(at, 'v/a'), { recursive: true });
