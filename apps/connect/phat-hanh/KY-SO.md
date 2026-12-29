@@ -46,6 +46,7 @@ Ký lại thì mã băm đổi. Mọi bằng chứng cũ thuộc về tệp cũ 
 
 ## Điều chữ ký không làm được
 
-- Không bảo đảm SmartScreen hết cảnh báo. Danh tiếng của tệp mới vẫn phải tích lũy; không hướng dẫn người dùng bỏ cảnh báo.
+- Không bảo đảm SmartScreen hết cảnh báo. [Microsoft ghi](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) rằng tệp đã ký nhưng mới vẫn có thể bị cảnh báo cho tới khi mã băm hoặc chứng thư có đủ danh tiếng, và chứng thư EV **không còn** được bỏ qua bước đó: đừng trả thêm tiền cho EV chỉ vì SmartScreen. Bản đăng qua Microsoft Store thì không có cảnh báo này. Không hướng dẫn người dùng bỏ cảnh báo.
+- [`signtool verify`](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) trả 0 là đạt, 1 là hỏng, 2 là có cảnh báo. `kiem-chu-ky.mjs` coi cả 1 và 2 là FAIL, và phải có `/pa`: thiếu nó thì SignTool dùng chính sách dành cho driver.
 - `Cai-dat.cmd` là tệp lệnh nên không mang được Authenticode. Ai mở ZIP sẽ thấy Windows nói nhà phát hành không rõ cho tệp này dù hai tệp .exe đã ký. Muốn cửa vào duy nhất cũng có chữ ký thì cần đóng thành bộ cài .exe hoặc MSIX có ký; đó là quyết định của chủ dự án sau khi có chứng thư.
 - Khóa Ed25519 chỉ có giá trị khi mã khóa được công bố ở nơi khác với nơi tải gói.

@@ -2,7 +2,7 @@
 // Tổng kiểm gói cuối bằng một lệnh. Người dùng gọi Tong-kiem.cmd; tệp này chạy bằng node.exe của chính gói.
 //
 //   node tong-kiem.mjs --goi GÓI.zip --goi-sha HEX64 --tien-ich TỆP.mcpb --out THƯ_MỤC_MỚI
-//        [--b connect-handoff.zip --b-sha HEX64] [--adapter TỆP.json] [--claude THƯ_MỤC] [--nguon CLONE]
+//        [--b connect-handoff.zip --b-sha HEX64] [--adapter TỆP.json] [--claude THƯ_MỤC] [--nguon CLONE] [--cu GÓI_BẢN_TRƯỚC_ĐÃ_GIẢI_NÉN]
 //        [--bo-qua-a] chỉ chạy phần của B, khi phần của A đã chạy ở lệnh khác
 //
 // Mã thoát: 0 mọi ca đã chạy đều đạt và kiểm chéo đủ; 1 có ca hỏng; 3 không hỏng nhưng còn thiếu.
@@ -14,16 +14,17 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { inspectBundle } from '../phat-hanh/kiem-phat-hanh.mjs';
 import { openZip, sha256 } from '../phat-hanh/mo-zip.mjs';
+import { inventory, markdown as provenance } from '../phat-hanh/quyen.mjs';
 
 const text = { type: 'string' };
-const { values: v } = parseArgs({ options: { goi: text, 'goi-sha': text, 'tien-ich': text, out: text, b: text, 'b-sha': text, adapter: text, claude: text, nguon: text, 'bo-qua-a': { type: 'boolean' } } });
+const { values: v } = parseArgs({ options: { goi: text, 'goi-sha': text, 'tien-ich': text, out: text, b: text, 'b-sha': text, adapter: text, claude: text, nguon: text, cu: text, 'bo-qua-a': { type: 'boolean' } } });
 for (const k of ['goi', 'goi-sha', 'tien-ich', 'out']) if (!v[k]) { console.error(`Thiếu --${k}`); process.exit(2); }
 const out = resolve(v.out);
 if (existsSync(join(out, 'tong-kiem.json'))) { console.error(`${out} đã có kết quả. Chọn thư mục mới.`); process.exit(2); }
 mkdirSync(out, { recursive: true });
 const HERE = import.meta.dirname;
 const windows = process.platform === 'win32';
-const hide = [[out, '<ra>'], [resolve(HERE, '../../..'), '<bộ kiểm>'], ...['goi', 'tien-ich', 'b', 'adapter', 'claude', 'nguon'].filter((k) => v[k]).map((k) => [dirname(resolve(v[k])), `<nơi để ${k}>`]), [homedir(), '<nhà>']].sort((a, b) => b[0].length - a[0].length);
+const hide = [[out, '<ra>'], [resolve(HERE, '../../..'), '<bộ kiểm>'], ...['goi', 'tien-ich', 'b', 'adapter', 'claude', 'nguon', 'cu'].filter((k) => v[k]).map((k) => [dirname(resolve(v[k])), `<nơi để ${k}>`]), [homedir(), '<nhà>']].sort((a, b) => b[0].length - a[0].length);
 const clean = (t) => hide.reduce((s, [a, b]) => [a, a.replaceAll('\\', '/'), a.replaceAll('\\', '\\\\')].reduce((x, y) => x.replaceAll(y, b), s), String(t));
 
 const rows = [];
@@ -55,6 +56,11 @@ if (goi) {
     bundle = json(join(goi, 'phat-hanh.json'));
     add({ id: 'goi-doc-lap', status: r.wrong.length ? 'FAIL' : 'PASS', what: r.ok.join('; '), ...(r.wrong.length && { why: r.wrong.join('; ') }), open: r.open, origin: r.facts.origin });
   } catch (error) { add({ id: 'goi-doc-lap', status: 'FAIL', why: error.message }); }
+  try {
+    const q = inventory(goi);
+    add({ id: 'quyen-phan-phoi', status: q.bad.length ? 'FAIL' : 'PASS', what: `${q.total.files} tệp đều có nguồn và giấy phép; không phải ý kiến pháp lý`, ...(q.bad.length && { why: q.bad.slice(0, 5).join('; ') }) });
+    writeFileSync(join(out, 'QUYEN-PHAN-PHOI.md'), provenance(q, bundle?.id ?? ''));
+  } catch (error) { add({ id: 'quyen-phan-phoi', status: 'FAIL', why: error.message }); }
   const s = await node('chu-ky', join(HERE, '../phat-hanh/kiem-chu-ky.mjs'), [goi, '--ra', join(out, 'chu-ky.json')]);
   const said = json(join(out, 'chu-ky.json'));
   add({ id: 'chu-ky', status: s.code === 0 ? 'PASS' : s.code === 3 ? 'BLOCKED' : 'FAIL', command: s.command, seconds: s.seconds, ...(s.code && { why: `${said?.status}. ${said?.why ?? said?.rows.filter((x) => x.why).map((x) => `${x.name}: ${x.why}`).join('; ')}` }), files: said?.rows });
@@ -105,7 +111,7 @@ if (goi && v.b) {
 
 // ------------------------------------------------------------------ bộ phép thử của A
 if (goi && extension && !v['bo-qua-a']) {
-  const r = await node('bo-a', join(HERE, '../test/nghiem-thu.mjs'), ['--goi', goi, '--tien-ich', extRoot, '--out', join(out, 'a'), ...(v.claude ? ['--claude', resolve(v.claude)] : [])]);
+  const r = await node('bo-a', join(HERE, '../test/nghiem-thu.mjs'), ['--goi', goi, '--tien-ich', extRoot, '--out', join(out, 'a'), ...(v.claude ? ['--claude', resolve(v.claude)] : []), ...(v.cu ? ['--cu', resolve(v.cu)] : [])]);
   const said = json(join(out, 'a/ket-qua.json'));
   if (!said) add({ id: 'bo-a', status: 'FAIL', why: r.said.slice(-400) });
   for (const x of said?.rows ?? []) rows.push({ ...x, id: `a-${x.id}` });

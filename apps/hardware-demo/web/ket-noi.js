@@ -73,12 +73,12 @@ export function join(name, { servers, clients, busy, canJoin }, redraw) {
 const AFTER = {
   claude: 'Mở một phiên Claude Code mới: phiên đang mở chưa nạp hai máy chủ.',
   desktop: 'Thoát hẳn Claude Desktop: chuột phải vào biểu tượng cạnh đồng hồ, chọn Quit, rồi mở lại. Đóng cửa sổ thì nó vẫn chạy ngầm và chưa nạp hai máy chủ.',
-  codex: 'Thoát Codex rồi mở lại, và tạo một cuộc trò chuyện mới.',
+  codex: 'Thoát ứng dụng ChatGPT, nơi có Codex, rồi mở lại và tạo một cuộc trò chuyện mới. Gõ /mcp để xem hai máy chủ. Chưa thấy ở câu đầu thì tạo thêm một cuộc trò chuyện mới.',
 };
 const WRONG = {
   claude: 'Đóng mọi phiên Claude Code, bấm Đọc lại cấu hình rồi Nối ở trên, sau đó mở phiên mới và gửi lại đúng câu dưới.',
   desktop: 'Thoát hẳn Claude Desktop (Quit ở biểu tượng cạnh đồng hồ). Bấm Đọc lại cấu hình rồi Nối ở trên. Nếu đang dùng cả tiện ích .mcpb thì chỉ giữ một cách. Mở lại và gửi lại đúng câu dưới.',
-  codex: 'Thoát Codex. Bấm Đọc lại cấu hình rồi Nối ở trên. Codex chạy trong WSL hay trên máy khác dùng kho khác và chưa được hỗ trợ. Mở lại và gửi lại đúng câu dưới.',
+  codex: 'Thoát ứng dụng ChatGPT, nơi có Codex. Bấm Đọc lại cấu hình rồi Nối ở trên. Codex chạy trong WSL hay trên máy khác dùng kho khác và chưa được hỗ trợ. Mở lại và gửi lại đúng câu dưới.',
 };
 
 /** Bản nháp thử: xin phép, đưa câu nhờ, chờ, rồi cho xem hai lần đọc 51. */

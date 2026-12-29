@@ -4,7 +4,7 @@ Hardware AI Studio gồm Mạch Lab (mô phỏng) và CAD3D (mô hình 3D), ch�
 
 ## Bạn cần gì
 
-Windows 10 hoặc 11 x64, một trong các ứng dụng Codex, Claude Desktop, Codex CLI, Claude Code CLI đã đăng nhập, và quyền dùng công cụ cục bộ. Không cần khóa API hay quyền quản trị.
+Windows 10 hoặc 11 x64, một trong các ứng dụng Codex (nằm trong ứng dụng ChatGPT cho Windows), Claude Desktop, Codex CLI, Claude Code CLI đã đăng nhập, và quyền dùng công cụ cục bộ. Không cần khóa API hay quyền quản trị.
 
 ## Cài và nối
 

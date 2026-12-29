@@ -3,6 +3,7 @@
 //
 //   node nghiem-thu.mjs --goi GÓI_ĐÃ_GIẢI_NÉN --tien-ich THƯ_MỤC_TIỆN_ÍCH --out THƯ_MỤC_MỚI
 //                       [--claude THƯ_MỤC_CÓ_LỆNH_CLAUDE] [--personal THƯ_MỤC_ỨNG_DỤNG_PERSONAL_BUILD]
+//                       [--cu GÓI_BẢN_CŨ_ĐÃ_GIẢI_NÉN]
 //
 // Dùng hồ sơ người dùng tạm trong --out: không đọc hay sửa cấu hình thật của Codex và Claude, không đăng nhập,
 // không gọi AI. Vì vậy mức cao nhất nó chứng minh được là MCP_SMOKE. CLIENT_VERIFIED chỉ có khi người dùng
@@ -14,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { browsers } from './trinh-duyet.mjs';
 
-const { values: v } = parseArgs({ options: { goi: { type: 'string' }, 'tien-ich': { type: 'string' }, out: { type: 'string' }, claude: { type: 'string' }, personal: { type: 'string' } } });
+const { values: v } = parseArgs({ options: { goi: { type: 'string' }, 'tien-ich': { type: 'string' }, out: { type: 'string' }, claude: { type: 'string' }, personal: { type: 'string' }, cu: { type: 'string' } } });
 for (const k of ['goi', 'tien-ich', 'out']) if (!v[k]) throw new Error(`Thiếu --${k}`);
 const [goi, ext, out] = [v.goi, v['tien-ich'], v.out].map((p) => resolve(p));
 if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} đã có tệp. Chọn thư mục mới.`);
@@ -22,7 +23,7 @@ mkdirSync(out, { recursive: true });
 const build = JSON.parse(readFileSync(join(goi, 'phat-hanh.json'), 'utf8'));
 
 /** Bỏ đường dẫn riêng của máy khỏi mọi thứ đem ghi ra báo cáo. */
-const clean = (text) => [[out, '<ra>'], [goi, '<gói>'], [ext, '<tiện ích>'], ...(v.claude ? [[resolve(v.claude), '<lệnh claude>']] : []), ...(v.personal ? [[resolve(v.personal), '<bản cá nhân>']] : []), [resolve(import.meta.dirname, '../../..'), '<mã>'], [homedir(), '<nhà>']].reduce((t, [a, b]) => t.replaceAll(a, b).replaceAll(a.replaceAll('\\', '/'), b).replaceAll(a.replaceAll('\\', '\\\\'), b), text);
+const clean = (text) => [[out, '<ra>'], [goi, '<gói>'], [ext, '<tiện ích>'], ...(v.claude ? [[resolve(v.claude), '<lệnh claude>']] : []), ...(v.personal ? [[resolve(v.personal), '<bản cá nhân>']] : []), ...(v.cu ? [[resolve(v.cu), '<bản cũ>']] : []), [resolve(import.meta.dirname, '../../..'), '<mã>'], [homedir(), '<nhà>']].reduce((t, [a, b]) => t.replaceAll(a, b).replaceAll(a.replaceAll('\\', '/'), b).replaceAll(a.replaceAll('\\', '\\\\'), b), text);
 const rows = [];
 /** Quá giờ là FAIL, không bao giờ là chờ mãi. Chỉ dừng cây tiến trình do chính phép thử này mở. */
 const LIMIT = Number(process.env.GIOI_HAN_GIAY || 420) * 1000;
@@ -65,11 +66,13 @@ const page = (async () => {
 })();
 const broken = run('goi-hong', 'không', 'INSTALLED', 'e2e-bo-cai.mjs', [goi, join(out, 'goi-hong')], { env: { PHAN: 'hong' } });
 // Các phép dưới mở máy chủ CAD, và bộ cài nhìn máy chủ CAD của cả máy, nên phải lần lượt.
+await run('khoi-dong', 'client MCP thử', 'MCP_SMOKE', 'khoi-dong.mjs', [goi, join(out, 'khoi-dong')]);
 await run('tien-ich', 'client MCP thử, đường claude-chat', 'MCP_SMOKE', 'e2e-tien-ich.mjs', [goi, ext, join(out, 'tien-ich')]);
 await run('lightdock', 'client MCP thử, đường codex và claude-chat', 'MCP_SMOKE', 'e2e-lightdock.mjs', [goi, ext, join(out, 'lightdock')]);
 await run('noi-trong-studio', 'client MCP thử, màn Kết nối, hai kho song sinh', 'MCP_SMOKE', 'e2e-noi.mjs', [goi, join(out, 'noi-trong-studio')]);
 await run('man-studio', 'màn Kết nối của Studio', 'TRANG', 'e2e-studio.mjs', [goi, join(out, 'man-studio')]);
 await run('bo-cai', 'codex, claude-desktop, claude-cli', 'CONFIGURED', 'e2e-bo-cai.mjs', [goi, join(out, 'bo-cai'), ...(v.claude ? [resolve(v.claude)] : []), ...(v.claude && v.personal ? [resolve(v.personal)] : [])], { env: { PHAN: 'chinh' }, ...(!v.claude && { needs: ['BLOCKED', 'Cần --claude: thư mục có lệnh claude, không cần đăng nhập'] }) });
+await run('nang-cap', 'claude-desktop, codex', 'CONFIGURED', 'e2e-nang-cap.mjs', [goi, v.cu ? resolve(v.cu) : '', join(out, 'nang-cap')], { ...(!v.cu && { needs: ['BLOCKED', 'Cần --cu: một gói bản trước đã giải nén'] }) });
 await Promise.all([page, broken]);
 for (const id of ['codex-that', 'claude-code-that', 'claude-chat-that', 'codex-cli-that', 'claude-cli-that']) rows.push({ id, client: id.replace('-that', ''), level: 'CLIENT_VERIFIED', status: 'NOT_RUN', why: 'Cần người dùng đăng nhập và tự thử trong ứng dụng, theo KIEM-TREN-WINDOWS.md', command: '' });
 

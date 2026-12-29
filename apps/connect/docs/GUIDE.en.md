@@ -4,7 +4,7 @@ Hardware AI Studio is Mạch Lab (simulation) and CAD3D (3D models), running on 
 
 ## What you need
 
-Windows 10 or 11 x64; Codex, Claude Desktop, Codex CLI or Claude Code CLI, signed in; and permission to use local tools. No API key and no administrator rights.
+Windows 10 or 11 x64; Codex (part of the ChatGPT app for Windows), Claude Desktop, Codex CLI or Claude Code CLI, signed in; and permission to use local tools. No API key and no administrator rights.
 
 ## Install and connect
 

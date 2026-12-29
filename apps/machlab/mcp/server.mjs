@@ -87,12 +87,21 @@ const server = new McpServer(
   { instructions: 'Chạy firmware ATmega328P thật trong engine LabWired. Mọi kết quả là mô phỏng, chưa đối chiếu với bo hay động cơ thật.\n\nBài đèn: lab_run_light và các công cụ cùng nhóm. Mốc thời gian ở đó là số thứ tự mẫu, không phải giây.\n\nTrục động cơ bước: ba lần gọi cho một lần chạy: lab_run_axis trả mã run và angles.grid; cad_path_check nhận grid đó và trả atGrid, proof, scope; lab_report_axis_run nhận atGrid (vào grid), đường mục tiêu, proof và scope, rồi tách sai số từng tầng. Chạy lại cùng cơ cấu với tốc độ hay lỗi khác thì không phải gửi lại tư thế. Mạch Lab không tự tính đầu công tác.\n\nĐạt là nói về một trục và một đầu công tác. Mục outside của báo cáo ghi phần chuyển động CHƯA CHẤM và khớp chưa kiểm: phải nói lại cho người dùng, không gọi cả máy là đạt.\n\nMuốn có kết luận theo thời gian thì sau home phải là đúng một lượt turn liền, theo chiều dương, ít nhất ba vòng: {do: "turn", degrees: 1080}, và cả chương trình không quá 8 giây mô phỏng. Chia thành nhiều lượt hoặc quay một vòng thì không kết luận được. Ngưỡng là của chính sách, đề chỉ được chặt hơn: ' + TIMED_TEXT + '. Đề khai rộng hơn thì CAD có thể nói đạt mà ở đây vẫn trượt. Mức cao khi chuyển (levels.clear) là ngưỡng dưới cứng, không có dung sai: đặt bằng đúng độ cao đi chuyển thì chỉ lệch một phần nghìn mm cũng không đạt.' },
 );
 
+/** Tên cho người đọc ở hộp hỏi phép của client. Thiếu một tên là lỗi, không phải để trống. */
+const TITLES = {
+  lab_capabilities: 'Mạch Lab hỗ trợ gì', lab_list_presets: 'Các cặp ngưỡng có sẵn',
+  lab_run_light: 'Chạy firmware bài đèn', lab_compare_light: 'So hai cặp ngưỡng', lab_export_trace: 'Xuất tín hiệu đèn cho CAD3D', lab_verify_trace: 'Kiểm lại tín hiệu đèn',
+  lab_run_digit: 'Chạy firmware chữ số', lab_export_segment_trace: 'Xuất tín hiệu chữ số cho CAD3D', lab_verify_segment_trace: 'Kiểm lại tín hiệu chữ số',
+  lab_run_axis: 'Chạy trục mô phỏng', lab_read_axis_run: 'Đọc lần chạy trục', lab_report_axis_run: 'Báo cáo lần chạy trục', lab_verify_axis_run: 'Kiểm lại lần chạy trục',
+};
 function tool(name, description, input, output, run) {
+  if (!TITLES[name]) throw new Error(`${name} chưa có tên cho người đọc`);
   server.registerTool(name, {
+    title: TITLES[name],
     description,
     inputSchema: z.strictObject(input),
     outputSchema: z.strictObject({ apiVersion: version, ...output }),
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: TITLES[name], readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (args, { signal }) => {
     try {
       const structuredContent = { apiVersion: API_VERSION, ...await run(args, signal) };

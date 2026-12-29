@@ -85,6 +85,10 @@ jobs:
         run: |
           node apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\ra" --cho-dung "$env:RUNNER_TEMP\d"
           exit $LASTEXITCODE
+      - name: Gói của bản trước, chỉ để thử nâng cấp
+        run: |
+          node apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\cu" --cho-dung "$env:RUNNER_TEMP\d" --lab f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4
+          exit $LASTEXITCODE
       - name: Đối chiếu gói với git, bằng bộ kiểm độc lập
         run: |
           $zip = (Get-ChildItem "$env:RUNNER_TEMP\ra\*.zip").FullName
@@ -105,6 +109,7 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\ra\*.zip" C:\kt\goi.zip
           Copy-Item "$env:RUNNER_TEMP\ra\*.mcpb" C:\kt\tien-ich.mcpb
           Copy-Item "$env:RUNNER_TEMP\cli" C:\kt\cli -Recurse
+          Expand-Archive (Get-ChildItem "$env:RUNNER_TEMP\cu\*.zip").FullName C:\kt\cu
           # Mật khẩu ngẫu nhiên, chỉ sống trong bước này và bước sau trên một máy CI dùng một lần.
           $pass = ConvertTo-SecureString ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) + 'aA1!') -AsPlainText -Force
           New-LocalUser -Name nguoithu -Password $pass -PasswordNeverExpires | Out-Null
@@ -116,7 +121,8 @@ jobs:
         run: |
           $sha = (Get-FileHash C:\kt\goi.zip -Algorithm SHA256).Hash.ToLower()
           $who = Import-Clixml "$env:RUNNER_TEMP\nguoithu.xml"
-          $line = "/d /c `"C:\kt\Kiem-thu-Connect-02\Tong-kiem.cmd C:\kt\goi.zip $sha C:\kt\tien-ich.mcpb `"C:\kt\ra\kết quả`" --claude C:\kt\cli > C:\kt\ra\ra.txt 2>&1`""
+          $cu = (Get-ChildItem C:\kt\cu -Directory).FullName
+          $line = "/d /c `"C:\kt\Kiem-thu-Connect-02\Tong-kiem.cmd C:\kt\goi.zip $sha C:\kt\tien-ich.mcpb `"C:\kt\ra\kết quả`" --claude C:\kt\cli --cu $cu > C:\kt\ra\ra.txt 2>&1`""
           $p = Start-Process "$env:SystemRoot\System32\cmd.exe" $line -Credential $who -LoadUserProfile -WorkingDirectory C:\kt\ra -PassThru
           $null = $p.Handle
           if (-not $p.WaitForExit(35 * 60 * 1000)) { taskkill /pid $p.Id /t /f; Write-Host 'Quá 35 phút' }
@@ -132,7 +138,7 @@ jobs:
         run: |
           New-Item -ItemType Directory kq, kq\a | Out-Null
           $from = "C:\kt\ra\kết quả"
-          foreach ($f in 'tong-kiem.json', 'TONG-KIEM.md', 'chu-ky.json') { Copy-Item "$from\$f" kq -ErrorAction SilentlyContinue }
+          foreach ($f in 'tong-kiem.json', 'TONG-KIEM.md', 'chu-ky.json', 'QUYEN-PHAN-PHOI.md') { Copy-Item "$from\$f" kq -ErrorAction SilentlyContinue }
           Copy-Item "$from\a\*" kq\a -Include *.txt, *.json, *.md -ErrorAction SilentlyContinue
           Copy-Item "$env:RUNNER_TEMP\ra\da-dung.json", "$env:RUNNER_TEMP\kiem-phat-hanh.json" kq -ErrorAction SilentlyContinue
           if (Test-Path kq\TONG-KIEM.md) { Get-Content kq\TONG-KIEM.md -Encoding utf8 | Add-Content $env:GITHUB_STEP_SUMMARY; Get-Content kq\TONG-KIEM.md -Encoding utf8 }
