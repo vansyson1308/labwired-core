@@ -14,7 +14,7 @@ Tệp trạng thái để làm tiếp sau khi đổi phiên. Nhánh `feature/con
 
 ## Làm tiếp, theo thứ tự
 
-1. Nhận ZIP của agent CAD, chạy `Tong-kiem.cmd` với nó. Bản v2 đổi runtime thì sửa `package/cad-sha.txt`, dựng lại, thử lại.
+1. Nhận ZIP của agent CAD, chạy `Tong-kiem.cmd` với nó. Bản v2 đổi runtime thì sửa `package/cad-sha.txt`, dựng lại, thử lại. Agent CAD đã báo trước hợp đồng v2: thêm `workbench.run` vào `cad_capabilities`, launch spec không đổi, nhánh `feature/connect-02-cad`; chưa có commit runtime. Cách so kho của Studio đọc cùng giá trị ở `/api/meta` nên không phải sửa.
 2. [Thẻ 10 phút](THE-10-PHUT.md) trên Windows thật, ghi `status`, `version`, `evidence` vào `release.json`.
 3. [Quyết định của chủ dự án](QUYET-DINH.md): chữ ký, dạng bộ cài, nơi để gói.
 4. [Thử kín](THU-KIN.md), rồi [CONNECT-03](CONNECT-03.md).

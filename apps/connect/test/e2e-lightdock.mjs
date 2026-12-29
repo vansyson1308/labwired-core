@@ -132,7 +132,6 @@ try {
     await page.goto('about:blank');
     await page.goto(`${workshop.url}dock.html#project=${ids[i]}`);
     await page.getByText(`LightDock chạy thử (${way})`).first().waitFor({ timeout: 15000 });
-    await page.screenshot({ path: join(out, `trang-${way}.png`) });
     // Từng mẫu: câu trên trang, hàng đèn, bảng số và màu đèn trong hình 3D phải nói đúng điều cad_light_frame đã trả.
     for (const { samples, outputs, trace } of report[way].runs) {
       const amber = [];
@@ -149,6 +148,7 @@ try {
           lights(samples, outputs, await page.locator('#player svg g.cell').evaluateAll((all) => all.map((g) => Number(g.textContent))));
         }
         await page.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
+        if (n === 4 && trace === report[way].runs[0].trace) await page.screenshot({ path: join(out, `trang-${way}.png`) }); // lần đọc 51 thứ hai, đèn sáng
         const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
         amber.push(await page.evaluate(async (b64) => {
           const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
