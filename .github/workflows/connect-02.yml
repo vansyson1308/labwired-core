@@ -145,6 +145,8 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\ra\da-dung.json", "$env:RUNNER_TEMP\kiem-phat-hanh.json" kq -ErrorAction SilentlyContinue
           if (Test-Path kq\TONG-KIEM.md) { Get-Content kq\TONG-KIEM.md -Encoding utf8 | Add-Content $env:GITHUB_STEP_SUMMARY; Get-Content kq\TONG-KIEM.md -Encoding utf8 }
           Get-Content kq\da-dung.json -ErrorAction SilentlyContinue
+          # Một dòng cho máy đọc; các tệp này đã được thay đường dẫn riêng.
+          if (Test-Path kq\tong-kiem.json) { 'TONG-KIEM-JSON ' + (Get-Content kq\tong-kiem.json -Raw -Encoding utf8 | ConvertFrom-Json -DateKind String | ConvertTo-Json -Depth 20 -Compress) }
           Remove-Item "$env:RUNNER_TEMP\nguoithu.xml" -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
