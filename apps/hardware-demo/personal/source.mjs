@@ -154,4 +154,3 @@ async function make({ home, lab, cad, stage, log }) {
   ], { env: { ...env, PATH: path, CARGO_TARGET_DIR: join(home, 'target') }, log }));
   return { root: join(out, 'Hardware-Studio-AI'), engine, clean: () => { rmSync(out, { recursive: true, force: true, maxRetries: 5 }); dropLab(home, lab); } };
 }
-export const programs = (root) => ({ node: join(root, 'app/node', `node${EXE}`), cad: join(root, 'app/cad3d', `cad3d-mcp${EXE}`), studio: join(root, 'app/cad3d', `plate-studio${EXE}`), code: join(root, 'app/lab/apps/hardware-demo') });

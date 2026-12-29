@@ -22,10 +22,10 @@ import { storeHash, workspace } from '../layout.mjs';
 import { check, inspect, LAUNCHER, needWritable, open, runsFrom, running, quit, smoke } from './app.mjs';
 import { clientOf as makeClient, conflicts } from './client.mjs';
 import { CodexFile } from './codex-file.mjs';
-import { Place, Stop, copyTree, sameTree, windows } from './place.mjs';
+import { Place, Stop, copyTree, programs, sameTree, windows } from './place.mjs';
 import { readBundle } from './release.mjs';
 import { defender } from './scan.mjs';
-import { REPO, build, hasGit, pair, programs } from './source.mjs';
+import { REPO, build, hasGit, pair } from './source.mjs';
 
 const ACTIONS = ['Doctor', 'Setup', 'Verify', 'Start', 'Connect', 'Disconnect', 'Rollback', 'Install', 'Uninstall'];
 const CLIENTS = ['codex', 'claude', 'desktop'];

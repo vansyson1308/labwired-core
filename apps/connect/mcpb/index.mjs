@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: MIT
+// Tiện ích Claude Desktop cho Hardware AI Studio: một cửa STDIO tới đúng hai máy chủ của ứng dụng đã cài.
+//
+// Tệp này không tính, không mô phỏng, không vẽ và không tải gì. Nó tìm bản đã cài, so từng tệp với biên nhận,
+// mở hai máy chủ thật bằng đúng hai lệnh mà bản đó đưa ra, rồi chuyển lời gọi theo tên công cụ. Tên, mô tả
+// và khuôn dữ liệu của công cụ giữ nguyên. Kết quả có thêm _meta nói máy chủ nào đã trả lời.
+//
+// Đã nối bằng hai mục hardware-studio-* trong Claude Desktop thì không mở lần thứ hai: cùng một công cụ hiện
+// hai lần chỉ làm trợ lý gọi nhầm. Khi đó, và khi chưa cài, chỉ còn công cụ báo tình trạng.
+//
+// stdout chỉ có giao thức. Chẩn đoán ra stderr.
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { NAMES } from '../../hardware-demo/clients.mjs';
+import { DESKTOP_FILE, desktopEntry, desktopFiles, readDesktop } from '../../hardware-demo/desktop.mjs';
+import { check, inspect } from '../../hardware-demo/personal/app.mjs';
+import { Place } from '../../hardware-demo/personal/place.mjs';
+
+export const STATUS = 'studio_connection_status';
+export const SOURCE = 'hardware-studio/server';
+const MAX_STARTS = 3;
+const LABEL = { cad: 'CAD3D', lab: 'Mạch Lab' };
+const note = (text) => process.stderr.write(`hardware-ai-studio: ${text}\n`);
+const saidBy = (error) => String(error?.message ?? error).split('\n')[0].slice(0, 400);
+
+/** Đúng những biến hệ thống cần để chạy. Không chuyển cả môi trường của Claude Desktop, trong đó có thể có khóa. */
+function childEnv(data) {
+  const keep = ['PATH', 'PATHEXT', 'SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'ProgramFiles', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'LANG', 'XDG_DATA_HOME'];
+  return { ...Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]])), HARDWARE_STUDIO_DATA: data };
+}
+
+/** Một máy chủ thật. Mỗi lần mở là một tiến trình riêng; nó hỏng thì chỉ công cụ của nó hỏng. */
+class Server {
+  #child = null;
+  #waiting = new Map();
+  #next = 0;
+  #opening = null;
+  starts = 0;
+
+  constructor(key, command, env, hello, heard) { Object.assign(this, { key, command, env, hello, heard }); }
+
+  get alive() { return this.#child !== null; }
+
+  open() { return (this.#opening ??= this.#open().catch((error) => { this.#opening = null; throw error; })); }
+
+  async #open() {
+    if (this.starts >= MAX_STARTS) throw new Error(`${LABEL[this.key]} đã dừng ${MAX_STARTS} lần. Mở lại Claude Desktop; còn lỗi thì chạy Kiểm tra kết nối trong Cai-dat.cmd.`);
+    this.starts += 1;
+    const child = spawn(this.command.command, this.command.args, { cwd: tmpdir(), env: this.env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    this.#child = child;
+    const gone = (why) => {
+      if (this.#child !== child) return;
+      this.#child = null;
+      this.#opening = null;
+      note(`${this.key}: ${why}`);
+      for (const { failed } of this.#waiting.values()) failed(new Error(`${LABEL[this.key]} dừng giữa chừng (${why}). Lời gọi này chưa có kết quả; gọi lại sẽ mở máy chủ mới.`));
+      this.#waiting.clear();
+    };
+    child.on('error', (error) => gone(error.code ?? 'không mở được'));
+    child.on('exit', (code, signal) => gone(signal ?? `mã ${code}`));
+    child.stdin.on('error', () => {}); // máy chủ đã tắt: 'exit' lo phần còn lại
+    createInterface({ input: child.stderr }).on('line', (line) => note(`${this.key}: ${line.slice(0, 500)}`));
+    createInterface({ input: child.stdout }).on('line', (line) => this.#read(line));
+    const init = await this.ask('initialize', { ...this.hello, capabilities: {} });
+    this.send({ method: 'notifications/initialized' });
+    const tools = [];
+    let cursor;
+    do {
+      const page = await this.ask('tools/list', cursor ? { cursor } : {});
+      tools.push(...page.tools);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return { init, tools };
+  }
+
+  #read(line) {
+    let m;
+    try { m = JSON.parse(line); } catch { note(`${this.key}: dòng không phải JSON-RPC, bỏ qua`); return; }
+    if (m.method === undefined) {
+      const wait = this.#waiting.get(m.id);
+      this.#waiting.delete(m.id);
+      if (m.error) wait?.failed(Object.assign(new Error(m.error.message), { rpc: m.error })); else wait?.done(m.result);
+    } else if (m.id !== undefined) this.send({ id: m.id, error: { code: -32601, message: 'Cổng này không nhận yêu cầu từ máy chủ' } });
+    else this.heard(this.key, m);
+  }
+
+  send(message) { this.#child?.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`); }
+
+  ask(method, params, onId) {
+    const id = (this.#next += 1);
+    onId?.(id);
+    return new Promise((done, failed) => {
+      if (!this.#child) { failed(new Error(`${LABEL[this.key]} chưa mở.`)); return; }
+      this.#waiting.set(id, { done, failed });
+      this.send({ id, method, params });
+    });
+  }
+
+  /** Người dùng đã hủy: báo máy chủ và không đợi nữa. */
+  cancel(id, reason) {
+    this.#waiting.delete(id);
+    this.send({ method: 'notifications/cancelled', params: { requestId: id, ...(reason && { reason }) } });
+  }
+
+  /** Đóng đầu vào là cách tắt đúng của MCP qua STDIO. Chỉ tiến trình do chính lớp này mở mới bị dừng. */
+  async close() {
+    const child = this.#child;
+    if (!child) return;
+    const ended = new Promise((done) => { child.once('exit', done); });
+    child.stdin.end();
+    const late = setTimeout(() => child.kill(), 3000);
+    await ended;
+    clearTimeout(late);
+  }
+}
+
+/** Bản đã cài, còn nguyên từng byte, và hai lệnh của nó. Ném lỗi có lời hướng dẫn khi chưa dùng được. */
+async function findStudio(env = process.env) {
+  const place = new Place(env);
+  const { current, receipts } = place.state;
+  if (!current) throw Object.assign(new Error('Chưa cài Hardware AI Studio cho tài khoản Windows này. Tiện ích không tự tải ứng dụng. Mở trang kết nối, tải bộ cài, bấm đúp Cai-dat.cmd rồi chọn 1; xong thì hỏi lại tình trạng kết nối.'), { code: 'NOT_INSTALLED' });
+  const v = await inspect(current.root, receipts).catch((error) => { throw Object.assign(error, { code: 'DAMAGED' }); });
+  const data = place.data();
+  const { servers } = await check(v.root, ['lenh'], data);
+  for (const k of ['cad', 'lab']) if (!resolve(servers[k].command).startsWith(resolve(v.root))) throw Object.assign(new Error('Lệnh của máy chủ nằm ngoài bản đã cài.'), { code: 'DAMAGED' });
+  return { v, data, servers };
+}
+
+/** Các mục Personal Connect đang có trong Claude Desktop. Tệp không đọc được thì coi như không biết, và nói ra. */
+function already(env = process.env) {
+  const found = [];
+  for (const file of desktopFiles(env)) {
+    try { const all = readDesktop(file); found.push(...Object.values(NAMES).filter((n) => desktopEntry(all, n))); } catch { note(`không đọc được ${DESKTOP_FILE}`); }
+  }
+  return [...new Set(found)];
+}
+
+export class Gateway {
+  servers = {};
+  state = { status: 'connecting' };
+  #owner = new Map(); // tên công cụ -> máy chủ
+  #running = new Map(); // id của client -> { server, id }
+  #tools = [];
+  #connecting = null;
+
+  constructor(write, { version, env = process.env } = {}) { Object.assign(this, { write, version, env }); }
+
+  send(message) { this.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`); }
+
+  connect() { return (this.#connecting ??= this.#connect().finally(() => { this.#connecting = null; })); }
+
+  async #connect() {
+    const twice = already(this.env);
+    if (twice.length) {
+      this.state = { status: 'already-connected', say: `Claude Desktop đã có mục ${twice.join(', ')} do bộ cài thêm. Tiện ích không mở lần thứ hai. Muốn dùng tiện ích thay cho hai mục đó thì chạy Cai-dat.cmd, chọn 5, Claude Desktop, rồi mở lại Claude Desktop.` };
+      return;
+    }
+    let studio;
+    try { studio = await findStudio(this.env); } catch (error) { this.state = { status: error.code === 'NOT_INSTALLED' ? 'not-installed' : 'blocked', say: saidBy(error) }; return; }
+    const env = childEnv(studio.data);
+    this.#owner.clear();
+    this.#tools = [];
+    const bad = [];
+    const opened = await Promise.allSettled(['cad', 'lab'].map((k) => {
+      this.servers[k] = new Server(k, studio.servers[k], env, this.hello, (from, m) => this.#heard(from, m));
+      return this.servers[k].open();
+    }));
+    const parts = {};
+    for (const [i, k] of ['cad', 'lab'].entries()) {
+      const { value, reason } = opened[i];
+      if (reason) { bad.push(`${LABEL[k]}: ${saidBy(reason)}`); parts[k] = { ok: false }; continue; }
+      parts[k] = { ok: true, server: value.init.serverInfo, tools: value.tools.length, protocol: value.init.protocolVersion };
+      for (const tool of value.tools) {
+        if (tool.name === STATUS || this.#owner.has(tool.name)) { bad.push(`Hai máy chủ cùng có công cụ ${tool.name}; chỉ giữ của máy chủ đầu.`); continue; }
+        this.#owner.set(tool.name, k);
+        this.#tools.push({ ...tool, _meta: { ...tool._meta, [SOURCE]: NAMES[k] } });
+      }
+    }
+    this.instructions = opened.map((o) => o.value?.init.instructions).filter(Boolean).join('\n\n');
+    this.state = { status: bad.length ? 'partial' : 'ready', ...(bad.length && { say: bad.join(' ') }), version: studio.v.id, commits: { lab: studio.v.lab, cad: studio.v.cad }, parts };
+  }
+
+  #heard(from, m) {
+    if (m.method === 'notifications/progress') this.send(m);
+    // Danh mục công cụ của hai máy chủ là cố định trong một bản; đổi danh mục nghĩa là đã đổi bản.
+  }
+
+  get list() {
+    return [...this.#tools, {
+      name: STATUS, title: 'Tình trạng kết nối Hardware AI Studio',
+      description: 'Nói bản Hardware AI Studio nào đang nối qua tiện ích này, hai máy chủ có mở được không, và cần làm gì nếu chưa. Chỉ đọc. Đạt ở đây chưa phải là đã kiểm một dự án.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false },
+    }];
+  }
+
+  async #status() {
+    const before = this.#tools.length;
+    if (!['ready', 'partial'].includes(this.state.status)) await this.connect();
+    if (this.#tools.length !== before) this.send({ method: 'notifications/tools/list_changed' });
+    const said = { extension: this.version, ...this.state };
+    return { content: [{ type: 'text', text: JSON.stringify(said) }], isError: false };
+  }
+
+  async #call(id, params) {
+    if (params?.name === STATUS) return this.#status();
+    const key = this.#owner.get(params?.name);
+    if (!key) throw Object.assign(new Error(), { rpc: { code: -32602, message: `Không có công cụ ${params?.name}. Gọi ${STATUS} để xem tình trạng kết nối.` } });
+    const server = this.servers[key];
+    if (!server.alive) await server.open();
+    const result = await server.ask('tools/call', params, (inner) => this.#running.set(id, { server, id: inner }));
+    return { ...result, _meta: { ...result._meta, [SOURCE]: NAMES[key] } };
+  }
+
+  async read(m) {
+    if (m.method === undefined) return;
+    if (m.id === undefined) {
+      if (m.method === 'notifications/cancelled') {
+        const it = this.#running.get(m.params?.requestId);
+        this.#running.delete(m.params?.requestId);
+        it?.server.cancel(it.id, m.params.reason);
+      }
+      return;
+    }
+    const answer = async () => {
+      if (m.method === 'ping') return {};
+      if (m.method === 'initialize') {
+        this.hello = { protocolVersion: m.params.protocolVersion, clientInfo: m.params.clientInfo };
+        await this.connect();
+        const versions = Object.values(this.state.parts ?? {}).map((p) => p.protocol).filter(Boolean);
+        return { protocolVersion: versions.sort()[0] ?? m.params.protocolVersion, capabilities: { tools: { listChanged: true } }, serverInfo: { name: 'hardware-ai-studio', title: 'Hardware AI Studio', version: this.version }, ...(this.instructions && { instructions: this.instructions }) };
+      }
+      if (m.method === 'tools/list') return { tools: this.list };
+      if (m.method === 'tools/call') return this.#call(m.id, m.params);
+      throw Object.assign(new Error(), { rpc: { code: -32601, message: `Không hỗ trợ ${m.method}` } });
+    };
+    try {
+      const result = await answer();
+      this.send({ id: m.id, result });
+    } catch (error) { this.send({ id: m.id, error: error.rpc ?? { code: -32000, message: saidBy(error) } }); } finally { this.#running.delete(m.id); }
+  }
+
+  close() { return Promise.all(Object.values(this.servers).map((s) => s.close())); }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  // Trong gói, manifest nằm ở gốc; chạy từ mã nguồn thì nằm cạnh tệp này.
+  const file = ['manifest.json', '../../../manifest.json'].map((f) => join(import.meta.dirname, f)).find((f) => existsSync(f));
+  const { version } = JSON.parse(readFileSync(file, 'utf8'));
+  const gate = new Gateway((text) => process.stdout.write(text), { version });
+  let leaving = false;
+  const leave = async () => { if (leaving) return; leaving = true; await gate.close(); process.exit(0); };
+  process.stdout.on('error', leave);
+  createInterface({ input: process.stdin }).on('line', (line) => {
+    if (!line.trim()) return;
+    let m;
+    try { m = JSON.parse(line); } catch { gate.send({ id: null, error: { code: -32700, message: 'Không phải JSON' } }); return; }
+    gate.read(m).catch((error) => note(saidBy(error)));
+  }).on('close', leave);
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, leave);
+}

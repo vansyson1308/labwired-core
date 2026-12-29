@@ -7,8 +7,7 @@ import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkPackage } from '../layout.mjs';
-import { Stop, windows } from './place.mjs';
-import { programs } from './source.mjs';
+import { Stop, programs, windows } from './place.mjs';
 
 export const LAUNCHER = 'Start-Hardware-Studio.cmd';
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });

@@ -17,6 +17,8 @@ import { RUN_FILE, dataHome, installHome } from '../layout.mjs';
 
 export const windows = process.platform === 'win32';
 export const EXE = windows ? '.exe' : '';
+/** Các chương trình bên trong một bản ứng dụng. */
+export const programs = (root) => ({ node: join(root, 'app/node', `node${EXE}`), cad: join(root, 'app/cad3d', `cad3d-mcp${EXE}`), studio: join(root, 'app/cad3d', `plate-studio${EXE}`), code: join(root, 'app/lab/apps/hardware-demo') });
 export const SCHEMA = 'hardware-studio.personal';
 
 /** Dừng có chủ ý. `level` là FAIL (hỏng) hoặc BLOCKED (thiếu điều kiện, chưa đổi gì sai). */
