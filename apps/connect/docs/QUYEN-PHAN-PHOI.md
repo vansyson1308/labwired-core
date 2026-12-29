@@ -1,4 +1,4 @@
-# Nguồn gốc và quyền phân phối, gói 0.1.0-d4e652f5-80f0cbc4
+# Nguồn gốc và quyền phân phối, gói 0.1.0-9dc671cf-80f0cbc4
 
 Lập bằng `node apps/connect/phat-hanh/quyen.mjs` từ 1610 tệp, 213 MB, của gói Linux (cùng nguồn; gói Windows có tệp .exe thay cho tệp ELF) đã giải nén. Đây là kiểm kê, **không phải ý kiến pháp lý**; người có thẩm quyền vẫn phải xem trước khi công khai.
 

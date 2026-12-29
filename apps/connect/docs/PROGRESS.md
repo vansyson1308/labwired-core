@@ -10,6 +10,7 @@ Tệp trạng thái để làm tiếp sau khi đổi phiên. Nhánh `feature/con
 - Gói dựng từ cặp ghim có màn Kết nối; bộ kiểm độc lập; đối chứng âm bằng gói R11; nâng cấp từ R11, client thứ hai, quay lại, gỡ.
 - Bảng quyền phân phối sinh từ gói; đường ký và kiểm SignTool viết sẵn, chưa có chứng thư.
 - Tổng kiểm một lệnh cho Windows, nhận ZIP của agent CAD, adapter và gói bản trước.
+- Tổng kiểm Windows Server 2025 bằng tài khoản thường: 16 PASS, 0 FAIL, 2 BLOCKED (chữ ký, ZIP của agent CAD), 5 NOT_RUN (client thật). Lượt 52553890022, commit `8836de63`.
 - Codex theo tài liệu mới của ứng dụng ChatGPT; Gemini CLI thử nghiệm; nháp CONNECT-03.
 
 ## Làm tiếp, theo thứ tự
