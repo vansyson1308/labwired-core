@@ -82,7 +82,8 @@ try {
   const lnk = shortcutFile(env);
   if (windows) {
     // Để Windows tự đọc lối tắt. PowerShell chỉ dùng ở phía phép thử; bộ cài không dùng.
-    const seen = spawnSync(p.PS5, ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); @($s.TargetPath,$s.Arguments,$s.WorkingDirectory) | ConvertTo-Json -Compress'], { env: { ...env, LNK: lnk }, encoding: 'utf8' });
+    // Đọc qua Shell.Application: WScript.Shell đổi đường dẫn sang bảng mã ANSI nên trả rỗng khi thư mục có dấu tiếng Việt.
+    const seen = spawnSync(p.PS5, ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=(New-Object -ComObject Shell.Application).Namespace((Split-Path $env:LNK)).ParseName((Split-Path $env:LNK -Leaf)).GetLink; @($s.Path,$s.Arguments,$s.WorkingDirectory) | ConvertTo-Json -Compress'], { env: { ...env, LNK: lnk }, encoding: 'utf8' });
     assert.equal(seen.status, 0, seen.stderr);
     const plain = (x) => x.toLowerCase();
     assert.deepEqual(JSON.parse(seen.stdout).map(plain), [join(kit, 'Cai-dat.cmd'), 'mo', kit].map(plain));

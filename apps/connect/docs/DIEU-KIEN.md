@@ -1,18 +1,18 @@
 # Điều kiện để đưa cho người khác
 
-Kiểm ngày 2026-12-29, cặp Lab `f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4` và CAD `80f0cbc41947a3d4a204a39887176e4aa74f66c0`.
+Kiểm ngày 2026-12-29, cặp ghim trong `release.json`.
 
-Bản **Personal** là chủ máy tự dựng trên máy mình; nó không qua cổng nào. Đưa một gói dựng sẵn cho người khác là việc khác: phải qua cổng TRIAL (dùng thử có người biết) hoặc PUBLIC, đọc bằng `node apps/hardware-demo/package/gate.mjs`. Hiện cả hai cổng đều BLOCKED và CONNECT-01 không đổi điều đó.
+Bản **Personal** là chủ máy tự dựng trên máy mình; nó không qua cổng nào. Đưa một gói dựng sẵn cho người khác là việc khác: phải qua cổng TRIAL (dùng thử có người biết) hoặc PUBLIC, đọc bằng `node apps/hardware-demo/package/gate.mjs`. Hiện cả hai cổng đều BLOCKED và CONNECT-02 không đổi điều đó.
 
 ## Bảng điều kiện
 
-| Điều kiện | Mức | Ai giữ | Trong CONNECT-01 đã làm gì | Bằng chứng còn thiếu |
+| Điều kiện | Mức | Ai giữ | Đã làm gì | Bằng chứng còn thiếu |
 |---|---|---|---|---|
-| Đối chiếu tĩnh, Defender, thử Windows Server, hợp đồng CAD3D | TRIAL | A | Không đổi. Bốn mục PASS đang khai là của ZIP `296c0c21…`, dựng từ cặp cũ hơn | Phải chạy lại trên đúng gói CONNECT-01 |
+| Đối chiếu tĩnh, Defender, thử Windows Server, hợp đồng CAD3D | TRIAL | A | Không đổi. Bốn mục PASS đang khai là của ZIP `296c0c21…`, dựng từ cặp cũ hơn | Phải chạy lại trên đúng gói CONNECT-02 |
 | Tải bằng Chrome trên Windows 10 và 11 | TRIAL | Chủ dự án | Chuẩn bị bộ thử ngoại tuyến | Máy thật, theo `docs/round7-chrome-checklist.md` |
 | Người duyệt đúng tệp ZIP | TRIAL | Chủ dự án | Không làm thay | `approval` trong `phan-phoi.json` |
 | Chữ ký số | PUBLIC | Chủ dự án | Có đường ký Authenticode cho .exe và Ed25519 cho gói; cả hai mặc định tắt | Danh tính nhà phát hành và chứng thư ký mã |
-| Giấy phép | PUBLIC | Chủ dự án, cần người có thẩm quyền xem | Danh sách giấy phép đi trong gói và trong `phat-hanh.json` | Người xem lại; `CAN-XEM-LAI.txt` không phải ý kiến pháp lý |
+| Giấy phép | PUBLIC | Chủ dự án, cần người có thẩm quyền xem | Danh sách giấy phép đi trong gói; bảng quyền sinh thẳng từ gói bằng `phat-hanh/quyen.mjs`, tệp không rõ nguồn là lỗi | Người xem lại; `CAN-XEM-LAI.txt` không phải ý kiến pháp lý |
 | Claude và Codex đã đăng nhập làm trọn bài | PUBLIC | Người có tài khoản | Bài thử và câu nhắc cố định | `KIEM-TREN-WINDOWS.md` chưa ai chạy |
 | Trang HTTPS và nơi để gói | PUBLIC | Chủ dự án | Trang dựng sẵn; bản công khai tự từ chối khi thiếu | Tên miền, nơi lưu gói, sự cho phép đăng |
 
@@ -25,6 +25,7 @@ Bản **Personal** là chủ máy tự dựng trên máy mình; nó không qua c
 | Firmware `.elf` trong gói | Tự viết, dịch từ mã C đi kèm; dùng avr-libc, giấy phép có trong gói |
 | Node.js 22.24.0 | Tệp chính thức, so SHA-256 trước khi dùng, giữ nguyên chữ ký của OpenJS |
 | smol-toml 1.9.1 (bộ cài đọc `config.toml`) | BSD-3-Clause, giấy phép và nguồn nằm cạnh mã |
+| Phông chữ, hình ảnh | Không có phông chữ nào trong gói; hình đều do dự án tự tạo |
 | Phụ thuộc bắc cầu của Rust và npm | Liệt kê khi đóng gói; `CAN-XEM-LAI.txt` ghi không còn crate nào thiếu nguyên văn |
 
 ## Người ngoài có lấy được nguồn không
@@ -54,7 +55,8 @@ Bộ cài từ chối gói không chữ ký ở mọi kênh trừ `internal-qa`,
 
 ## Trước khi đưa dùng thử
 
-- [ ] Chủ dự án cho phép push và CI Windows của `feature/connect-01` xanh
+- [x] Chủ dự án cho phép push hai nhánh CONNECT để chạy CI Windows
+- [ ] Tổng kiểm trên đúng gói đạt, có ZIP của agent CAD
 - [ ] Dựng gói bằng công thức trên Windows, ghi `da-dung.json`
 - [ ] Defender và đối chiếu tĩnh trên đúng ZIP đó
 - [ ] `KIEM-TREN-WINDOWS.md` chạy xong trên Windows 10 và 11, có Chrome và Edge
@@ -69,4 +71,4 @@ Bộ cài từ chối gói không chữ ký ở mọi kênh trừ `internal-qa`,
 - [ ] CLIENT_VERIFIED cho từng client còn hiện trên trang; client chưa đạt thì bỏ khỏi trang
 - [ ] Tên miền HTTPS thật, nơi lưu gói cố định theo mã bản
 - [ ] `node apps/connect/site/dung.mjs --cong-khai --goc https://…` thoát 0
-- [ ] Muốn vào danh mục của Anthropic thì nộp riêng. Tiện ích hiện **chưa** có mặt ở đó
+- [ ] Danh mục của Anthropic không còn nhận `.mcpb`; muốn có mặt thì đóng thành plugin, xem `CONNECT-03.md`. Ứng dụng hiện **chưa** có mặt ở danh mục nào

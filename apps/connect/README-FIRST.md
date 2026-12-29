@@ -1,66 +1,69 @@
-# Đọc trước: CONNECT-01
+# Đọc trước: CONNECT-02
 
-Trang kết nối, bộ cài người dùng và tiện ích Claude Desktop cho Hardware AI Studio.
+Bộ cài, màn Kết nối trong Studio, tiện ích Claude Desktop và trang hướng dẫn cho Hardware AI Studio trên Windows x64.
 
-**Tình trạng: bản nội bộ để kiểm.** Đã chạy trọn trên Linux. **Chưa chạy lần nào trên Windows**, và chưa ứng dụng Codex hay Claude thật nào được thử. Cổng TRIAL và PUBLIC vẫn đóng. Không có gói Windows dựng sẵn trong bộ này.
+**Tình trạng: RC_INTERNAL.** Đây là bản nội bộ để kiểm.
+
+| Cổng | Trạng thái |
+|---|---|
+| Phép thử máy tự làm | Xem [kết quả](docs/KET-QUA.md): Linux và Windows Server trên CI |
+| CLIENT_VERIFIED | NOT_RUN: chưa có phiên Codex hay Claude đã đăng nhập nào chạy |
+| Chữ ký số | SIGNING_BLOCKED: chưa có chứng thư |
+| Kiểm chéo với CAD | SELF_TESTED: chưa nhận ZIP của agent CAD |
+| Windows 10, Windows 11 | NOT_RUN: CI chỉ có Windows Server |
+| Tải thật qua HTTPS | NOT_RUN: chưa có nơi để gói |
+
+## Bắt đầu từ đâu
+
+- Có máy Windows với ứng dụng AI đã đăng nhập: [thẻ 10 phút](docs/THE-10-PHUT.md).
+- Cần quyết định gì: [việc của chủ dự án](docs/QUYET-DINH.md).
+- Tiếp tục công việc sau khi đổi phiên: [tiến độ](docs/PROGRESS.md).
+
+## Người dùng sẽ làm gì
+
+Giải nén, mở `Cai-dat.cmd`, gõ 1. Studio tự mở. Trong màn Kết nối, bấm nối Codex hoặc Claude Desktop, xem hai mục sẽ thêm, đồng ý, mở lại ứng dụng đó, rồi bấm “Bắt đầu thử”. Studio tự đối chiếu và chỉ báo “Đã chạy thử” khi chính trợ lý đã sửa đúng bản nháp trong kho này.
+
+## Dựng gói Windows
+
+Bộ này không kèm gói Windows dựng sẵn: gói CI chưa ký, không được đưa ra ngoài. Trên Windows, với Git, mạng và Node 22.24.0:
+
+```powershell
+node apps\connect\installer\dung.mjs --out C:\goi
+```
+
+Commit CAD chỉ nằm trong bản sao cục bộ thì thêm `--cad-tu THƯ_MỤC`; gói sẽ tự ghi là nguồn CAD chưa công khai.
+
+## Tổng kiểm bằng một lệnh
+
+Giải nén `Kiem-thu-Connect-02.zip`. Dùng tài khoản thường, không cần mạng:
+
+```bat
+Tong-kiem.cmd C:\goi\GÓI.zip MÃ_SHA256 C:\goi\Hardware-AI-Studio.mcpb C:\goi\ket-qua
+```
+
+Chi tiết, cách thêm ZIP của agent CAD và nghĩa của mã thoát: [kiểm trên Windows](docs/KIEM-TREN-WINDOWS.md).
 
 ## Xem trang
-
-Cần Node 22 trở lên. Trong bộ bàn giao:
 
 ```bash
 node xem-thu.mjs trang-xem-thu
 ```
 
-Từ mã nguồn:
-
-```bash
-node apps/connect/site/dung.mjs --out trang-moi && node apps/connect/site/xem-thu.mjs trang-moi
-```
-
-Mở địa chỉ lệnh in ra; nó chỉ nghe trên máy này. `trang-du-lieu-mau` là cùng trang với một gói bịa có nhãn, để xem màn cài từ gói. Thư mục `connect` bên trong là tệp tĩnh, đăng được lên bất kỳ nơi nào có HTTPS khi đủ điều kiện.
-
-## Trạng thái từng đường
-
-Mức cao nhất đã chứng minh. INSTALLED là gói đúng mã băm, CONFIGURED là client có cấu hình, MCP_SMOKE là một client thử gọi được hai máy chủ, CLIENT_VERIFIED là chính ứng dụng thật làm được. Trên Linux không có ứng dụng desktop nào được mở: chỉ có tệp cấu hình của chúng.
-
-| Đường | Linux | Windows | CLIENT_VERIFIED |
-|---|---|---|---|
-| Codex, ứng dụng trên Windows, không có lệnh `codex` | MCP_SMOKE, ghi `config.toml` | NOT_RUN | NOT_RUN |
-| Claude Desktop, tab Code | MCP_SMOKE, ghi `claude_desktop_config.json` | NOT_RUN | NOT_RUN |
-| Claude Desktop, tab Chat với tiện ích | MCP_SMOKE | NOT_RUN | NOT_RUN |
-| Codex CLI 0.180.0 | MCP_SMOKE, cùng `config.toml`; lệnh thật đọc lại đúng | NOT_RUN | NOT_RUN |
-| Claude Code CLI 2.1.358 | MCP_SMOKE, lệnh thật ghi cấu hình | NOT_RUN | NOT_RUN |
-| Dựng từ mã nguồn bằng `personal.ps1` của R11 | | PASS ở vòng 11, Windows Server 2025 | NOT_RUN |
-
-Chi tiết và số đo: [docs/KET-QUA.md](docs/KET-QUA.md).
-
-## Thử
-
-Dựng gói trên máy của người phát hành, cần Git, mạng và Node 22.24.0. Trên Windows ra gói Windows:
-
-```bash
-node apps/connect/installer/dung.mjs --out goi-moi
-```
-
-Chạy cả bộ nghiệm thu với gói đã giải nén, không cần tài khoản nào: [docs/KIEM-TREN-WINDOWS.md](docs/KIEM-TREN-WINDOWS.md).
+Mở địa chỉ lệnh in ra; nó chỉ nghe trên máy này. `trang-du-lieu-mau` là cùng trang với một gói bịa có nhãn.
 
 ## Trong bộ này
 
 | Chỗ | Là gì |
 |---|---|
-| `trang-xem-thu`, `trang-du-lieu-mau` | Trang đã dựng |
-| `loi-nhac` | Lời nhắc đã sinh cho từng client, hai ngôn ngữ, và liên kết mở |
-| `Hardware-AI-Studio.mcpb` | Tiện ích cho Claude Desktop, chưa ký |
-| `Kiem-thu-Connect-02.zip` | Bộ thử ngoại tuyến cho Windows |
-| `ket-qua`, `quay` | Kết quả trên Linux; video chỉ quay thao tác trên trang |
-| `connect-01.bundle` | Mọi commit của nhánh, nhận bằng `git fetch connect-01.bundle feature/connect-01` trong một clone có `f8b01ab4` |
+| `Hardware-AI-Studio.mcpb` | Tiện ích cho tab Chat của Claude Desktop, chưa ký |
+| `Kiem-thu-Connect-02.zip` | Bộ kiểm ngoại tuyến cho Windows |
+| `adapter` | Adapter và launch spec cho phép kiểm của agent CAD |
+| `bang-chung` | Kết quả máy đọc được và báo cáo, tách theo môi trường |
+| `trang-xem-thu`, `trang-du-lieu-mau`, `loi-nhac` | Trang và lời nhắc đã sinh |
+| `vong-truoc/CONNECT-01-QC-A.zip` | Gói QC của vòng trước, giữ nguyên byte |
+| `connect-02.bundle` | Mọi commit của nhánh. Trong một clone có `f8b01ab4`: `git fetch connect-02.bundle feature/connect-02-windows-pilot` |
 | `release.json`, `BAN-GIAO.json`, `SHA256SUMS` | Bản mô tả phát hành, SHA nguồn, mã băm |
 
 ## Tài liệu
 
-[Hướng dẫn](docs/HUONG-DAN.vi.md) · [Guide](docs/GUIDE.en.md) · [Điều kiện và checklist đưa ra ngoài](docs/DIEU-KIEN.md) · [Nguồn tham khảo](docs/NGUON.md) · [Tiến độ](docs/PROGRESS.md)
-
-## Còn thiếu để công khai
-
-Cho phép push để chạy CI Windows; dựng và quét gói Windows; người thử với tài khoản thật; chứng thư ký; xem giấy phép; tên miền; xác nhận của agent CAD. Chủ dự án giữ mọi quyết định này.
+[Hướng dẫn](docs/HUONG-DAN.vi.md) · [Guide](docs/GUIDE.en.md) · [Điều kiện](docs/DIEU-KIEN.md) · [Quyền phân phối](docs/QUYEN-PHAN-PHOI.md) · [Ký số](phat-hanh/KY-SO.md) · [Client khác](docs/CLIENT-KHAC.md) · [Vòng thử kín](docs/THU-KIN.md) · [CONNECT-03](docs/CONNECT-03.md) · [Nguồn](docs/NGUON.md)

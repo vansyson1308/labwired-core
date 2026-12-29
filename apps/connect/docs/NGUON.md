@@ -1,6 +1,6 @@
 # Nguồn tham khảo
 
-Đọc ngày 2026-12-29. **Đã đọc** là mở được trang gốc từ môi trường này. **Gián tiếp** là mạng ở đây chặn trang gốc, chỉ thấy trích dẫn qua công cụ tìm kiếm; phải đọc lại trực tiếp trước khi công khai.
+Đọc ngày 2026-12-29. **Đã đọc** là mở được trang gốc từ môi trường này. Tài liệu có thể đổi: đọc lại trước khi công khai.
 
 | Điều được dùng | Nguồn | Cách biết |
 |---|---|---|
@@ -12,8 +12,18 @@
 | Định dạng `.mcpb`, `manifest_version` 0.3 | [MCPB MANIFEST.md](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md) | Đã đọc, kiểm bằng `mcpb` 2.1.2 |
 | `codex mcp add`, `get`, `list`, `remove` | `--help` của codex-cli 0.180.0 | Thử trực tiếp |
 | `%ProgramData%\OpenAI\Codex\requirements.toml` có thể giới hạn `mcp_servers` | [Mã nguồn Codex](https://github.com/openai/codex/blob/main/codex-rs/config/src/loader/mod.rs) | Đã đọc |
-| `codex://new?prompt=…` | [Codex app commands](https://developers.openai.com/codex/app/commands) | Gián tiếp |
-| Ứng dụng Codex, CLI và phần mở rộng IDE dùng chung `~/.codex/config.toml`; Settings, MCP servers, STDIO | [Codex MCP](https://developers.openai.com/codex/mcp) | Gián tiếp |
+| Codex nằm trong ứng dụng ChatGPT cho máy tính; Windows chạy tác nhân gốc theo mặc định, WSL2 là tùy chọn | [Windows app](https://learn.chatgpt.com/docs/windows/windows-app) | Đã đọc |
+| `codex://new?prompt=…`: mã hóa giá trị, điền vào ô soạn, không tự gửi. Không có liên kết nào tới màn MCP | [Commands](https://learn.chatgpt.com/docs/reference/commands) | Đã đọc; chưa thử trên Windows |
+| Settings, MCP servers, Add server, STDIO, Save, Restart; `~/.codex/config.toml` dùng chung cho ứng dụng, CLI và IDE; `startup_timeout_sec` mặc định 10, chờ danh mục công cụ lần đầu 1000 ms | [MCP](https://learn.chatgpt.com/docs/extend/mcp) | Đã đọc |
+| Danh mục ChatGPT chỉ nhận MCP cục bộ của đối tác được duyệt | [Desktop-only](https://developers.openai.com/plugins/deploy/desktop-only) | Đã đọc |
+| Danh mục Claude ngừng nhận `.mcpb`, chuyển sang plugin | [MCPB](https://claude.com/docs/connectors/building/mcpb), [nộp plugin](https://claude.com/docs/plugins/submit) | Đã đọc |
+| Yêu cầu về chú thích công cụ, ví dụ, riêng tư, hỗ trợ | [Software Directory Policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy) | Đã đọc |
+| VS Code: `~/.copilot/mcp-config.json`, MCP: Add Server | [MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Đã đọc |
+| Gemini CLI: `gemini mcp add -s user`, thư mục chưa tin thì tắt máy chủ | `--help` của 0.74.1 | Thử trực tiếp trên Linux |
+| Antigravity: `~/.gemini/config/mcp_config.json`, `agy mcp add` | [MCP](https://antigravity.google/docs/mcp) | Đã đọc |
+| Cursor | cursor.com chuyển hướng sang một địa chỉ không mở được từ đây | Chưa đọc |
+| Tệp ký mới vẫn có thể bị SmartScreen cảnh báo; EV không còn được bỏ qua | [SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) | Đã đọc |
+| `/pa`, mã thoát 0, 1, 2 | [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) | Đã đọc |
 
 Lỗi đã được báo, là lý do nút sao chép luôn đứng cạnh nút mở:
 

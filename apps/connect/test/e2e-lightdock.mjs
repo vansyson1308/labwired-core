@@ -165,3 +165,4 @@ try {
   Object.assign(p.report, report);
   p.finish();
 } catch (error) { p.finish(error); } finally { await browser?.close(); }
+if (process.exitCode) process.exit(); // ca hỏng giữa chừng còn phiên MCP mở; để đó thì phép thử treo tới hết giờ

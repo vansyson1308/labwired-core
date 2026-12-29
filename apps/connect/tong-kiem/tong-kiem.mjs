@@ -23,6 +23,9 @@ const out = resolve(v.out);
 if (existsSync(join(out, 'tong-kiem.json'))) { console.error(`${out} đã có kết quả. Chọn thư mục mới.`); process.exit(2); }
 mkdirSync(out, { recursive: true });
 const HERE = import.meta.dirname;
+// Tệp tạm của mọi phép thử nằm trong thư mục ra. Mở bằng "chạy dưới tài khoản khác" thì TEMP có thể vẫn trỏ sang chỗ không ghi được.
+const temp = join(out, 'tam');
+mkdirSync(temp, { recursive: true });
 const windows = process.platform === 'win32';
 const hide = [[out, '<ra>'], [resolve(HERE, '../../..'), '<bộ kiểm>'], ...['goi', 'tien-ich', 'b', 'adapter', 'claude', 'nguon', 'cu'].filter((k) => v[k]).map((k) => [dirname(resolve(v[k])), `<nơi để ${k}>`]), [homedir(), '<nhà>']].sort((a, b) => b[0].length - a[0].length);
 const clean = (t) => hide.reduce((s, [a, b]) => [a, a.replaceAll('\\', '/'), a.replaceAll('\\', '\\\\')].reduce((x, y) => x.replaceAll(y, b), s), String(t));
@@ -31,7 +34,7 @@ const rows = [];
 const add = (row) => { rows.push({ at: new Date().toISOString(), ...row, ...(row.why && { why: clean(row.why) }) }); console.log(`${row.status.padEnd(8)} ${row.id}  ${clean(row.why ?? row.what ?? '')}`.trimEnd()); return row.status === 'PASS'; };
 const node = (id, file, args, { env = {}, cwd } = {}) => new Promise((done) => {
   const began = Date.now();
-  const child = spawn(process.execPath, [file, ...args], { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [file, ...args], { cwd, env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
   for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (t) => { said += t; });
   child.on('close', (code) => { writeFileSync(join(out, `${id}.txt`), clean(said)); done({ code, said, seconds: Math.round((Date.now() - began) / 100) / 10, command: clean(`node ${file} ${args.join(' ')}`) }); });
@@ -92,15 +95,15 @@ if (goi && v.b) {
     if (![1, 2].includes(contract.contractVersion) || !existsSync(probe)) add({ id: 'b-probe', status: 'BLOCKED', why: `Hợp đồng ${contract.contractVersion}, chưa biết cách gọi phép kiểm của nó` });
     else {
       const app = join(goi, 'ung-dung');
-      const temp = join(out, 'b-tam');
+      const bTemp = join(out, 'b-tam');
       const at = join(out, 'b-ket-qua');
-      const r = await node('b-probe', probe, ['--programs', app, '--contract', join(root, 'cad-contract.json'), '--adapter', adapter, '--temp', temp, '--out', at], { cwd: root });
+      const r = await node('b-probe', probe, ['--programs', app, '--contract', join(root, 'cad-contract.json'), '--adapter', adapter, '--temp', bTemp, '--out', at], { cwd: root });
       const said = json(join(at, 'result.json'));
       const left = [...(said?.installed?.wrong ?? []).map((w) => ({ part: 'INSTALLED', id: '-', status: 'FAIL', why: w })), ...(said?.parts ?? []).flatMap((p) => p.left.map((l) => ({ part: p.part, ...l })))];
       add({ id: 'b-probe', status: { 0: 'PASS', 3: 'BLOCKED' }[r.code] ?? 'FAIL', command: r.command, seconds: r.seconds, levels: said?.levels && Object.fromEntries(Object.entries(said.levels).map(([n, l]) => [n, l.status])), left, ...(r.code && { why: left.map((l) => `${l.status} ${l.part} ${l.id}: ${l.why}`).join('; ') || r.said.slice(-300) }) });
       // Phép kiểm v1 của B nạp bản CommonJS của SDK; gói chỉ mang bản ESM. Chạy thêm phần đó với SDK đủ, ghi thành ca riêng, không thay ca trên.
       const sdk = resolve(HERE, '../../machlab/mcp');
-      const again = await node('b-probe-sdk-du', join(dirname(probe), 'probe.mjs'), ['--programs', app, '--adapter', adapter, '--sdk', sdk, '--temp', temp, '--out', join(out, 'b-ket-qua-sdk')], { cwd: root });
+      const again = await node('b-probe-sdk-du', join(dirname(probe), 'probe.mjs'), ['--programs', app, '--adapter', adapter, '--sdk', sdk, '--temp', bTemp, '--out', join(out, 'b-ket-qua-sdk')], { cwd: root });
       const full = json(join(out, 'b-ket-qua-sdk/probe.json'));
       add({ id: 'b-probe-sdk-du', status: { 0: 'PASS', 3: 'BLOCKED' }[again.code] ?? 'FAIL', command: again.command, seconds: again.seconds, what: `${full?.checks.filter((c) => c.status === 'PASS').length ?? 0} ca đạt, gồm lớp giữa của tiện ích (P20)`, ...(again.code && { why: full?.checks.filter((c) => c.status !== 'PASS').map((c) => `${c.status} ${c.id}: ${c.why ?? c.trouble?.why}`).join('; ') ?? again.said.slice(-300) }) });
     }

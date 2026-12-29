@@ -1,26 +1,27 @@
-# Tiến độ CONNECT-01
+# Tiến độ CONNECT-02
 
-Nhánh `feature/connect-01`, tách từ `f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4`. Chỉ có commit cục bộ và bundle trong bộ bàn giao; **chưa push** vì hợp đồng yêu cầu chủ dự án cho phép.
+Tệp trạng thái để làm tiếp sau khi đổi phiên. Nhánh `feature/connect-02-windows-pilot`, tách từ `243ba83aa7e8c4da9841735f6947998ab24c866f` của `feature/connect-01`. Cả hai nhánh đã push theo phép của chủ dự án ngày 2026-12-29; không PR, không merge, không tag.
 
 ## Đã xong
 
-- Bộ cài người dùng: Install, Connect, Verify, Disconnect, Rollback, Uninstall tách rời; Codex không cần CLI.
-- Tiện ích `.mcpb` một cửa vào hai máy chủ.
-- Trang /connect hai ngôn ngữ; cổng chặn bản công khai; màn Kết nối của Studio dùng chung lời nhắc.
-- Công thức dựng từ cặp đã ghim; bộ thử chạy ngoại tuyến; lệnh kiểm gói bàn giao của B.
-- Workflow `.github/workflows/connect-01.yml` viết sẵn, **chưa chạy lần nào**.
+- Kiểm cùng kho bằng nháp thử và phiên bàn làm việc, không dựa vào `workspace.id`; ca âm có phép thử.
+- Nối, kiểm, ngắt và chạy thử ngay trong Studio; năm mức riêng; đường tay khi client không hỗ trợ.
+- Đèn 40/60: ba dãy bảy và năm mẫu, so số lượng trước khi so từng phần tử, đi hết từ firmware tới từng khung CAD.
+- Gói dựng từ cặp ghim có màn Kết nối; bộ kiểm độc lập; đối chứng âm bằng gói R11; nâng cấp từ R11, client thứ hai, quay lại, gỡ.
+- Bảng quyền phân phối sinh từ gói; đường ký và kiểm SignTool viết sẵn, chưa có chứng thư.
+- Tổng kiểm một lệnh cho Windows, nhận ZIP của agent CAD, adapter và gói bản trước.
+- Codex theo tài liệu mới của ứng dụng ChatGPT; Gemini CLI thử nghiệm; nháp CONNECT-03.
 
 ## Làm tiếp, theo thứ tự
 
-1. Chủ dự án cho phép push `feature/connect-01`. Workflow tự chạy; sửa những gì chỉ Windows mới lộ ra.
-2. Dựng gói trên Windows bằng `installer/dung.mjs`, điền `bytes`, `sha256` của gói vào `release.json`.
-3. Chạy `KIEM-TREN-WINDOWS.md` phần 2 cho từng ứng dụng, ghi `status`, `version`, `evidence` vào `release.json`.
-4. Khi B có `connect-handoff/v1`: chạy lệnh trong `KET-QUA.md`, mục CAD.
-5. Muốn màn Kết nối mới đi trong gói thì ghim lại Lab sang một commit của nhánh này, rồi chạy lại toàn bộ. Cặp R11 đang ghim vẫn mang màn Kết nối cũ.
+1. Nhận ZIP của agent CAD, chạy `Tong-kiem.cmd` với nó. Bản v2 đổi runtime thì sửa `package/cad-sha.txt`, dựng lại, thử lại.
+2. [Thẻ 10 phút](THE-10-PHUT.md) trên Windows thật, ghi `status`, `version`, `evidence` vào `release.json`.
+3. [Quyết định của chủ dự án](QUYET-DINH.md): chữ ký, dạng bộ cài, nơi để gói.
+4. [Thử kín](THU-KIN.md), rồi [CONNECT-03](CONNECT-03.md).
 
 ## Lưu ý cho người làm tiếp
 
 - Hai phép thử mở `cad3d-mcp` không được chạy cùng lúc: bộ cài nhìn tiến trình của cả máy.
-- Sửa mã bộ cài xong phải đóng gói lại; gói từ chối chạy khi một tệp lệch `SHA256SUMS`.
-- Phép thử bộ cài và tiện ích phải chạy từ ZIP đã giải nén. Lỗi thiếu dấu `/` trong ZIP chỉ lộ ra ở đó.
-- Không dùng artifact `cach-ly-chua-duyet` của CI.
+- Đổi mã chạy trong gói thì phải commit, ghim lại `release.json`, rồi dựng. Cây `apps/` còn sửa dở thì gói tự ghi là bẩn và bị bộ kiểm từ chối.
+- Chỉ mã băm của đúng tệp phát đi mới mang được bằng chứng. Dựng lại hay ký lại thì chạy lại.
+- Không dùng artifact `cach-ly-chua-duyet` của CI, và không lấy artifact CI làm đường dẫn tải.

@@ -122,7 +122,9 @@ jobs:
           $sha = (Get-FileHash C:\kt\goi.zip -Algorithm SHA256).Hash.ToLower()
           $who = Import-Clixml "$env:RUNNER_TEMP\nguoithu.xml"
           $cu = (Get-ChildItem C:\kt\cu -Directory).FullName
-          $line = "/d /c `"C:\kt\Kiem-thu-Connect-02\Tong-kiem.cmd C:\kt\goi.zip $sha C:\kt\tien-ich.mcpb `"C:\kt\ra\kết quả`" --claude C:\kt\cli --cu $cu > C:\kt\ra\ra.txt 2>&1`""
+          # Start-Process giữ nguyên biến của tài khoản đang chạy. Đặt lại đúng hồ sơ của người thử, như khi họ tự đăng nhập.
+          @('@echo off', 'set "USERNAME=nguoithu"', 'set "HOMEDRIVE=C:"', 'set "HOMEPATH=\Users\nguoithu"', 'set "USERPROFILE=C:\Users\nguoithu"', 'set "HOME="', 'set "APPDATA=C:\Users\nguoithu\AppData\Roaming"', 'set "LOCALAPPDATA=C:\Users\nguoithu\AppData\Local"', 'set "TEMP=C:\Users\nguoithu\AppData\Local\Temp"', 'set "TMP=C:\Users\nguoithu\AppData\Local\Temp"', 'if not exist "%TEMP%" (echo Chua co ho so cua nguoi thu & exit /b 9)', 'call %*') | Set-Content C:\kt\ho-so.cmd -Encoding ascii
+          $line = "/d /c `"C:\kt\ho-so.cmd C:\kt\Kiem-thu-Connect-02\Tong-kiem.cmd C:\kt\goi.zip $sha C:\kt\tien-ich.mcpb `"C:\kt\ra\kết quả`" --claude C:\kt\cli --cu $cu > C:\kt\ra\ra.txt 2>&1`""
           $p = Start-Process "$env:SystemRoot\System32\cmd.exe" $line -Credential $who -LoadUserProfile -WorkingDirectory C:\kt\ra -PassThru
           $null = $p.Handle
           if (-not $p.WaitForExit(35 * 60 * 1000)) { taskkill /pid $p.Id /t /f; Write-Host 'Quá 35 phút' }
