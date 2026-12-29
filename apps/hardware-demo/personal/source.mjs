@@ -136,7 +136,8 @@ export async function build(options) {
   // Hỏng giữa chừng thì gỡ checkout tạm khỏi repo của người dùng; phần đã dịch vẫn giữ để chạy lại nhanh.
   try { return await make(options); } catch (error) { dropLab(options.home, options.lab); throw error; }
 }
-async function make({ home, lab, cad, stage, log }) {
+/** `personal: false` chỉ dành cho người đóng gói ở apps/connect/installer/dung.mjs; bộ cài cá nhân luôn để mặc định. */
+async function make({ home, lab, cad, stage, log, personal = true }) {
   const [labDir, cadDir] = [await stage('Checkout riêng của labwired-core', () => labAt(home, lab, log)), await stage('Mã nguồn cad3d', () => cadAt(home, cad, log))];
   const channel = /^channel = "(.*)"/m.exec(readFileSync(join(cadDir, 'rust-toolchain.toml'), 'utf8'))?.[1] ?? '';
   const { env } = await stage(`Rust ${channel}`, () => rust(home, channel, log));
@@ -149,7 +150,7 @@ async function make({ home, lab, cad, stage, log }) {
   const path = [dirname(process.execPath), env.PATH ?? process.env.PATH].join(delimiter);
   const zip = `${dirname(process.execPath)}.zip`; // personal.ps1 để tệp nó đã tải ở đó
   await stage('Dịch CAD3D, gom phụ thuộc, đóng thành thư mục ứng dụng', () => long(process.execPath, [
-    join(labDir, 'apps/hardware-demo/package/build.mjs'), '--personal', '--lab-sha', lab, '--cad-sha', cad, '--cad-checkout', cadDir, '--out', out,
+    join(labDir, 'apps/hardware-demo/package/build.mjs'), ...(personal ? ['--personal'] : []), '--lab-sha', lab, '--cad-sha', cad, '--cad-checkout', cadDir, '--out', out,
     '--wasm-licenses', join(lists, 'rust-labwired-wasm.txt'), '--wasm-crates', join(lists, 'rust-labwired-wasm.json'), ...(windows && existsSync(zip) ? ['--node-zip', zip] : []),
   ], { env: { ...env, PATH: path, CARGO_TARGET_DIR: join(home, 'target') }, log }));
   return { root: join(out, 'Hardware-Studio-AI'), engine, clean: () => { rmSync(out, { recursive: true, force: true, maxRetries: 5 }); dropLab(home, lab); } };
