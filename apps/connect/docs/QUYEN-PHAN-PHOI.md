@@ -1,11 +1,11 @@
-# Nguồn gốc và quyền phân phối, gói 0.1.0-9dc671cf-80f0cbc4
+# Nguồn gốc và quyền phân phối, gói 0.1.0-b303d156-de5f00f5
 
-Lập bằng `node apps/connect/phat-hanh/quyen.mjs` từ 1610 tệp, 213 MB, của gói Linux (cùng nguồn; gói Windows có tệp .exe thay cho tệp ELF) đã giải nén. Đây là kiểm kê, **không phải ý kiến pháp lý**; người có thẩm quyền vẫn phải xem trước khi công khai.
+Lập bằng `node apps/connect/phat-hanh/quyen.mjs` từ 1610 tệp, 212,9 MB, của gói Linux (cùng nguồn; gói Windows có tệp .exe thay cho tệp ELF) đã giải nén. Đây là kiểm kê, **không phải ý kiến pháp lý**; người có thẩm quyền vẫn phải xem trước khi công khai.
 
 | Thành phần | Tệp | Cỡ | Nguồn | Giấy phép | Phân phối lại |
 |---|---|---|---|---|---|
 | Node.js 22.24.0, tệp chính thức, không sửa | 1 | 123,6 MB | nodejs.org, so SHA-256 khi dựng | MIT và giấy phép các thư viện nó mang theo | Được phân phối lại, giữ nguyên chữ ký của OpenJS Foundation |
-| cad3d-mcp và plate-studio | 2 | 57,7 MB | Mã của dự án, repo cad3d; thư viện Rust trong sbom.cdx.json | MIT OR Apache-2.0 | Được phân phối lại kèm nguyên văn |
+| cad3d-mcp và plate-studio | 2 | 57,6 MB | Mã của dự án, repo cad3d; thư viện Rust trong sbom.cdx.json | MIT OR Apache-2.0 | Được phân phối lại kèm nguyên văn |
 | Engine mô phỏng, WebAssembly | 3 | 21,8 MB | labwired-core, dịch với --no-default-features, không có ROM ESP32 | MIT; thư viện Rust trong sbom.cdx.json | Được phân phối lại kèm nguyên văn |
 | Firmware ATmega328P đã dịch | 52 | 0,053 MB | Dự án tự viết, mã C đi kèm trong gói; liên kết avr-libc 2.0.0 và libgcc | MIT; avr-libc BSD-3-Clause; libgcc GPL-3.0 kèm GCC Runtime Library Exception | Được phân phối lại kèm nguyên văn của avr-libc |
 | Thư viện của máy chủ MCP | 1415 | 7,4 MB | npm, khóa bằng package-lock.json | xem bảng giấy phép npm | Được phân phối lại kèm nguyên văn |

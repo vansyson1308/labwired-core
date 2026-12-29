@@ -96,6 +96,14 @@ jobs:
           node apps/connect/phat-hanh/kiem-phat-hanh.mjs $zip --sha256 $sha --tam "$env:RUNNER_TEMP\xem" --nguon . --ra "$env:RUNNER_TEMP\kiem-phat-hanh.json"
           if ($LASTEXITCODE -notin 0, 3) { exit 1 } # 3: đúng nhưng chưa ký
           exit 0
+      - name: Phép kiểm của agent CAD phải lấy đúng từng byte
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: 3af93d804d5f067f64165fb61f0442aa930cf828 # chỉ phép kiểm; chương trình dựng từ package/cad-sha.txt
+          path: cad-kiem
+          persist-credentials: false
       - name: Lệnh claude, không đăng nhập
         run: |
           npm install -g --prefix "$env:RUNNER_TEMP\cli" --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
@@ -110,6 +118,9 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\ra\*.mcpb" C:\kt\tien-ich.mcpb
           Copy-Item "$env:RUNNER_TEMP\cli" C:\kt\cli -Recurse
           Expand-Archive (Get-ChildItem "$env:RUNNER_TEMP\cu\*.zip").FullName C:\kt\cu
+          New-Item -ItemType Directory C:\kt\b | Out-Null
+          Copy-Item cad-kiem\apps\cad3d-mcp\connect, cad-kiem\apps\cad3d-mcp\scenario C:\kt\b -Recurse
+          '{"probeSha":"3af93d804d5f067f64165fb61f0442aa930cf828"}' | Set-Content C:\kt\b\connect\ban.json -Encoding utf8
           # Mật khẩu ngẫu nhiên, chỉ sống trong bước này và bước sau trên một máy CI dùng một lần.
           $pass = ConvertTo-SecureString ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) + 'aA1!') -AsPlainText -Force
           New-LocalUser -Name nguoithu -Password $pass -PasswordNeverExpires | Out-Null
@@ -124,14 +135,14 @@ jobs:
           $cu = (Get-ChildItem C:\kt\cu -Directory).FullName
           # Start-Process giữ nguyên biến của tài khoản đang chạy. Đặt lại đúng hồ sơ của người thử, như khi họ tự đăng nhập.
           @('@echo off', 'set "USERNAME=nguoithu"', 'set "HOMEDRIVE=C:"', 'set "HOMEPATH=\Users\nguoithu"', 'set "USERPROFILE=C:\Users\nguoithu"', 'set "HOME="', 'set "APPDATA=C:\Users\nguoithu\AppData\Roaming"', 'set "LOCALAPPDATA=C:\Users\nguoithu\AppData\Local"', 'set "TEMP=C:\Users\nguoithu\AppData\Local\Temp"', 'set "TMP=C:\Users\nguoithu\AppData\Local\Temp"', 'if not exist "%TEMP%" (echo Chua co ho so cua nguoi thu & exit /b 9)', 'call %*') | Set-Content C:\kt\ho-so.cmd -Encoding ascii
-          $line = "/d /c `"C:\kt\ho-so.cmd C:\kt\Kiem-thu-Connect-02\Tong-kiem.cmd C:\kt\goi.zip $sha C:\kt\tien-ich.mcpb `"C:\kt\ra\kết quả`" --claude C:\kt\cli --cu $cu > C:\kt\ra\ra.txt 2>&1`""
+          $line = "/d /c `"C:\kt\ho-so.cmd C:\kt\Kiem-thu-Connect-02\Tong-kiem.cmd C:\kt\goi.zip $sha C:\kt\tien-ich.mcpb `"C:\kt\ra\kết quả`" --claude C:\kt\cli --cu $cu --b-nguon C:\kt\b\connect > C:\kt\ra\ra.txt 2>&1`""
           $p = Start-Process "$env:SystemRoot\System32\cmd.exe" $line -Credential $who -LoadUserProfile -WorkingDirectory C:\kt\ra -PassThru
           $null = $p.Handle
           if (-not $p.WaitForExit(35 * 60 * 1000)) { taskkill /pid $p.Id /t /f; Write-Host 'Quá 35 phút' }
           Get-Content C:\kt\ra\ra.txt -Encoding utf8
           # Lý do của từng ca hỏng nằm ngay trong nhật ký; các tệp này đã được thay đường dẫn riêng.
           $r = Get-Content "C:\kt\ra\kết quả\tong-kiem.json" -Raw | ConvertFrom-Json
-          foreach ($x in $r.rows | Where-Object status -ne 'PASS') { "`n== $($x.status) $($x.id): $($x.why)"; $f = "C:\kt\ra\kết quả\a\$($x.id -replace '^a-','').txt"; if ($x.status -eq 'FAIL' -and (Test-Path $f)) { Get-Content $f -Tail 60 -Encoding utf8 } }
+          foreach ($x in $r.rows | Where-Object status -ne 'PASS') { "`n== $($x.status) $($x.id): $($x.why)"; $f = if ($x.id -like 'a-*') { "C:\kt\ra\kết quả\a\$($x.id -replace '^a-','').txt" } else { "C:\kt\ra\kết quả\$($x.id).txt" }; if ($x.status -eq 'FAIL' -and (Test-Path $f)) { Get-Content $f -Tail 60 -Encoding utf8 } }
           # Chưa có ZIP của agent CAD thì kết quả đúng là BLOCKED, mã 3. Có ca hỏng thì mã 1.
           if ($p.ExitCode -notin 0, 3) { exit 1 }
           exit 0

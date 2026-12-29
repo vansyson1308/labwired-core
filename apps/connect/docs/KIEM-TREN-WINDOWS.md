@@ -18,6 +18,8 @@ Có ZIP của agent CAD thì thêm ZIP đó và mã đủ 64 ký tự của nó 
 Tong-kiem.cmd C:\goi\Hardware-AI-Studio-0.1.0-b303d156-de5f00f5-win32-x64.zip MÃ_GÓI C:\goi\Hardware-AI-Studio.mcpb C:\goi\ket-qua-2 C:\goi\connect-handoff.zip MÃ_CỦA_CAD
 ```
 
+Nhận cả hợp đồng v1 và v2. Với v2, bộ kiểm tự cài gói vào một hồ sơ riêng và cho phép kiểm của CAD đi qua đúng tệp `.mcpb` trên. Muốn thử cả cảnh nâng cấp thì thêm `--cu` và thư mục gói bản trước đã giải nén. Chưa có ZIP thì `--b-nguon` nhận thư mục `connect` lấy từ nguồn công khai của CAD; kết quả khi đó chỉ là SELF_TESTED.
+
 | Mã thoát | Nghĩa |
 |---|---|
 | 0 | Mọi ca đạt và đã kiểm chéo |
