@@ -120,7 +120,7 @@ mkdirSync(install);
 for (const name of ['package.json', 'package-lock.json']) cpSync(join(REPO, 'apps/machlab/mcp', name), join(install, name));
 run('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: install, shell: windows });
 const modules = join(install, 'node_modules');
-const UNUSED = /\.(map|d\.ts|d\.mts|d\.cts|ts)$|[\\/]dist[\\/]cjs([\\/]|$)|[\\/]node_modules[\\/]\.(bin|package-lock\.json)/;
+const UNUSED = /\.(map|d\.ts|d\.mts|d\.cts|ts)$|[\\/]dist[\\/]cjs([\\/]|$)|[\\/]node_modules[\\/]\.(bin|package-lock\.json)|[\\/]\.(github|eslintrc|nycrc|editorconfig|npmignore|gitattributes|travis\.yml)([\\/]|$)/;
 const lock = JSON.parse(readFileSync(join(install, 'package-lock.json'), 'utf8')).packages;
 const packages = {}; // chỉ những gói có tệp trong ZIP
 for (const f of readdirSync(modules, { recursive: true, withFileTypes: true })) {

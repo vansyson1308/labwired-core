@@ -148,7 +148,7 @@ try {
         await page.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
         const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
         amber.push(await page.evaluate(async (b64) => {
-          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+          const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
           const g = new OffscreenCanvas(image.width, image.height).getContext('2d');
           g.drawImage(image, 0, 0);
           const { data } = g.getImageData(0, 0, image.width, image.height);

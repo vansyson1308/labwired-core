@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Chạy mọi phép thử của CONNECT-01 trên máy đang đứng và ghi ma trận kết quả.
+// Chạy mọi phép thử của phần Kết nối trên máy đang đứng và ghi ma trận kết quả.
 //
 //   node nghiem-thu.mjs --goi GÓI_ĐÃ_GIẢI_NÉN --tien-ich THƯ_MỤC_TIỆN_ÍCH --out THƯ_MỤC_MỚI
 //                       [--claude THƯ_MỤC_CÓ_LỆNH_CLAUDE] [--personal THƯ_MỤC_ỨNG_DỤNG_PERSONAL_BUILD]
@@ -51,6 +51,7 @@ const broken = run('goi-hong', 'không', 'INSTALLED', 'e2e-bo-cai.mjs', [goi, jo
 // Các phép dưới mở máy chủ CAD, và bộ cài nhìn máy chủ CAD của cả máy, nên phải lần lượt.
 await run('tien-ich', 'client MCP thử, đường claude-chat', 'MCP_SMOKE', 'e2e-tien-ich.mjs', [goi, ext, join(out, 'tien-ich')]);
 await run('lightdock', 'client MCP thử, đường codex và claude-chat', 'MCP_SMOKE', 'e2e-lightdock.mjs', [goi, ext, join(out, 'lightdock')]);
+await run('noi-trong-studio', 'client MCP thử, màn Kết nối, hai kho song sinh', 'MCP_SMOKE', 'e2e-noi.mjs', [goi, join(out, 'noi-trong-studio')]);
 await run('man-studio', 'màn Kết nối của Studio', 'TRANG', 'e2e-studio.mjs', [goi, join(out, 'man-studio')]);
 await run('bo-cai', 'codex, claude-desktop, claude-cli', 'CONFIGURED', 'e2e-bo-cai.mjs', [goi, join(out, 'bo-cai'), ...(v.claude ? [resolve(v.claude)] : []), ...(v.claude && v.personal ? [resolve(v.personal)] : [])], { env: { PHAN: 'chinh' }, ...(!v.claude && { needs: ['BLOCKED', 'Cần --claude: thư mục có lệnh claude, không cần đăng nhập'] }) });
 await Promise.all([page, broken]);

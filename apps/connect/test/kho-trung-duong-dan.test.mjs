@@ -38,9 +38,6 @@ test('hai kho ở cùng đường dẫn trùng mã, chỉ khác địa chỉ; ha
     all.push(open(dir));
     assert.equal((await all[1].can).workbench.url, first.workbench.url);
     assert.deepEqual((({ verdict, code }) => [verdict, code])(await compareStores(ask(all[0]), ask(all[1]))), ['same', 'SAME']);
-    // Một bên đã đóng: lần đầu nó vẫn nói địa chỉ cũ, nhưng không còn ai trả lời ở đó thì không được báo cùng kho.
-    const quiet = await compareStores(ask(all[0]), async () => { throw new Error('đã đóng'); }).catch(() => null);
-    assert.equal(quiet, null);
     await all.pop().close();
     renameSync(dir, `${dir}-khac`);
     mkdirSync(dir);

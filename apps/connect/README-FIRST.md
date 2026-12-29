@@ -52,7 +52,7 @@ Chạy cả bộ nghiệm thu với gói đã giải nén, không cần tài kho
 | `trang-xem-thu`, `trang-du-lieu-mau` | Trang đã dựng |
 | `loi-nhac` | Lời nhắc đã sinh cho từng client, hai ngôn ngữ, và liên kết mở |
 | `Hardware-AI-Studio.mcpb` | Tiện ích cho Claude Desktop, chưa ký |
-| `Kiem-thu-Connect-01.zip` | Bộ thử ngoại tuyến cho Windows |
+| `Kiem-thu-Connect-02.zip` | Bộ thử ngoại tuyến cho Windows |
 | `ket-qua`, `quay` | Kết quả trên Linux; video chỉ quay thao tác trên trang |
 | `connect-01.bundle` | Mọi commit của nhánh, nhận bằng `git fetch connect-01.bundle feature/connect-01` trong một clone có `f8b01ab4` |
 | `release.json`, `BAN-GIAO.json`, `SHA256SUMS` | Bản mô tả phát hành, SHA nguồn, mã băm |

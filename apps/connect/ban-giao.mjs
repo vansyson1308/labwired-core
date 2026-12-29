@@ -36,7 +36,7 @@ for (const lang of ['vi', 'en']) {
 node('mcpb/dong-goi.mjs', out);
 rmSync(join(out, 'mcpb'), { recursive: true, force: true });
 node('test/dong-runner.mjs', out);
-rmSync(join(out, 'Kiem-thu-Connect-01'), { recursive: true, force: true });
+rmSync(join(out, 'Kiem-thu-Connect-02'), { recursive: true, force: true });
 mkdirSync(join(out, 'docs'));
 for (const f of readdirSync(join(HERE, 'docs'))) copyFileSync(join(HERE, 'docs', f), join(out, 'docs', f));
 copyFileSync(join(HERE, 'README-FIRST.md'), join(out, 'README-FIRST.md'));

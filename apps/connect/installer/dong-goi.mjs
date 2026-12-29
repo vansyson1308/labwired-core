@@ -20,10 +20,12 @@ import { parseArgs } from 'node:util';
 import { checkPackage } from '../../hardware-demo/layout.mjs';
 import { copyTree } from '../../hardware-demo/personal/place.mjs';
 import { BUNDLE, fingerprint } from '../../hardware-demo/personal/release.mjs';
+import { git } from '../../hardware-demo/personal/source.mjs';
+import { embedded } from '../phat-hanh/chu-ky-pe.mjs';
 import { graph } from './phu-thuoc.mjs';
 
 const REPO = resolve(import.meta.dirname, '../../..');
-const { values } = parseArgs({ options: { app: { type: 'string' }, out: { type: 'string' }, key: { type: 'string' } } });
+const { values } = parseArgs({ options: { app: { type: 'string' }, out: { type: 'string' }, key: { type: 'string' }, 'cad-chua-cong-khai': { type: 'boolean' } } });
 if (!values.app || !values.out) throw new Error('Cần --app và --out');
 const app = resolve(values.app);
 const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -52,12 +54,13 @@ const programs = all.filter((f) => /\.(exe|dll|node|wasm)$/.test(f) || /(^|\/)(c
 const phat = {
   schema: BUNDLE, version: 1, id, appVersion: own.version, channel: 'internal-qa', platform,
   lab: { repo: 'https://github.com/vansyson1308/labwired-core', sha: own.labwired.sha },
-  cad: { repo: 'https://github.com/vansyson1308/cad3d', sha: own.cad3d.sha },
+  cad: { repo: 'https://github.com/vansyson1308/cad3d', sha: own.cad3d.sha, ...(values['cad-chua-cong-khai'] && { public: false }) },
+  installer: { repo: 'https://github.com/vansyson1308/labwired-core', sha: git(REPO, 'rev-parse', 'HEAD'), ...(git(REPO, 'status', '--porcelain', '--', 'apps') && { dirty: true }) },
   payload: { kind: own.kind, sums: sha256(join(root, 'ung-dung/SHA256SUMS')), files: all.length, bytes: all.reduce((n, f) => n + statSync(join(root, 'ung-dung', f)).size, 0) },
-  programs: programs.map((f) => ({ path: `ung-dung/${f}`, bytes: statSync(join(root, 'ung-dung', f)).size, sha256: sha256(join(root, 'ung-dung', f)) })),
+  programs: programs.map((f) => { const bytes = readFileSync(join(root, 'ung-dung', f)); return { path: `ung-dung/${f}`, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), authenticode: embedded(bytes) }; }),
   licenses: all.filter((f) => /licen[cs]e|notice|giay-phep/i.test(f) && !f.includes('node_modules')).map((f) => `ung-dung/${f}`),
   requires: { windows: '10 hoặc 11, x64', admin: false, network: 'không cần khi cài', clients: 'không cài kèm trợ lý nào' },
-  authenticode: 'chưa ký',
+  authenticode: own.signed ? `cad3d-mcp.exe và plate-studio.exe ký bởi ${own.signature.subject}` : 'cad3d-mcp.exe và plate-studio.exe chưa ký',
   rollback: 'Cai-dat.cmd rollback: đưa bản trước và đúng kho đã sao lưu lúc rời bản đó trở lại',
 };
 const text = Buffer.from(`${JSON.stringify(phat, null, 2)}\n`);

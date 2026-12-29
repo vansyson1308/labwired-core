@@ -4,7 +4,7 @@ Có hai phần. Phần 1 máy tự làm, không đăng nhập, không gọi AI. 
 
 ## Phần 1. Bộ thử ngoại tuyến
 
-Cần gói cài đã giải nén, thư mục tiện ích `mcpb` và `Kiem-thu-Connect-01.zip` đã giải nén. Không cần Git, Node hay mạng. Nó dùng một hồ sơ tạm trong thư mục ra, nên không chạm tới cấu hình Codex và Claude của bạn. Đóng Hardware AI Studio trước khi chạy.
+Cần gói cài đã giải nén, thư mục tiện ích `mcpb` và `Kiem-thu-Connect-02.zip` đã giải nén. Không cần Git, Node hay mạng. Nó dùng một hồ sơ tạm trong thư mục ra, nên không chạm tới cấu hình Codex và Claude của bạn. Đóng Hardware AI Studio trước khi chạy.
 
 ```bat
 Chay-thu.cmd C:\goi\Hardware-AI-Studio-0.1.0-f8b01ab4-80f0cbc4-win32-x64 C:\goi\mcpb C:\goi\ket-qua
