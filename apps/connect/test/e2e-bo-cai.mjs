@@ -15,6 +15,7 @@ import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
 import { RUN_FILE } from '../../hardware-demo/layout.mjs';
 import { copyTree } from '../../hardware-demo/personal/place.mjs';
 import { fingerprint } from '../../hardware-demo/personal/release.mjs';
+import { shortcutFile } from '../installer/loi-tat.mjs';
 
 const [gift, outArg, claudeBin, personalApp] = process.argv.slice(2).map((p) => p && resolve(p));
 const p = profile({ out: outArg, bin: claudeBin ?? join(outArg, 'khong-co-lenh'), client: 'codex' });
@@ -104,6 +105,7 @@ try {
   assert.match(first.said, /OWNER_CONNECTED: CHƯA THỬ/);
   assert.ok(!existsSync(p.handsOf('codex').configFile), 'Install không được đụng client');
   const pid = lock().pid;
+  assert.ok(!windows || existsSync(shortcutFile(env)), 'Cài mà không có lối tắt');
   const twice = await expect(0, mine, ['install']);
   report.times.installAgain = twice.ms;
   assert.deepEqual([lock().pid, readdirSync(join(base, 'versions')).length], [pid, 1]);
@@ -189,6 +191,7 @@ try {
   await expect(0, kit, ['uninstall']);
   assert.deepEqual([readFileSync(codex, 'utf8'), alive(app), readdirSync(join(base, 'versions')), state().current], [theirs, false, [], null]);
   assert.deepEqual(tree(join(workspaces, 'v1/cad')), drawn);
+  assert.ok(!windows || !existsSync(shortcutFile(env)), 'Gỡ mà còn lối tắt');
   await expect(3, kit, ['uninstall']);
   await expect(0, mine, ['install']);
   assert.deepEqual(tree(join(workspaces, 'v1/cad')), drawn);

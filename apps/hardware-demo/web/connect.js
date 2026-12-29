@@ -27,7 +27,7 @@ function client(name, state, redraw) {
     ...other.map((s) => h('div', { className: 'notice' }, 'Có mục cùng tên đang trỏ tới ', h('code', { textContent: `${s.command} ${s.args}`.trim() }), s.enabled ? '' : ' và đang tắt', '. Ứng dụng không ghi đè. Nếu đó là bản cũ bạn đã chuyển đi thì gỡ bằng lệnh ở phần tự làm rồi bấm Nối.')),
     join(name, connect, redraw),
     ...trial(name, connect, { ready: parts.store.status === 'ready' && parts.lab.status === 'ready', workbench: workshop.url }, redraw),
-    h('button', { type: 'button', data: { ask: name }, disabled: busy.includes(name), textContent: busy.includes(name) ? 'Đang hỏi' : 'Hỏi lại', onclick: () => send('/api/client', { client: name }) }),
+    h('button', { type: 'button', data: { ask: name }, disabled: busy.includes(name), textContent: busy.includes(name) ? 'Đang đọc' : 'Đọc lại cấu hình', onclick: () => send('/api/client', { client: name }) }),
     h('p', { className: 'hint', data: { status: 'Lần ghi gần nhất' }, textContent: write ? `Lần ghi gần nhất trong kho ${when(write.at)}: ${write.what}, dự án ${write.project}, tên client tự khai “${write.by}”. Lịch sử này đi theo bản sao của kho nên không dùng để xác minh.` : 'Chưa thấy lần ghi nào trong kho. Việc chỉ đọc không để lại dấu.' }),
     h('details', { open: !canJoin, data: { self: name } }, h('summary', { textContent: 'Tự làm bằng lệnh hoặc sửa tệp cấu hình' }),
     ...(name === 'desktop' ? desktop(c) : [

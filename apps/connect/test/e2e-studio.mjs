@@ -27,6 +27,7 @@ try {
   await page.goto(`${url}/#/ket-noi`);
   await page.locator('#other-client').click().catch(() => {});
   for (const client of ['claude', 'desktop', 'codex']) {
+    await page.locator(`#${client} [data-self] > summary`).click();
     await page.locator(`#${client} [data-sayings] summary`).click();
     assert.deepEqual(await page.locator(`#${client} [data-sayings] pre`).allTextContents(), [prompt('check'), prompt('tryout')]);
   }

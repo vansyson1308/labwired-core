@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { shortcutFile } from '../installer/loi-tat.mjs';
 import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
 import { compareStores } from '../../hardware-demo/cung-kho.mjs';
 import { copyTree } from '../../hardware-demo/personal/place.mjs';
@@ -78,6 +79,15 @@ try {
   run(gift, 'install');
   const phat = JSON.parse(readFileSync(join(gift, 'phat-hanh.json'), 'utf8'));
   const kit = join(base, 'cong-cu', phat.id);
+  const lnk = shortcutFile(env);
+  if (windows) {
+    // Để Windows tự đọc lối tắt. PowerShell chỉ dùng ở phía phép thử; bộ cài không dùng.
+    const seen = spawnSync(p.PS5, ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); @($s.TargetPath,$s.Arguments,$s.WorkingDirectory) | ConvertTo-Json -Compress'], { env: { ...env, LNK: lnk }, encoding: 'utf8' });
+    assert.equal(seen.status, 0, seen.stderr);
+    const plain = (x) => x.toLowerCase();
+    assert.deepEqual(JSON.parse(seen.stdout).map(plain), [join(kit, 'Cai-dat.cmd'), 'mo', kit].map(plain));
+    step('Lối tắt Start Menu: Windows đọc ra đúng tệp, tham số và thư mục, đường dẫn có dấu');
+  }
 
   // 1. Trang đang phục vụ là trang của gói này: đúng hai commit, và từng tệp trang đúng mã trong gói.
   browser = await launch();
@@ -200,7 +210,11 @@ try {
   await fetch(`${url()}/api/quit`, { method: 'POST', headers: { origin: url(), 'content-type': 'application/json' }, body: '{}' });
   await wait('ứng dụng tắt', () => !existsSync(join(base, 'dang-chay.json')));
   await page.goto('about:blank');
-  run(kit, 'mo');
+  if (windows) {
+    const r = spawnSync(process.env.ComSpec, ['/d', '/s', '/c', `"start "" "${lnk}""`], { env, encoding: 'utf8', windowsVerbatimArguments: true });
+    assert.equal(r.status, 0, r.stderr);
+    await wait('ứng dụng mở từ lối tắt', async () => { try { return Object.values((await api()).parts).every((x) => x.status === 'ready'); } catch { return false; } }, 90000);
+  } else run(kit, 'mo');
   await page.goto(`${url()}/#/ket-noi`);
   await level('codex', 'Đã chạy thử').filter({ hasText: 'mẫu khớp' }).waitFor({ timeout: 30000 });
   const now = await api();

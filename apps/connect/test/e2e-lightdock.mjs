@@ -133,8 +133,35 @@ try {
     await page.goto(`${workshop.url}dock.html#project=${ids[i]}`);
     await page.getByText(`LightDock chạy thử (${way})`).first().waitFor({ timeout: 15000 });
     await page.screenshot({ path: join(out, `trang-${way}.png`) });
+    // Từng mẫu: câu trên trang, hàng đèn, bảng số và màu đèn trong hình 3D phải nói đúng điều cad_light_frame đã trả.
+    for (const { samples, outputs, trace } of report[way].runs) {
+      const amber = [];
+      for (let n = 1; n <= samples.length; n += 1) {
+        await page.goto(`${workshop.url}dock.html#project=${ids[i]}&trace=${trace}&sample=${n}`);
+        const lit = outputs[n - 1] === 1;
+        await page.waitForFunction((want) => document.getElementById('trace-now')?.textContent === want, `Mẫu ${n}/${samples.length} • ánh sáng ${samples[n - 1]} • đèn ${lit ? 'BẬT' : 'TẮT'}`, { timeout: 15000 });
+        if (n === 1) {
+          const rows = await page.locator('#player table tbody tr').evaluateAll((all) => all.map((r) => [...r.cells].map((c) => Number(c.textContent))));
+          assert.deepEqual(rows, samples.map((v, k) => [k + 1, v, outputs[k]]));
+          lights(samples, outputs, await page.locator('#player svg g.cell').evaluateAll((all) => all.map((g) => Number(g.textContent))));
+        }
+        await page.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
+        const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
+        amber.push(await page.evaluate(async (b64) => {
+          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+          const g = new OffscreenCanvas(image.width, image.height).getContext('2d');
+          g.drawImage(image, 0, 0);
+          const { data } = g.getImageData(0, 0, image.width, image.height);
+          let count = 0;
+          for (let k = 0; k < data.length; k += 4) if (data[k] > 200 && data[k + 1] > 120 && data[k + 1] < 215 && data[k + 2] < 90) count += 1;
+          return count;
+        }, shot).catch((e) => { throw new Error(`Không đọc được hình: ${e.message}`); }));
+      }
+      assert.ok(amber.every((v, k) => (outputs[k] ? v > 20 : v === 0)), `Màu đèn trong hình 3D lệch với đầu ra: ${amber} và ${outputs}`);
+      (report[way].screen ??= []).push({ trace, amberPixels: amber });
+    }
   }
-  step('Ứng dụng và trang CAD3D thấy đúng hai bản nháp');
+  step('Trang CAD3D thấy đúng hai bản nháp; cả ba dãy, từng mẫu, chữ, bảng số và màu đèn 3D đều khớp với cad_light_frame');
   Object.assign(p.report, report);
   p.finish();
 } catch (error) { p.finish(error); } finally { await browser?.close(); }

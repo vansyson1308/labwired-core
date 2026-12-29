@@ -24,9 +24,9 @@ const holds = (t) => t?.phase === 'done' && ['now', 'earlier'].includes(t.standi
 export function levels(name, { clients, test, trials }) {
   const seen = clients[name];
   const t = trials[name];
-  const installed = !seen ? ['', 'Chưa hỏi.'] : seen.installed ? ['good', `${seen.version ? `Bản ${seen.version}${seen.version === seen.tried ? '' : `, đã thử với ${seen.tried}`}` : 'Có trên máy này'}, hỏi lúc ${when(seen.at)}.`] : ['bad', seen.say];
+  const installed = !seen ? ['', 'Chưa đọc.'] : seen.installed ? ['good', `${seen.version ? `Bản ${seen.version}${seen.version === seen.tried ? '' : `, đã thử với ${seen.tried}`}` : 'Có trên máy này'}, đọc lúc ${when(seen.at)}.`] : ['bad', seen.say];
   const words = { same: 'đúng lệnh của bản này', none: 'chưa có', ours: 'của ứng dụng nhưng trỏ bản khác, bấm Nối để sửa', other: 'cùng tên nhưng trỏ sang chương trình khác', unknown: 'không đọc được' };
-  let configured = ['', 'Chưa hỏi.'];
+  let configured = ['', 'Chưa đọc.'];
   if (seen && !seen.installed) configured = ['', 'Chưa cài thì chưa có cấu hình.'];
   else if (seen) {
     const all = Object.values(seen.servers).map((s) => s.status);
@@ -76,9 +76,9 @@ const AFTER = {
   codex: 'Thoát Codex rồi mở lại, và tạo một cuộc trò chuyện mới.',
 };
 const WRONG = {
-  claude: 'Đóng mọi phiên Claude Code, bấm Hỏi lại rồi Nối ở trên, sau đó mở phiên mới và gửi lại đúng câu dưới.',
-  desktop: 'Thoát hẳn Claude Desktop (Quit ở biểu tượng cạnh đồng hồ). Bấm Hỏi lại rồi Nối ở trên. Nếu đang dùng cả tiện ích .mcpb thì chỉ giữ một cách. Mở lại và gửi lại đúng câu dưới.',
-  codex: 'Thoát Codex. Bấm Hỏi lại rồi Nối ở trên. Codex chạy trong WSL hay trên máy khác dùng kho khác và chưa được hỗ trợ. Mở lại và gửi lại đúng câu dưới.',
+  claude: 'Đóng mọi phiên Claude Code, bấm Đọc lại cấu hình rồi Nối ở trên, sau đó mở phiên mới và gửi lại đúng câu dưới.',
+  desktop: 'Thoát hẳn Claude Desktop (Quit ở biểu tượng cạnh đồng hồ). Bấm Đọc lại cấu hình rồi Nối ở trên. Nếu đang dùng cả tiện ích .mcpb thì chỉ giữ một cách. Mở lại và gửi lại đúng câu dưới.',
+  codex: 'Thoát Codex. Bấm Đọc lại cấu hình rồi Nối ở trên. Codex chạy trong WSL hay trên máy khác dùng kho khác và chưa được hỗ trợ. Mở lại và gửi lại đúng câu dưới.',
 };
 
 /** Bản nháp thử: xin phép, đưa câu nhờ, chờ, rồi cho xem hai lần đọc 51. */
@@ -103,7 +103,7 @@ export function trial(name, { trials, joined, trialNote }, { ready, workbench },
       copyable('Câu nhờ trợ lý', t.prompt),
       OPENS[name].length > 0 && h('p', { className: 'row' }, ...OPENS[name].map(([kind, text]) => h('a', { className: 'button', href: openLink(kind, t.prompt), textContent: text })), h('span', { className: 'hint', textContent: 'Bấm mà không có gì mở ra thì dùng nút Chép.' })),
       h('ul', { className: 'three', data: { watch: name } },
-        ...[[`Đổi ${t.path} từ ${t.from} thành ${t.to}`, t.changed], ['Đưa tín hiệu của firmware vào CAD3D', t.traced]].map(([what, seen]) => h('li', { data: { seen: String(Boolean(seen)) } }, h('b', { textContent: what }), h('span', { className: seen ? 'good' : '', textContent: seen ? `Đã thấy trong kho lúc ${when(seen.at)}` : 'Chưa thấy' })))),
+        ...[[`Đổi bề rộng hộp (${t.path}) từ ${t.from} thành ${t.to} mm`, t.changed], ['Đưa tín hiệu của firmware vào CAD3D', t.traced]].map(([what, seen]) => h('li', { data: { seen: String(Boolean(seen)) } }, h('b', { textContent: what }), h('span', { className: seen ? 'good' : '', textContent: seen ? `Đã thấy trong kho lúc ${when(seen.at)}` : 'Chưa thấy' })))),
       t.wrong && h('p', { className: 'bad', textContent: t.wrong }),
       h('p', { className: 'hint', textContent: 'Trợ lý không trả lời, báo hết hạn mức hay mất mạng là việc của dịch vụ AI; hai máy chủ trên máy này vẫn chạy và bản nháp vẫn còn.' }),
       h('div', { className: 'row' }, h('button', { type: 'button', data: { elsewhere: name }, disabled: t.phase === 'elsewhere', textContent: 'Trợ lý không thấy bản nháp', onclick: () => act('elsewhere') }), h('button', { type: 'button', textContent: 'Dừng lần thử', onclick: () => act('stop') }))];
