@@ -7,7 +7,7 @@
 // Dùng hồ sơ người dùng tạm trong --out: không đọc hay sửa cấu hình thật của Codex và Claude, không đăng nhập,
 // không gọi AI. Vì vậy mức cao nhất nó chứng minh được là MCP_SMOKE. CLIENT_VERIFIED chỉ có khi người dùng
 // thử trong chính ứng dụng, theo KIEM-TREN-WINDOWS.md.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, release as osRelease, version as osVersion } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -24,6 +24,9 @@ const build = JSON.parse(readFileSync(join(goi, 'phat-hanh.json'), 'utf8'));
 /** Bỏ đường dẫn riêng của máy khỏi mọi thứ đem ghi ra báo cáo. */
 const clean = (text) => [[out, '<ra>'], [goi, '<gói>'], [ext, '<tiện ích>'], ...(v.claude ? [[resolve(v.claude), '<lệnh claude>']] : []), ...(v.personal ? [[resolve(v.personal), '<bản cá nhân>']] : []), [resolve(import.meta.dirname, '../../..'), '<mã>'], [homedir(), '<nhà>']].reduce((t, [a, b]) => t.replaceAll(a, b).replaceAll(a.replaceAll('\\', '/'), b).replaceAll(a.replaceAll('\\', '\\\\'), b), text);
 const rows = [];
+/** Quá giờ là FAIL, không bao giờ là chờ mãi. Chỉ dừng cây tiến trình do chính phép thử này mở. */
+const LIMIT = Number(process.env.GIOI_HAN_GIAY || 420) * 1000;
+const stop = (child) => (process.platform === 'win32' ? spawnSync(join(process.env.SystemRoot, 'System32/taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }) : child.kill('SIGKILL'));
 function run(id, client, level, file, args, { env = {}, needs } = {}) {
   const row = { id, client, level, command: clean(`node ${file} ${args.join(' ')}`.trim()), status: 'NOT_RUN' };
   rows.push(row);
@@ -33,15 +36,28 @@ function run(id, client, level, file, args, { env = {}, needs } = {}) {
     const child = spawn(process.execPath, [join(import.meta.dirname, file), ...args], { env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let said = '';
     for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (t) => { said += t; });
-    child.on('close', (code) => {
+    let late = null;
+    const timer = setTimeout(() => { late = `Quá ${LIMIT / 1000} giây nên bị dừng. Dòng cuối: ${said.trim().split('\n').at(-1)}`; stop(child); }, LIMIT);
+    let ended = false;
+    const end = (exit, held) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      const code = late ? 1 : exit;
+      for (const s of [child.stdout, child.stderr]) s.destroy();
       writeFileSync(join(out, `${id}.txt`), clean(said));
-      Object.assign(row, { status: code === 0 ? 'PASS' : code === 3 ? 'BLOCKED' : 'FAIL', seconds: Math.round((Date.now() - began) / 100) / 10, passed: said.match(/^ĐẠT .*$/gm)?.map((l) => clean(l.replace(/^ĐẠT\s+/, ''))) ?? [], ...(code && { why: clean(said.slice(Math.max(0, said.search(/HỎNG|BLOCKED|^\w*Error/m)))).slice(0, 600) }) });
-      console.log(`${row.status}  ${id}  ${row.seconds} giây`);
+      Object.assign(row, { status: code === 0 ? 'PASS' : code === 3 ? 'BLOCKED' : 'FAIL', seconds: Math.round((Date.now() - began) / 100) / 10, passed: said.match(/^ĐẠT .*$/gm)?.map((l) => clean(l.replace(/^ĐẠT\s+/, ''))) ?? [], ...(code && { why: clean(said.slice(Math.max(0, said.search(/HỎNG|BLOCKED|^\w*Error/m)))).slice(0, 600) }), ...(late && { why: clean(late) }), ...(held && { note: 'Phép thử đã xong nhưng một tiến trình nó mở vẫn giữ đường ống ra' }) });
+      console.log(`${row.status}  ${id}  ${row.seconds} giây${row.note ? `. ${row.note}` : ''}`);
+      save();
       done();
-    });
+    };
+    child.on('close', (code) => end(code));
+    child.on('exit', (code) => setTimeout(() => end(code, true), 5000).unref());
   });
 }
 
+/** Ghi sau từng ca, nên máy bị ngắt giữa chừng vẫn còn kết quả của các ca đã xong. */
+const save = () => writeFileSync(join(out, 'dang-chay.json'), `${JSON.stringify(rows, null, 2)}\n`);
 const seen = browsers();
 const page = (async () => {
   if (!seen.length) run('trang', 'trình duyệt', 'TRANG', 'e2e-trang.mjs', [], { needs: ['BLOCKED', 'Máy không có Edge, Chrome hay Chromium'] });

@@ -58,7 +58,10 @@ for /f "skip=1 delims=" %%h in ('%SystemRoot%\\System32\\certutil.exe -hashfile 
 set "HS_GOT=%HS_GOT: =%"
 if /i not "%HS_GOT%"=="%~2" goto wrong
 mkdir "%~f4" || exit /b 1
-"%SystemRoot%\\System32\\tar.exe" -xf "%~f1" -C "%~f4" --strip-components 4 "*/ung-dung/app/node/node.exe" || exit /b 1
+pushd "%~f4" || exit /b 1
+"%SystemRoot%\\System32\\tar.exe" -xf - --strip-components 4 "*/ung-dung/app/node/node.exe" <"%~f1"
+popd
+if not exist "%~f4\\node.exe" (echo Khong lay duoc node.exe tu goi & exit /b 1)
 chcp 65001 >nul
 set "HS_ZIP=%~f1"
 set "HS_SHA=%~2"

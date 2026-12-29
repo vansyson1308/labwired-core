@@ -144,7 +144,7 @@ async function menu() {
     for (;;) {
       say('');
       say('Hardware AI Studio');
-      say('  1  Cài đặt');
+      say('  1  Cài đặt rồi mở ứng dụng');
       say('  2  Nối với trợ lý');
       say('  3  Kiểm tra kết nối');
       say('  4  Mở ứng dụng');
@@ -159,7 +159,11 @@ async function menu() {
       const client = ['connect', 'verify', 'disconnect'].includes(job) ? await which() : undefined;
       if (['connect', 'verify', 'disconnect'].includes(job) && !client) continue;
       if (job === 'uninstall' && !await ask('Gỡ ứng dụng và hai mục MCP của nó? Bản vẽ được giữ. (c = có, Enter = không) ')) continue;
-      await run(job, { client, ask });
+      const code = await run(job, { client, ask });
+      if (job === 'install' && code === 0) {
+        await run('mo', {});
+        say('Studio đang mở trong trình duyệt. Vào màn Kết nối, bấm Nối cạnh trợ lý bạn dùng. Không cần làm gì thêm ở cửa sổ này.');
+      }
     }
   } finally { lines.close(); }
 }

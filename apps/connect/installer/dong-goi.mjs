@@ -6,6 +6,7 @@
  *
  *   Hardware-AI-Studio-<id>/
  *     Cai-dat.cmd        cửa vào duy nhất
+ *     HUONG-DAN.txt      cách cài và nối, tiếng Việt
  *     phat-hanh.json     kênh, hai commit, mã băm, giấy phép, chữ ký, cách quay lại
  *     ung-dung/          nguyên thư mục đã dựng, không đổi một byte
  *     bo-cai/            đúng những tệp mã mà bộ cài nạp
@@ -48,6 +49,7 @@ for (const file of [...graph(join(import.meta.dirname, 'cai.mjs')), ...graph(joi
   copyFileSync(file, to);
 }
 writeFileSync(join(root, 'Cai-dat.cmd'), readFileSync(join(import.meta.dirname, 'Cai-dat.cmd'), 'utf8').replace(/\r?\n/g, '\r\n'));
+writeFileSync(join(root, 'HUONG-DAN.txt'), `\ufeff${readFileSync(join(import.meta.dirname, '../docs/HUONG-DAN.vi.md'), 'utf8').replace(/\r?\n/g, '\r\n')}`);
 
 const all = files(join(root, 'ung-dung'));
 const programs = all.filter((f) => /\.(exe|dll|node|wasm)$/.test(f) || /(^|\/)(cad3d-mcp|plate-studio|node)$/.test(f));

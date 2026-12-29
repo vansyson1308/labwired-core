@@ -8,9 +8,17 @@ Windows 10 or 11 x64; Codex, Claude Desktop, Codex CLI or Claude Code CLI, signe
 
 ## Install and connect
 
-Open the connect page, choose your app, read the prompt, then open the app or copy the prompt. You press Enter and approve each request yourself.
+1. Download the installer, compare its SHA-256 with the one you received through another channel, and unzip it into a new folder.
+2. Open `Cai-dat.cmd`, type 1 and press Enter. When Studio is installed it opens in your browser.
+3. Go to Kết nối (Connect) and press “Nối Codex” or “Nối Claude Desktop”. Review the two entries, then agree.
+4. Quit the AI app completely, open it again and start a new chat.
+5. In Studio, press “Bắt đầu thử” (Start the trial). You paste one sentence to your assistant and send it yourself; Studio checks the result and shows both 51 readings.
 
-With the package unzipped you can also do it yourself: double-click `Cai-dat.cmd` and use the menu (in Vietnamese), or run:
+No terminal, Git, Node or API key. Next time, open Studio from the Start menu. The app itself is in Vietnamese.
+
+The Connect screen has five levels: installed, configured, both servers respond, right store verified, trial run. Each has its own evidence. The last two are reached only when your own assistant has changed the trial draft in this store.
+
+If you prefer commands:
 
 | Task | Command | Notes |
 |---|---|---|
@@ -25,9 +33,9 @@ Codex does not need the `codex` command: the installer adds two entries to `conf
 
 For Chat in Claude Desktop, install Studio first, then add `Hardware-AI-Studio.mcpb`. The extension downloads and installs nothing; it finds the installed Studio, checks its hashes and only then opens it. If the two MCP entries are already there, the extension steps aside so no tool appears twice.
 
-## After connecting
+## If your assistant opens another store
 
-Quit the AI app completely, open it again, start a new session and paste the “Check” sentence from the page. Only that answer tells you whether it is connected. With Studio open, both `dataFolder` and `workbench.url` in the answer must match Studio’s Connect screen.
+Press “Trợ lý không thấy bản nháp” (the assistant cannot see the draft) on the Connect screen and follow the steps there. Do not ask for a new drawing. On Windows two different stores can show the same folder path, so only the trial draft can tell.
 
 ## Your data
 

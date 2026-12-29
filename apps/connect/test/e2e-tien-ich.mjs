@@ -19,6 +19,7 @@ const { args: [entry] } = JSON.parse(readFileSync(join(extension, 'manifest.json
 const program = entry.replace('${__dirname}', extension);
 const secret = 'khoa-gia-khong-duoc-chuyen-cho-may-chu';
 
+const mine = [];
 /** Client JSON-RPC thô: thấy đúng từng dòng trên stdout, kể cả dòng không phải giao thức. */
 class Raw {
   #next = 0;
@@ -28,6 +29,7 @@ class Raw {
   constructor(command, args, more = {}) {
     this.child = spawn(command, args, { cwd: p.user, env: { ...env, ANTHROPIC_API_KEY: secret, ...more }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     this.err = '';
+    mine.push(this);
     this.child.stderr.setEncoding('utf8').on('data', (t) => { this.err += t; });
     this.gone = new Promise((done) => { this.child.on('exit', done); });
     createInterface({ input: this.child.stdout }).on('line', (line) => {
@@ -54,7 +56,7 @@ const open = async (more) => { const c = new Raw(process.execPath, [program], mo
 const status = async (c) => (await c.call('studio_connection_status')).value;
 /** PID các tiến trình con đang sống của một tiến trình. */
 const childrenOf = (pid) => (windows
-  ? [...spawnSync('wmic', ['process', 'where', `ParentProcessId=${pid}`, 'get', 'ProcessId'], { encoding: 'utf8' }).stdout.matchAll(/\d+/g)].map(Number)
+  ? [...spawnSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | Where-Object Name -ne 'conhost.exe' | Select-Object -ExpandProperty ProcessId`], { encoding: 'utf8', windowsHide: true }).stdout.matchAll(/\d+/g)].map(Number)
   : readdirSync('/proc').filter((n) => /^\d+$/.test(n)).filter((n) => { try { return Number(/\) \S (\d+)/.exec(readFileSync(`/proc/${n}/stat`, 'utf8'))[1]) === pid; } catch { return false; } }).map(Number));
 
 try {
@@ -156,4 +158,8 @@ try {
   step('Bản đã cài khác một byte thì không mở');
   p.sameMachine();
   p.finish();
-} catch (error) { p.finish(error); }
+} catch (error) {
+  p.finish(error);
+  // Hỏng giữa chừng thì đóng nốt những gì phép thử đã mở; để sót một tiến trình con là lệnh này không bao giờ kết thúc.
+  for (const { child } of mine) { child.stdin.end(); setTimeout(() => child.exitCode ?? child.kill(), 4000).unref(); child.unref(); for (const s of [child.stdout, child.stderr]) s.unref?.(); }
+}

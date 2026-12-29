@@ -52,11 +52,19 @@ try {
   let links = 0;
   for (const lang of ['vi', 'en']) {
     for (const client of Object.keys(CLIENTS)) {
-      for (const [task, kinds] of Object.entries({ new: ['source'], have: ['connect'], check: ['check', 'tryout'], remove: ['disconnect'] })) {
+      for (const [task, kinds] of Object.entries({ new: [], source: ['source'], have: ['connect'], check: ['check', 'tryout'], remove: ['disconnect'] })) {
         await page.goto('about:blank');
-        await page.goto(`${sites.preview.url}${lang === 'en' ? 'en/' : ''}#${client}/${task}`);
+        await page.goto(`${sites.preview.url}${lang === 'en' ? 'en/' : ''}#${client}/${task === 'source' ? 'new' : task}`);
+        if (client === 'claude-chat') assert.equal(await page.locator('[data-way]').count(), 0);
+        else if (task === 'source') await page.locator('[data-way=source]').click();
+        if (['new', 'have'].includes(task)) {
+          // Đường ngắn không được đòi dòng lệnh, Git, Node hay khóa API.
+          const list = await page.locator('#panel ol').first().innerText();
+          assert.match(list, lang === 'vi' ? /màn Kết nối, bấm “Nối / : /press “Nối /);
+          assert.doesNotMatch(list, /\bgit\b|node|npm|PowerShell|terminal|dòng lệnh|API/i);
+        }
         const shown = await page.locator('#panel textarea').evaluateAll((a) => a.map((x) => x.value));
-        const own = client === 'claude-chat' && ['new', 'have'].includes(task) ? [] : kinds.map((k) => prompt(k, { lang, client, release }));
+        const own = client === 'claude-chat' && ['source', 'have'].includes(task) ? [] : kinds.map((k) => prompt(k, { lang, client, release }));
         assert.deepEqual(shown, own, `${lang}/${client}/${task}`);
         const hrefs = await page.locator('#panel a[data-open]').evaluateAll((a) => a.map((x) => x.getAttribute('href')));
         assert.deepEqual(hrefs, own.map((x) => openLink(client, x)).filter(Boolean));
@@ -68,26 +76,29 @@ try {
     }
   }
   assert.deepEqual(page.errors, []);
-  step(`40 màn theo client và ngôn ngữ, ${links} liên kết giải mã trùng từng ký tự`);
+  step(`50 màn theo client và ngôn ngữ, ${links} liên kết giải mã trùng từng ký tự`);
 
   // Bấm như người dùng, đo số lần bấm.
   page = await open('', { permissions: ['clipboard-read', 'clipboard-write'] });
-  await page.getByRole('button', { name: /^Mở trong Codex/ }).click();
+  await page.getByRole('button', { name: /^Dùng với Codex/ }).click();
+  await page.getByText('Chưa có gói công khai để tải').waitFor();
+  assert.equal(await page.locator('#panel a[href*=".zip"], #panel textarea').count(), 0);
+  await page.screenshot({ path: join(out, 'codex.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Nâng cao: dựng từ mã nguồn' }).click();
   await page.getByRole('link', { name: 'Mở trong Codex' }).click();
   assert.deepEqual(await page.evaluate(() => window.opened), [openLink('codex', prompt('source', { client: 'codex', release }))]);
-  report.measured.codex = { clicksOnPage: 2, pastes: 0 };
-  await page.getByRole('button', { name: /^Kết nối Claude Desktop/ }).click();
-  await page.getByRole('button', { name: /^Dùng tab Code để cài/ }).click();
+  report.measured.codexFromSource = { clicksOnPage: 3, pastes: 0 };
+  await page.getByRole('button', { name: /^Dùng với Claude Desktop/ }).click();
+  await page.getByRole('button', { name: /^Tab Code/ }).click();
+  await page.getByRole('button', { name: 'Nâng cao: dựng từ mã nguồn' }).click();
   await page.getByRole('button', { name: 'Sao chép hướng dẫn cài' }).click();
   await page.getByText('Đã sao chép.').waitFor();
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), prompt('source', { client: 'claude-code', release }));
-  report.measured['claude-code'] = { clicksOnPage: 3, pastes: 1 };
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText().then((x) => x.replaceAll('\r\n', '\n'))), prompt('source', { client: 'claude-code', release }));
+  report.measured.claudeCodeFromSource = { clicksOnPage: 4, pastes: 1 };
   await page.screenshot({ path: join(out, 'claude-code.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Từ gói cài' }).click();
-  await page.getByText('Chưa có gói cài đã kiểm').waitFor();
-  assert.equal(await page.locator('#panel textarea').count(), 0);
   await page.goBack();
-  await page.getByRole('button', { name: /^Dùng Chat với tiện ích/ }).click();
+  await page.getByRole('button', { name: /^Tab Chat/ }).click();
+  await page.getByText('Hoặc nối bằng tiện ích').click();
   await page.getByText('Chưa có liên kết tải').waitFor();
   assert.equal(await page.locator('#panel a[href*=".zip"], #panel a[href*=".mcpb"]').count(), 0);
   step('Bấm, sao chép, quay lại; chưa có gói thì không có liên kết tải');
@@ -105,7 +116,7 @@ try {
   for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement.dataset.client === 'codex-cli')); i += 1) await page.keyboard.press('Tab');
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none');
   await page.keyboard.press('Enter');
-  await page.locator('#panel textarea').waitFor();
+  await page.locator('#panel ol').first().waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'panel');
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.dataset.task), 'new');
@@ -157,7 +168,7 @@ try {
   page = await open('#codex/new', { kind: 'fixture' });
   assert.match(await page.locator('#banner').innerText(), /không có thật/);
   assert.ok((await page.locator('#prompt').inputValue()).includes('0123456789abcdef'.repeat(4)));
-  assert.equal(await page.locator('a[href*="goi-mau"], a[data-open]').count(), 0);
+  assert.equal(await page.locator('a[href*="goi-mau"], a[data-open], a.primary').count(), 0);
   step('Bản mẫu có nhãn, gói mẫu không tải được và không mở được vào trợ lý');
   report.status = 'passed';
 } catch (error) { console.log('HỎNG ', error); process.exitCode = 1; } finally {

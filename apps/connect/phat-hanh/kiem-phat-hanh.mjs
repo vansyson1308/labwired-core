@@ -115,8 +115,9 @@ export function inspectBundle(root, { source = null, key = null } = {}) {
     if (same(lab, at, readFileSync(join(app, path)))) count('labwired-core, trùng commit'); else strange.push(`ung-dung/${path}`);
   }
   for (const { path } of walk(join(root, 'bo-cai'))) if (!setup) count('bộ cài, chưa đối chiếu'); else if (same(setup, path, readFileSync(join(root, 'bo-cai', path)))) count('bộ cài, trùng commit'); else strange.push(`bo-cai/${path}`);
-  if (setup && !same(setup, 'apps/connect/installer/Cai-dat.cmd', readFileSync(join(root, 'Cai-dat.cmd')))) strange.push('Cai-dat.cmd');
-  const loose = walk(root).map((f) => f.path).filter((p) => !/^(ung-dung|bo-cai)\//.test(p) && !['Cai-dat.cmd', 'SHA256SUMS', 'phat-hanh.json', 'phat-hanh.json.sig', 'khoa-cong-khai.pem'].includes(p));
+  const front = { 'Cai-dat.cmd': 'apps/connect/installer/Cai-dat.cmd', 'HUONG-DAN.txt': 'apps/connect/docs/HUONG-DAN.vi.md' };
+  if (setup) for (const [name, at] of Object.entries(front)) if (existsSync(join(root, name)) && !same(setup, at, readFileSync(join(root, name)))) strange.push(name);
+  const loose = walk(root).map((f) => f.path).filter((p) => !/^(ung-dung|bo-cai)\//.test(p) && ![...Object.keys(front), 'SHA256SUMS', 'phat-hanh.json', 'phat-hanh.json.sig', 'khoa-cong-khai.pem'].includes(p));
   if (source) say([...strange, ...loose].map((p) => `không rõ nguồn: ${p}`), 'Mọi tệp mã trùng đúng commit đã khai'); else { open.push('Chưa đối chiếu mã với git: thêm --nguon'); say(loose.map((p) => `không rõ nguồn: ${p}`), 'Không có tệp lạ ở gốc gói'); }
   facts.origin = origin;
   return { ok, wrong, open, facts };

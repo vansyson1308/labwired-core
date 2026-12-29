@@ -8,9 +8,17 @@ Windows 10 hoặc 11 x64, một trong các ứng dụng Codex, Claude Desktop, C
 
 ## Cài và nối
 
-Mở trang kết nối, chọn ứng dụng, đọc lời nhắc rồi mở hoặc sao chép. Bạn tự bấm Enter và tự duyệt từng yêu cầu.
+1. Tải bộ cài, so mã SHA-256 với mã được đưa qua một kênh khác, giải nén vào một thư mục mới.
+2. Mở `Cai-dat.cmd`, gõ 1 rồi Enter. Cài xong, Studio tự mở trong trình duyệt.
+3. Vào màn Kết nối, bấm “Nối Codex” hoặc “Nối Claude Desktop”. Xem đúng hai mục sẽ thêm rồi bấm đồng ý.
+4. Thoát hẳn ứng dụng AI rồi mở lại, tạo một cuộc trò chuyện mới.
+5. Trong Studio, bấm “Bắt đầu thử”. Bạn chép một câu cho trợ lý và tự bấm gửi; Studio tự đối chiếu kết quả rồi cho xem hai lần đọc 51.
 
-Có gói cài đã giải nén thì cũng có thể tự làm: bấm đúp `Cai-dat.cmd` và chọn trong menu. Dùng bằng lệnh:
+Không cần dòng lệnh, Git, Node hay khóa API. Lần sau mở Studio từ menu Start.
+
+Màn Kết nối có năm mức: Đã cài, Đã cấu hình, Hai máy chủ phản hồi, Đúng kho đã được xác minh, Đã chạy thử. Mỗi mức có bằng chứng riêng. Hai mức cuối chỉ đạt khi chính trợ lý của bạn đã sửa đúng bản nháp thử trong kho này.
+
+Ai quen dòng lệnh thì dùng:
 
 | Việc | Lệnh | Ghi chú |
 |---|---|---|
@@ -25,9 +33,9 @@ Codex không cần có lệnh `codex`: bộ cài thêm hai mục vào `config.to
 
 Trong Chat của Claude Desktop, cài Studio trước, rồi thêm `Hardware-AI-Studio.mcpb`. Tiện ích này không tải hay cài gì; nó tìm Studio đã cài, so mã băm rồi mới mở. Đã nối bằng hai mục MCP thì tiện ích tự đứng ngoài để không có công cụ trùng.
 
-## Sau khi nối
+## Khi trợ lý mở nhầm kho
 
-Thoát hẳn ứng dụng AI rồi mở lại, phiên mới, dán câu “Kiểm tra” trên trang. Nối xong chưa chỉ câu trả lời đó mới cho biết. Khi Studio đang mở, cả `dataFolder` và `workbench.url` trong câu trả lời phải trùng màn Kết nối của Studio.
+Bấm “Trợ lý không thấy bản nháp” ở màn Kết nối và làm theo lời ở đó. Đừng nhờ trợ lý tạo bản vẽ mới. Cùng đường dẫn thư mục vẫn có thể là hai kho khác nhau trên Windows, nên chỉ bản nháp thử mới kết luận được.
 
 ## Dữ liệu
 
