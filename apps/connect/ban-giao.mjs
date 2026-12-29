@@ -62,7 +62,7 @@ if (v['bang-chung']) {
 if (v['qc-cu']) { mkdirSync(join(out, 'vong-truoc')); copyFileSync(resolve(v['qc-cu']), join(out, 'vong-truoc/CONNECT-01-QC-A.zip')); }
 // Adapter cho phép kiểm của agent CAD: lớp giữa và đúng những tệp nó cần, đứng riêng được.
 const REPO = resolve(HERE, '../..');
-for (const f of graph([join(HERE, 'test/lop-giua.mjs')])) { const to = join(out, 'adapter', relative(REPO, f)); mkdirSync(dirname(to), { recursive: true }); copyFileSync(f, to); }
+for (const f of graph(join(HERE, 'test/lop-giua.mjs'))) { const to = join(out, 'adapter', relative(REPO, f)); mkdirSync(dirname(to), { recursive: true }); copyFileSync(f, to); }
 writeFileSync(join(out, 'adapter/adapter.json'), `${JSON.stringify({ command: 'node', args: ['<thư mục này>/apps/connect/test/lop-giua.mjs', '{cad}', '--data-dir', '{data}'], prefix: '' }, null, 2)}\n`);
 execFileSync('git', ['-C', HERE, 'bundle', 'create', join(out, 'connect-02.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
 

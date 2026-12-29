@@ -71,6 +71,7 @@ await run('tien-ich', 'client MCP thử, đường claude-chat', 'MCP_SMOKE', 'e
 await run('lightdock', 'client MCP thử, đường codex và claude-chat', 'MCP_SMOKE', 'e2e-lightdock.mjs', [goi, ext, join(out, 'lightdock')]);
 await run('noi-trong-studio', 'client MCP thử, màn Kết nối, hai kho song sinh', 'MCP_SMOKE', 'e2e-noi.mjs', [goi, join(out, 'noi-trong-studio')]);
 await run('man-studio', 'màn Kết nối của Studio', 'TRANG', 'e2e-studio.mjs', [goi, join(out, 'man-studio')]);
+await run('tro-ngai', 'không', 'INSTALLED', 'e2e-tro-ngai.mjs', [goi, join(out, 'tro-ngai')]);
 await run('bo-cai', 'codex, claude-desktop, claude-cli', 'CONFIGURED', 'e2e-bo-cai.mjs', [goi, join(out, 'bo-cai'), ...(v.claude ? [resolve(v.claude)] : []), ...(v.claude && v.personal ? [resolve(v.personal)] : [])], { env: { PHAN: 'chinh' }, ...(!v.claude && { needs: ['BLOCKED', 'Cần --claude: thư mục có lệnh claude, không cần đăng nhập'] }) });
 await run('nang-cap', 'claude-desktop, codex', 'CONFIGURED', 'e2e-nang-cap.mjs', [goi, v.cu ? resolve(v.cu) : '', join(out, 'nang-cap')], { ...(!v.cu && { needs: ['BLOCKED', 'Cần --cu: một gói bản trước đã giải nén'] }) });
 await Promise.all([page, broken]);
