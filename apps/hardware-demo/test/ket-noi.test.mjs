@@ -11,6 +11,8 @@ import { describe, test } from 'node:test';
 import { compareStores, originOf, sameStore, sessionAt, storeOf } from '../cung-kho.mjs';
 import { Kit } from '../bo-cong-cu.mjs';
 import { Trial, differences, sameLights } from '../thu-ket-noi.mjs';
+import { workspace } from '../layout.mjs';
+import { Workshop } from '../workshop.mjs';
 
 const side = (more = {}) => ({ id: 'a'.repeat(16), folder: '/k', origin: 'http://127.0.0.1:7413', serves: false, ...more });
 const at = (run, place = 'a'.repeat(16)) => ({ run, place });
@@ -83,6 +85,22 @@ function bench() {
   return { root, kho, workshop, studio, edit, server, outputsOf, open: () => new Promise((ok) => { server.listen(0, '127.0.0.1', () => { workshop.url = `http://127.0.0.1:${server.address().port}/`; ok(); }); }), close: () => server.close() };
 }
 const bring = (b, t) => b.kho.traces.push({ id: 't-1', sha256: t.trace, samples: t.samples, outputs: t.outputs });
+
+test('đọc lại sau khi vừa ghi: không dùng chung lần đọc đã bắt đầu từ trước', async () => {
+  const begun = [];
+  const studio = { call: () => new Promise((_, no) => { begun.push(no); }) };
+  const w = new Workshop({ studio, place: workspace(mkdtempSync(join(tmpdir(), 'doc-lai-'))), verifier: '' });
+  const early = w.refresh();
+  assert.equal(await Promise.race([w.refresh(), 'đang chung']), 'đang chung');
+  assert.equal(begun.length, 1, 'Hai lần đọc thường thì gộp');
+  const fresh = w.refresh({ fresh: true });
+  begun[0](new Error('đóng'));
+  await early;
+  await new Promise((ok) => { setImmediate(ok); });
+  assert.equal(begun.length, 2, 'Lần đọc sau khi ghi phải bắt đầu sau khi ghi');
+  begun[1](new Error('đóng'));
+  await fresh;
+});
 
 describe('bản nháp thử', () => {
   const run = async (work) => { const b = bench(); await b.open(); try { await work(b, new Trial({ workshop: b.workshop, studio: b.studio, build: 'bản 1' })); } finally { b.close(); } };

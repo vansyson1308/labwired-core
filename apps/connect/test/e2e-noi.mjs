@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { shortcutFile } from '../installer/loi-tat.mjs';
 import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
 import { compareStores } from '../../hardware-demo/cung-kho.mjs';
@@ -195,7 +196,10 @@ try {
   await card.locator('[data-elsewhere]').click();
   await card.locator('[data-reconnect]').waitFor();
   assert.match(await level('desktop', 'Đúng kho đã được xác minh').innerText(), /đang mở kho khác/);
-  assert.equal((await api()).workshop.projects.length, 2, 'Nối nhầm kho không được sinh thêm bản vẽ');
+  // Đếm ở chính kho, không ở danh sách mà Studio đọc theo nhịp; rồi Studio phải hiện đúng danh sách đó.
+  const inStore = (await mine.call('cad_list_projects')).projects.map((x) => x.project).sort();
+  assert.deepEqual(inStore, [t.project, d.project].sort(), 'Nối nhầm kho không được sinh thêm bản vẽ');
+  await wait('Studio hiện đúng hai bản nháp', async () => isDeepStrictEqual((await api()).workshop.projects.map((x) => x.id).sort(), inStore), 10000);
   await page.screenshot({ path: join(out, '4-nham-kho.png'), fullPage: true });
   await other.close();
   lab = await open('that-lab', connect.servers.lab, 'claude-ai');
@@ -206,8 +210,9 @@ try {
   step('Kho song sinh cùng dữ liệu bị phát hiện, không sinh thêm bản vẽ; về đúng kho thì cùng bản nháp chạy tiếp');
 
   // 5. Đóng, mở lại bằng công cụ đã cài (lối tắt gọi đúng lệnh này). Cổng và phiên được phép đổi, nội dung thì không.
+  const last = (await mine.call('cad_list_projects')).projects.map((x) => [x.project, x.version]).sort();
+  const was = await wait('Studio đọc xong lần sửa cuối', async () => { const x = await api(); return isDeepStrictEqual(x.workshop.projects.map((y) => [y.id, y.version]).sort(), last) && x; }, 10000);
   await Promise.all(opened.splice(0).map((s) => s.close()));
-  const was = await api();
   await fetch(`${url()}/api/quit`, { method: 'POST', headers: { origin: url(), 'content-type': 'application/json' }, body: '{}' });
   await wait('ứng dụng tắt', () => !existsSync(join(base, 'dang-chay.json')));
   await page.goto('about:blank');

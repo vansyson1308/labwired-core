@@ -138,7 +138,7 @@ export class Trial extends EventEmitter {
       engineSha256: file.trace.engineSha256, elfSha256: file.trace.elfSha256, startedAt: new Date().toISOString(), changed: null, traced: null, wrong: '', done: null,
     };
     this.#save();
-    await workshop.refresh();
+    await workshop.refresh({ fresh: true });
   }
 
   /** Nhìn lại kho. Gọi lúc nào cũng được; các lần gọi chồng nhau gộp lại. */

@@ -138,7 +138,7 @@ export class Connect extends EventEmitter {
       const made = await importCopy({ store: from, project, url: this.workshop.url, run: this.workshop.run, imports: this.workshop.contract?.imports, cad: this.servers.cad.command, home: this.home });
       drawings.imports.push({ from: from.folder, project, as: made.project, at: new Date().toISOString() });
       drawings.save();
-      await this.workshop.refresh();
+      await this.workshop.refresh({ fresh: true });
       return made;
     });
   }

@@ -83,7 +83,9 @@ export class Workshop extends EventEmitter {
   #call(tool, args) { return this.studio.call('store', tool, args); }
 
   /** Đọc lại kho. Đọc hỏng thì giữ danh sách cũ nhưng nói rõ là cũ, và từ lúc nào. */
-  async refresh() {
+  async refresh({ fresh = false } = {}) {
+    // Vừa ghi xong thì lần đọc đang dở có thể bắt đầu từ trước lần ghi: chờ nó, rồi đọc lần mới.
+    if (fresh && this.#reading) await this.#reading;
     this.#reading ??= this.#read().catch((error) => { this.#set({ trouble: error.message }); }).finally(() => { this.#reading = null; });
     return this.#reading;
   }
