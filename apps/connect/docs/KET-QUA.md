@@ -65,7 +65,11 @@ Bộ cài trên Linux: cài lần đầu 8,7 giây, cài lại 1,4 giây, nối 
 
 ## CAD
 
-Ngày 2026-12-29 repo CAD không có nhánh hay thư mục `connect-handoff` nào, nên **B chưa xác nhận**. Kết quả trên là A tự kiểm với CAD `80f0cbc41947a3d4a204a39887176e4aa74f66c0`. Khi B chia sẻ, chạy:
+Ngày 2026-12-29 agent CAD nhắn rằng vẫn dùng commit `80f0cbc41947a3d4a204a39887176e4aa74f66c0`, không đổi chương trình, và gói `connect-handoff-v1.zip` (SHA-256 `db535210cbd10976b30100a1df8d32b29d92aebf62a36f592df1d050453a3250`) đã gửi chủ dự án. **Phía Lab chưa nhận được gói đó**, nên kết quả trên vẫn là A tự kiểm. Agent CAD cũng báo dãy LightDock thứ hai ra `[0,0,1,1,1,0,0]`.
+
+Một điểm agent CAD nêu đã được dựng lại ở đây bằng chương trình thật (`test/kho-trung-duong-dan.test.mjs`): hai kho khác nhau ở cùng đường dẫn trả cùng `dataFolder` và cùng `workspace.id`, chỉ khác `workbench.url`. Trang, Studio và hướng dẫn vì vậy bảo so cả địa chỉ. Chưa thử với MSIX thật.
+
+Khi có gói, chạy:
 
 ```bash
 node apps/connect/kiem-b.mjs ĐƯỜNG_DẪN/connect-handoff/v1 --goi GÓI_ĐÃ_GIẢI_NÉN --cad CLONE_CAD3D

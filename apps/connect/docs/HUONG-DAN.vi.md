@@ -27,7 +27,7 @@ Trong Chat của Claude Desktop, cài Studio trước, rồi thêm `Hardware-AI-
 
 ## Sau khi nối
 
-Thoát hẳn ứng dụng AI rồi mở lại, phiên mới, dán câu “Kiểm tra” trên trang. Nối xong chưa chỉ câu trả lời đó mới cho biết.
+Thoát hẳn ứng dụng AI rồi mở lại, phiên mới, dán câu “Kiểm tra” trên trang. Nối xong chưa chỉ câu trả lời đó mới cho biết. Khi Studio đang mở, cả `dataFolder` và `workbench.url` trong câu trả lời phải trùng màn Kết nối của Studio.
 
 ## Dữ liệu
 

@@ -27,7 +27,7 @@ For Chat in Claude Desktop, install Studio first, then add `Hardware-AI-Studio.m
 
 ## After connecting
 
-Quit the AI app completely, open it again, start a new session and paste the “Check” sentence from the page. Only that answer tells you whether it is connected.
+Quit the AI app completely, open it again, start a new session and paste the “Check” sentence from the page. Only that answer tells you whether it is connected. With Studio open, both `dataFolder` and `workbench.url` in the answer must match Studio’s Connect screen.
 
 ## Your data
 

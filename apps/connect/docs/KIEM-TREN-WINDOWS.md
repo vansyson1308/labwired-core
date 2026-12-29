@@ -19,8 +19,8 @@ Trên một tài khoản Windows chưa từng cài Studio. Bấm giờ từ lúc
 1. Mở trang bằng Edge, rồi lặp lại bằng Chrome. Chọn ứng dụng, đọc lời nhắc, bấm nút mở. Ghi: trình duyệt hỏi gì, ứng dụng có mở không, lời nhắc có đủ dấu và xuống dòng không, nó có **chờ bạn bấm Enter** không.
 2. Lặp lại khi ứng dụng đang tắt hẳn, và khi bạn bấm từ chối ở hộp hỏi của trình duyệt. Trang phải còn dùng được bằng nút sao chép.
 3. Bấm Enter, duyệt từng yêu cầu. Ghi số lần phải duyệt và mọi câu lỗi nguyên văn.
-4. Thoát hẳn ứng dụng, mở lại, phiên mới. Dán câu “Kiểm tra”. Đạt khi trợ lý gọi thật cả `lab_capabilities` và `cad_capabilities`, và thư mục kho trùng dòng “Kho thiết kế” ở màn Kết nối. Danh sách dự án không được dài thêm.
-5. Dán câu “Chạy thử”. Đạt khi có đúng một bản nháp mới, năm trạng thái là tắt, tắt, sáng, sáng, tắt, và trợ lý mở được mô hình 3D.
+4. Thoát hẳn ứng dụng, mở lại, phiên mới. Dán câu “Kiểm tra”. Đạt khi trợ lý gọi thật cả `lab_capabilities` và `cad_capabilities`, và khi Studio đang mở, `dataFolder` lẫn `workbench.url` trùng dòng “Kho thiết kế” và “Bàn làm việc CAD3D” ở màn Kết nối. Chỉ trùng thư mục hoặc `workspace.id` thì ghi FAIL: với bản `.msix`, hai kho khác nhau có thể mang cùng đường dẫn. Danh sách dự án không được dài thêm.
+5. Dán câu “Chạy thử”. Đạt khi có đúng một bản nháp mới **hiện trong Studio**, năm trạng thái là tắt, tắt, sáng, sáng, tắt, và trợ lý mở được mô hình 3D.
 6. Khởi động lại Windows, làm lại bước 4.
 7. Dùng mục “Ngắt”. Bản vẽ, ứng dụng và các kết nối khác phải còn.
 

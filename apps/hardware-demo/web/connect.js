@@ -116,9 +116,9 @@ export function show(state, view) {
   for (const name of Object.keys(CLIENTS)) paint($(name), [connect.commands[name], connect.clients[name], connect.writes[name], busy.includes(name)], () => client(name, connect));
   paint($('folders'), [workshop.folder, workshop.storeId, workshop.url, connect.servers], () => [
     h('h2', { textContent: 'Để so khi nghi nhầm kho' }),
-    h('p', { textContent: 'Hỏi client gọi cad_capabilities. dataFolder phải trùng dòng dưới. Chuyển thư mục cài thì kho không mất, nhưng phải gỡ và thêm lại cấu hình vì đường dẫn tới chương trình đã đổi.' }),
+    h('p', { textContent: 'Hỏi client gọi cad_capabilities. dataFolder và workbench.url phải trùng cả hai dòng dưới. Chỉ trùng thư mục hay mã kho thì chưa đủ: hai kho khác nhau ở cùng đường dẫn có cùng mã. Chuyển thư mục cài thì kho không mất, nhưng phải gỡ và thêm lại cấu hình vì đường dẫn tới chương trình đã đổi.' }),
     copyable('Kho thiết kế', workshop.folder),
-    workshop.storeId && copyable('Mã kho, workspace.id trong câu trả lời', workshop.storeId),
+    workshop.storeId && copyable('Mã kho, workspace.id trong câu trả lời, tính từ đường dẫn', workshop.storeId),
     CONNECT_PAGE && h('p', {}, h('a', { href: CONNECT_PAGE, target: '_blank', rel: 'noreferrer', textContent: 'Trang hướng dẫn kết nối' })),
     h('p', { className: 'hint', textContent: `Bàn làm việc CAD3D: ${workshop.url ?? 'chưa mở'}` }),
   ]);
