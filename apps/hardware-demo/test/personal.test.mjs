@@ -144,7 +144,7 @@ test('chép kho: đủ mọi tệp trong đường dẫn có dấu, và không a
   assert.equal(copyTree(from, to), 2);
   assert.deepEqual(readdirSync(to, { recursive: true }).sort(), readdirSync(from, { recursive: true }).sort());
   assert.equal(readFileSync(join(to, 'dự án', 'tấm.json'), 'utf8'), '{"tên":"Tấm"}');
-  for (const f of readdirSync(new URL('../personal/', import.meta.url))) assert.doesNotMatch(text(`../personal/${f}`).replace(/\/\*\*[\s\S]*?\*\//g, ''), /cpSync/);
+  for (const place of ['../personal/', '../../connect/installer/']) for (const f of readdirSync(new URL(place, import.meta.url), { recursive: true }).filter((n) => /js$/.test(n))) assert.doesNotMatch(text(`${place}${f}`).replace(/\/\*\*[\s\S]*?\*\//g, ''), /cpSync/);
 });
 
 test('tệp giữ chỗ của lần chạy CAD3D không thuộc về kho: không băm, không chép, không so', () => {
