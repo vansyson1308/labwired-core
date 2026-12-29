@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
+import { RUN_FILE } from '../../hardware-demo/layout.mjs';
 import { copyTree } from '../../hardware-demo/personal/place.mjs';
 
 const [fresh, old, out] = process.argv.slice(2).map((x) => resolve(x));
@@ -19,7 +20,7 @@ const { env, base, step, state } = p;
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const cad = join(base, 'workspaces/v1/cad');
 /** Bản vẽ và bằng chứng của kho, không tính tệp khóa và cổng của tiến trình đang chạy. */
-const drawings = () => readdirSync(cad, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !/\.(lock|port|key)$/.test(f.name) && !/^\.?(run|session)/.test(f.name)).map((f) => join(f.parentPath, f.name)).sort().map((f) => `${f.slice(cad.length)} ${sha(readFileSync(f))}`);
+const drawings = () => readdirSync(cad, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !/^app\.(lock|port|key)$/.test(f.name) && !RUN_FILE.test(f.name)).map((f) => join(f.parentPath, f.name)).sort().map((f) => `${f.slice(cad.length)} ${sha(readFileSync(f))}`);
 function cai(from, want, ...args) {
   const node = [join(from, 'ung-dung/app/node'), from].map((d) => join(d, windows ? 'node.exe' : 'node')).find((f) => existsSync(f));
   const r = windows
