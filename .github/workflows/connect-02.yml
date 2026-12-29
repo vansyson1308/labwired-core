@@ -8,7 +8,7 @@ name: connect-02
 on:
   push:
     branches: [feature/connect-02-windows-pilot]
-    paths: ["apps/connect/**", "apps/hardware-demo/**", "apps/machlab/mcp/**", ".github/workflows/connect-02.yml"]
+    paths: ["apps/connect/**", "apps/hardware-demo/**", "apps/machlab/mcp/**", ".github/workflows/connect-02.yml", "!apps/connect/docs/KET-QUA.md", "!apps/connect/docs/PROGRESS.md"] # hai tệp này ghi lại kết quả, không vào gói
   workflow_dispatch:
 
 permissions:
