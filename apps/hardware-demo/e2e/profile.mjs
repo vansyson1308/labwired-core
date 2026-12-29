@@ -33,13 +33,14 @@ export function profile({ out, bin, client: main }) {
   function nodeOnly() {
     const dir = join(out, 'node');
     mkdirSync(dir, { recursive: true });
-    for (const name of ['node', 'npm']) if (!existsSync(join(dir, name))) symlinkSync(realpathSync(join(dirname(process.execPath), name)), join(dir, name));
+    for (const name of ['node', 'npm']) if (!existsSync(join(dir, name)) && existsSync(join(dirname(process.execPath), name))) symlinkSync(realpathSync(join(dirname(process.execPath), name)), join(dir, name));
     return dir;
   }
   // Đúng những biến mà Windows cho mọi chương trình. Không có gì của máy chạy thử.
   const keep = Object.fromEntries(['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'ProgramW6432', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS', 'PATHEXT', ...(windows ? [] : ['CARGO_HOME', 'RUSTUP_HOME', 'HTTPS_PROXY', 'https_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'GIT_SSL_CAINFO', 'CARGO_HTTP_CAINFO'])].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-  const gitDir = dirname(windows ? execFileSync('where.exe', ['git.exe'], { encoding: 'utf8' }).split(/\r?\n/)[0] : '/usr/bin/git');
-  const system = windows ? [join(process.env.SystemRoot, 'System32'), process.env.SystemRoot, join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0'), gitDir] : ['/usr/bin', '/bin', join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin'), nodeOnly()];
+  // Máy không có Git vẫn thử được bộ cài từ gói; chỉ phép thử dựng từ mã nguồn mới cần nó.
+  const gitDir = windows ? (() => { try { return dirname(execFileSync('where.exe', ['git.exe'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split(/\r?\n/)[0]); } catch { return ''; } })() : '/usr/bin';
+  const system = windows ? [join(process.env.SystemRoot, 'System32'), process.env.SystemRoot, join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0'), gitDir].filter(Boolean) : ['/usr/bin', '/bin', join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin'), nodeOnly()];
   const env = {
     ...keep, PATH: [bin, ...system].join(windows ? ';' : ':'), HOME: user, USERPROFILE: user, LOCALAPPDATA: local, APPDATA: join(user, 'AppData', 'Roaming'), TEMP: temp, TMP: temp, TMPDIR: temp, CODEX_HOME: join(user, '.codex'),
     ...(windows ? {} : { CARGO_HOME: process.env.CARGO_HOME ?? join(homedir(), '.cargo'), RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(homedir(), '.rustup') }),

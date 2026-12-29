@@ -17,7 +17,7 @@ export function zipFolder(root, to, { under = '' } = {}) {
       const file = join(root, name);
       const data = readFileSync(file);
       const packed = deflateRawSync(data, { level: 9 });
-      const label = Buffer.from(under + name);
+      const label = Buffer.from(under ? `${under}/${name}` : name);
       const common = Buffer.alloc(26);
       common.writeUInt16LE(20, 0); common.writeUInt16LE(0x800, 2); common.writeUInt16LE(8, 4);
       common.writeUInt16LE(TIME, 6); common.writeUInt16LE(DATE, 8);
