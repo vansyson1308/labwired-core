@@ -8,7 +8,7 @@ where git >nul 2>nul || (echo Can Git: https://git-scm.com/download/win & goto s
 set /p HS_COMMIT=<"%~dp0commit.txt"
 if exist "%HS_W%\ma" (echo %HS_W%\ma da co. Doi ten hoac tu xoa thu muc do roi chay lai. & goto stop)
 mkdir "%HS_W%" 2>nul
-git clone --no-checkout --quiet https://github.com/vansyson1308/labwired-core "%HS_W%\ma" || goto stop
+git clone -c core.autocrlf=false --no-checkout --quiet https://github.com/vansyson1308/labwired-core "%HS_W%\ma" || goto stop
 git -C "%HS_W%\ma" fetch --quiet "%~dp0nguon.bundle" "+refs/heads/*:refs/bundle/*" || goto stop
 git -C "%HS_W%\ma" -c advice.detachedHead=false checkout --quiet --detach %HS_COMMIT% || goto stop
 if not exist "%HS_W%\node.zip" "%SystemRoot%\System32\curl.exe" -fL --proto =https -o "%HS_W%\node.zip" https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip || goto stop
