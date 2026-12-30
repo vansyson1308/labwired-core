@@ -37,6 +37,12 @@ For 80, 51, 20, 51, 80 the lamp is off, off, on, on, off. Samples 2 and 4 both r
 3. Propose the fix together with the change, for example `{"shell.width": 70, "mount.x": 9}`, so the user sees one complete proposal. Report the gaps CAD measured.
 4. After the user agrees and you apply it, play the light trace again. The lamp states must not change, because the enclosure does not affect the firmware.
 
+## If the project has moving parts
+
+The lamp has none. For any other project, when you report `cad_motion_scan` or `cad_motion_solve`: PASS means that the parts that were drawn do not run into each other and that the declared joints can be solved. It does not say that the parts are there which carry the motion. Before you call a mechanism working, look at every joint: is there a real part at that joint, and does it touch the part it is fixed to (`evaluation.pairs.near`)? If you have not checked this, say that the load path has not been checked.
+
+If the user stops a call right after it starts, call `cad_list_projects` before you try again: a very early stop can be missed and leave a draft behind.
+
 ## What to report
 
 Project name, version, the first 8 characters of `contentHash`, what was verified, and what was not. End with: figures for the board, plug, LED and sensor are illustrative until the user measures them.
