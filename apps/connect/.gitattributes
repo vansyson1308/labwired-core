@@ -1,3 +1,4 @@
 # Plugin và hồ sơ phải ra cùng từng byte dù dựng trên Windows hay Linux; git trên Windows hay đổi xuống dòng thành CRLF.
 plugins/** text=auto eol=lf
 submissions/** text=auto eol=lf
+docs/agent-view/** text=auto eol=lf

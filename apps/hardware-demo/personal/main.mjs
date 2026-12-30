@@ -19,7 +19,7 @@ import { atWork } from '../at-work.mjs';
 import { NAMES, ownerPrompt } from '../clients.mjs';
 import { Notes, configOf, installed, lastError, reportText, traceCheck } from '../diagnose.mjs';
 import { storeHash, workspace } from '../layout.mjs';
-import { check, inspect, LAUNCHER, needWritable, open, runsFrom, running, quit, smoke } from './app.mjs';
+import { cadOf, check, inspect, LAUNCHER, needWritable, open, runsFrom, running, quit, smoke } from './app.mjs';
 import { clientOf as makeClient, conflicts } from './client.mjs';
 import { CodexFile } from './codex-file.mjs';
 import { Place, Stop, copyTree, programs, sameTree, windows } from './place.mjs';
@@ -512,13 +512,13 @@ async function doctor(name, asked) {
   say('Dữ liệu và cổng');
   row('OK', `${data}${existsSync(join(data, 'workspaces')) ? ', đã có kho thiết kế, sẽ được giữ' : ', chưa có gì'}`);
   const app = await running(data);
-  row('OK', app ? `Ứng dụng đang mở tại ${app.url}, từ ${app.state.connect.servers.cad.command}` : 'Ứng dụng chưa mở. Cổng do Windows cấp mỗi lần mở, chỉ ở 127.0.0.1, nên không giành cổng với chương trình khác');
+  row('OK', app ? `Ứng dụng đang mở tại ${app.url}, từ ${cadOf(app)}` : 'Ứng dụng chưa mở. Cổng do Windows cấp mỗi lần mở, chỉ ở 127.0.0.1, nên không giành cổng với chương trình khác');
   if (found) {
     say(`Cấu hình MCP của ${LABEL[name]}, sẽ làm khi Setup hoặc Connect`);
     const servers = v ? await serversOf(v.root, data) : { cad: { command: '', args: [] }, lab: { command: '', args: [] } };
     const seen = await client.look(servers, owned(state, name));
     for (const [k, s] of Object.entries(seen)) {
-      const will = { none: 'chưa có, sẽ thêm', same: 'đã đúng, không ghi lại', ours: 'của ứng dụng nhưng trỏ bản khác, sẽ thay' }[s.status];
+      const will = { none: 'chưa có, sẽ thêm', same: 'đã đúng, không ghi lại', ours: s.bare ? 'của bản cũ, câu trả lời còn mang đường dẫn máy này; sẽ thay khi bạn đồng ý Setup hoặc Connect' : 'của ứng dụng nhưng trỏ bản khác, sẽ thay' }[s.status];
       if (will) row('OK', `${NAMES[k]}: ${will}`); else for (const c of conflicts(name, { [k]: s })) row('THIẾU', `${c}. Sẽ không ghi đè`);
     }
   }

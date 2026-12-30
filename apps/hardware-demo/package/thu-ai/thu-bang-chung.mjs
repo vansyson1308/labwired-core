@@ -18,7 +18,7 @@ const app = resolve(values.app ?? join(import.meta.dirname, '../Hardware-Studio-
 const code = join(app, 'app/lab/apps');
 const { readApproval, readContract, readOrigins } = await import(pathToFileURL(join(code, 'hardware-demo/contract.mjs')));
 const { FIGURES } = await import(pathToFileURL(join(code, 'hardware-demo/workshop.mjs')));
-const { servers, studioProgram, workspace } = await import(pathToFileURL(join(code, 'hardware-demo/layout.mjs')));
+const { natives, studioProgram, workspace } = await import(pathToFileURL(join(code, 'hardware-demo/layout.mjs')));
 const { Session } = await import(pathToFileURL(join(code, 'machlab/mcp/integration/session.mjs')));
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
@@ -42,7 +42,7 @@ export function toolCalls(jsonl) {
   return calls;
 }
 
-const { cad } = servers();
+const { cad } = natives();
 const place = workspace();
 const temp = mkdtempSync(join(tmpdir(), 'bang-chung-'));
 const session = new Session('bang-chung', { ...cad, cwd: temp }, { log: join(temp, 'mcp.txt'), timeoutMs: 30000, name: 'thu-bang-chung' });

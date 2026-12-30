@@ -3,16 +3,16 @@
 // so những gì chúng nói với ứng dụng. Đây là kiểm lệnh và kho; nó không nói gì về việc
 // Claude Code hay Codex đã được cấu hình.
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Session } from '../machlab/mcp/integration/session.mjs';
 import { compareStores } from './cung-kho.mjs';
+import { onFolder } from './layout.mjs';
 import { DESIGN_TOOLS, saidBy } from './studio.mjs';
 
 const LAB_TOOLS = ['lab_export_segment_trace', 'lab_verify_segment_trace', 'lab_export_trace', 'lab_verify_trace'];
 const TRACE_TOOLS = ['cad_create_digit', 'cad_import_segment_trace', 'cad_digit_frame'];
 const DIGITS = [8, 0, 8, 6, 1, 9];
-const same = (a, b) => (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
 const need = (ok, say) => { if (!ok) throw new Error(say); };
 
 /**
@@ -54,11 +54,11 @@ export async function selfTest({ servers, folder, home, mine, projects, onStep =
     if (cadUp) {
       await step('Đúng kho của ứng dụng', async () => {
         const can = await cad.call('cad_capabilities');
-        need(same(can.dataFolder, folder), `Nhầm kho: client thấy ${can.dataFolder}, ứng dụng dùng ${folder}.`);
+        need(!JSON.stringify(can).includes(JSON.stringify(folder).slice(1, -1)), 'Lệnh đưa cho client trả nguyên đường dẫn của máy này; lớp che không chạy.');
         const found = await compareStores(mine, () => cad.call('cad_capabilities'));
         need(found.verdict === 'same', `${found.verdict === 'unknown' ? 'Chưa xác minh được cùng kho. ' : ''}${found.say}`);
         need(can.segmentTrace?.version === 1 && can.lightTrace?.version === 1, 'Lệch phiên bản: CAD3D không nhận hợp đồng tín hiệu phiên bản 1.');
-        return `${can.dataFolder}. ${found.say}`;
+        return `Mã kho ${can.workspace.id}. ${found.say}`;
       });
       await step('Cùng dự án, cùng phiên bản, cùng mã nội dung', async () => {
         const seen = (await cad.call('cad_list_projects')).projects;
@@ -88,7 +88,7 @@ export async function selfTest({ servers, folder, home, mine, projects, onStep =
     }
     if (cadUp && file) {
       await step('Tín hiệu đi từ Mạch Lab sang CAD3D (trong kho thử riêng)', async () => {
-        const trial = await start('kho-thu', { command: servers.cad.command, args: ['--data-dir', join(here, 'cad')] }, TRACE_TOOLS);
+        const trial = await start('kho-thu', onFolder(servers.cad, join(here, 'cad')), TRACE_TOOLS);
         const digit = await trial.call('cad_create_digit', { name: 'Tự kiểm' });
         const kept = await trial.call('cad_import_segment_trace', { json: file.text, sha256: file.sha256 });
         for (const [i, mask] of file.trace.masks.entries()) {

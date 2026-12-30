@@ -43,7 +43,8 @@ copyFileSync(image, join(forAi, drawing.tep));
 
 const env = { ...process.env, HARDWARE_STUDIO_DATA: store };
 const servers = layout.servers({ cad: values.cad, env });
-if (!servers.cad.command || !existsSync(servers.cad.command)) fail('Không thấy cad3d-mcp trong gói. Chạy từ mã nguồn thì thêm --cad.');
+const native = layout.natives({ cad: values.cad, env });
+if (!native.cad.command || !existsSync(native.cad.command)) fail('Không thấy cad3d-mcp trong gói. Chạy từ mã nguồn thì thêm --cad.');
 mkdirSync(layout.workspace(env).cad, { recursive: true });
 const manifest = existsSync(join(root, 'release-manifest.json')) ? readJson(join(root, 'release-manifest.json')) : null;
 const file = join(run, 'luot.json');
@@ -51,7 +52,7 @@ writeJson(file, {
   schema: 'hardware-studio.ai-run', version: 1, id, loai: values.client === 'sdk' ? 'sdk' : 'ai', client: values.client, anh: values.anh, anhSha256: drawing.sha256, lan: Number(values.lan), kieu: values.kieu, tao: new Date().toISOString(),
   build: manifest ? { labwired: manifest.labwired.sha, cad3d: manifest.cad3d.sha, id: manifest.build.id, sums: sha256(readFileSync(join(root, 'SHA256SUMS'))) } : { labwired: 'ma-nguon', cad3d: 'khong-ro', id: 'ma-nguon', sums: null },
   may: { he: process.platform, ban: release(), cpu: cpus()[0]?.model.trim() ?? '', loi: cpus().length, ramGb: Math.round(totalmem() / 2 ** 30) },
-  servers, cad: servers.cad.command,
+  servers, native, cad: native.cad.command,
 });
 writeJson(join(run, 'nguoi-ghi.json'), { model: null, suyLuan: null, token: null, nguonToken: null, chiPhi: null, nguonChiPhi: null, neuDungCap: null, hoiDungSo: null, ghiChu: '' });
 

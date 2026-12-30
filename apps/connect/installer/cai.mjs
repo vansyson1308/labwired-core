@@ -108,7 +108,7 @@ async function look(name) {
   const { servers } = await check(current.root, ['lenh'], place.data());
   const seen = await client.look(servers, { roots: [place.versions, ...[current, previous].filter(Boolean).map((v) => v.root)], entries: clients[name] });
   // `ours` là mục của chính ứng dụng nhưng trỏ bản khác: bấm Nối sẽ sửa. `foreign` là của người khác: không đụng.
-  return { installed: true, ...(version && { version, tried: TRIED[name] }), ...(client.byFile && { byFile: true }), servers: Object.fromEntries(Object.entries(seen).map(([k, s]) => [k, { status: { foreign: 'other' }[s.status] ?? s.status, ...(s.status === 'foreign' && { command: s.command, args: '', enabled: s.enabled }) }])) };
+  return { installed: true, ...(version && { version, tried: TRIED[name] }), ...(client.byFile && { byFile: true }), servers: Object.fromEntries(Object.entries(seen).map(([k, s]) => [k, { status: { foreign: 'other' }[s.status] ?? s.status, ...(s.bare && { bare: true }), ...(s.status === 'foreign' && { command: s.command, args: '', enabled: s.enabled }) }])) };
 }
 
 /** Bật cho plugin: chỉ khi người dùng chọn. Ứng dụng đang mở chỉ thấy Path mới sau khi mở lại. */

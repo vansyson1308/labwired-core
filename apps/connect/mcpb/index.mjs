@@ -5,6 +5,9 @@
 // mở hai máy chủ thật bằng đúng hai lệnh mà bản đó đưa ra, rồi chuyển lời gọi theo tên công cụ. Tên, mô tả
 // và khuôn dữ liệu của công cụ giữ nguyên. Kết quả có thêm _meta nói máy chủ nào đã trả lời.
 //
+// Câu trả lời đi qua hsa.agent-view.v1 (agent-view.mjs) trước khi tới ứng dụng AI: đường dẫn do máy này tự ghi ra được
+// thay bằng nhãn, mọi thứ khác giữ nguyên.
+//
 // Đã nối bằng hai mục hardware-studio-* trong Claude Desktop thì không mở lần thứ hai: cùng một công cụ hiện
 // hai lần chỉ làm trợ lý gọi nhầm. Khi đó, và khi chưa cài, chỉ còn công cụ báo tình trạng.
 //
@@ -17,7 +20,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
+import { AgentView, CONTRACT, lines } from '../../hardware-demo/agent-view.mjs';
 import { NAMES } from '../../hardware-demo/clients.mjs';
 import { DESKTOP_FILE, desktopEntry, desktopFiles, readDesktop } from '../../hardware-demo/desktop.mjs';
 import { check, inspect } from '../../hardware-demo/personal/app.mjs';
@@ -30,8 +33,10 @@ export const SOURCE = 'hardware-studio/server';
 const ROUTES = { claude: 'claude', antigravity: null, openai: 'codex' };
 const MAX_STARTS = 3;
 const LABEL = { cad: 'CAD3D', lab: 'Mạch Lab' };
-const note = (text) => process.stderr.write(`hardware-ai-studio: ${text}\n`);
-const saidBy = (error) => String(error?.message ?? error).split('\n')[0].slice(0, 400);
+/** Trước khi biết bản đã cài thì chỉ che được đường dẫn nói chung. Ứng dụng AI hay lưu stderr vào nhật ký của nó. */
+let view = new AgentView({});
+const note = (text) => process.stderr.write(`hardware-ai-studio: ${view.diagnostic(text)}\n`);
+const saidBy = (error) => view.diagnostic(String(error?.message ?? error).split('\n')[0]).slice(0, 400);
 
 /** Đúng những biến hệ thống cần để chạy. Không chuyển cả môi trường của Claude Desktop, trong đó có thể có khóa. */
 function childEnv(data) {
@@ -69,8 +74,8 @@ class Server {
     child.on('error', (error) => gone(error.code ?? 'không mở được'));
     child.on('exit', (code, signal) => gone(signal ?? `mã ${code}`));
     child.stdin.on('error', () => {}); // máy chủ đã tắt: 'exit' lo phần còn lại
-    createInterface({ input: child.stderr }).on('line', (line) => note(`${this.key}: ${line.slice(0, 500)}`));
-    createInterface({ input: child.stdout }).on('line', (line) => this.#read(line));
+    lines(child.stderr, (line) => note(`${this.key}: ${line}`.slice(0, 2000)));
+    lines(child.stdout, (line) => { if (line.trim()) this.#read(line); });
     const init = await this.ask('initialize', { ...this.hello, capabilities: {} });
     this.send({ method: 'notifications/initialized' });
     const tools = [];
@@ -85,7 +90,10 @@ class Server {
 
   #read(line) {
     let m;
-    try { m = JSON.parse(line); } catch { note(`${this.key}: dòng không phải JSON-RPC, bỏ qua`); return; }
+    try {
+      m = JSON.parse(line);
+      m = JSON.parse(view.line(line, m.method === undefined ? this.#waiting.get(m.id)?.call : null));
+    } catch { note(`${this.key}: dòng không phải JSON-RPC, bỏ qua`); return; }
     if (m.method === undefined) {
       const wait = this.#waiting.get(m.id);
       this.#waiting.delete(m.id);
@@ -101,7 +109,7 @@ class Server {
     onId?.(id);
     return new Promise((done, failed) => {
       if (!this.#child) { failed(new Error(`${LABEL[this.key]} chưa mở.`)); return; }
-      this.#waiting.set(id, { done, failed });
+      this.#waiting.set(id, { done, failed, call: method === 'tools/call' ? params : null });
       this.send({ id, method, params });
     });
   }
@@ -131,9 +139,11 @@ async function findStudio(env = process.env) {
   if (!current) throw Object.assign(new Error('Chưa cài Hardware AI Studio cho tài khoản này. Cửa nối không tự tải ứng dụng. Chạy bộ cài Hardware AI Studio, rồi hỏi lại tình trạng kết nối. / Hardware AI Studio is not installed for this account. This connection never downloads it. Run the Studio installer, then ask for the connection status again.'), { code: 'NOT_INSTALLED' });
   const v = await inspect(current.root, receipts).catch((error) => { throw Object.assign(error, { code: 'DAMAGED' }); });
   const data = place.data();
-  const { servers } = await check(v.root, ['lenh'], data);
+  // `servers` là lệnh cho ứng dụng AI, có thể đã qua relay.mjs; cửa này tự che nên mở thẳng hai máy chủ gốc.
+  const { servers: forClients, native, folder } = await check(v.root, ['lenh'], data);
+  const servers = native ?? forClients;
   for (const k of ['cad', 'lab']) if (!resolve(servers[k].command).startsWith(resolve(v.root))) throw Object.assign(new Error('Lệnh của máy chủ nằm ngoài bản đã cài.'), { code: 'DAMAGED' });
-  return { v, data, servers };
+  return { v, data, servers, folder };
 }
 
 /** Các mục Personal Connect đang có trong Claude Desktop. Tệp không đọc được thì coi như không biết, và nói ra. */
@@ -221,6 +231,7 @@ export class Gateway {
       return;
     }
     let studio;
+    if (!this.given) view = new AgentView({ app: new Place(this.env).home });
     try { studio = this.given ?? await findStudio(this.env); } catch (error) { this.state = { status: error.code === 'NOT_INSTALLED' ? 'not-installed' : 'blocked', say: saidBy(error) }; return; }
     if (!this.given) {
       this.slip ??= new Slip(new Place(this.env).home);
@@ -231,6 +242,7 @@ export class Gateway {
         return;
       }
     }
+    view = new AgentView({ workspace: studio.folder, app: studio.v.root });
     const env = childEnv(studio.data);
     this.#owner.clear();
     this.#tools = [];
@@ -273,7 +285,7 @@ export class Gateway {
     const before = this.#tools.length;
     if (!['ready', 'partial'].includes(this.state.status)) await this.connect();
     if (this.#tools.length !== before) this.send({ method: 'notifications/tools/list_changed' });
-    const said = { extension: this.version, route: this.route ?? 'mcpb', ...this.state };
+    const said = { extension: this.version, route: this.route ?? 'mcpb', view: CONTRACT.id, ...this.state };
     return { content: [{ type: 'text', text: JSON.stringify(said) }], isError: false };
   }
 
@@ -324,12 +336,13 @@ export function serve(options) {
   let leaving = false;
   const leave = async () => { if (leaving) return; leaving = true; await gate.close(); process.exit(0); };
   process.stdout.on('error', leave);
-  createInterface({ input: process.stdin }).on('line', (line) => {
+  lines(process.stdin, (line) => {
     if (!line.trim()) return;
     let m;
     try { m = JSON.parse(line); } catch { gate.send({ id: null, error: { code: -32700, message: 'Không phải JSON' } }); return; }
     gate.read(m).catch((error) => note(saidBy(error)));
-  }).on('close', leave);
+  });
+  process.stdin.on('close', leave).on('end', leave);
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, leave);
 }
 

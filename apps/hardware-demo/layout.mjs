@@ -39,7 +39,6 @@ export function workspace(env = process.env) {
   return { root, cad: join(root, 'cad'), drawings: join(root, 'ban-ve'), links: join(root, 'lien-ket.json'), evidence: join(root, 'kiem-ho-so.json'), traces: join(root, 'trace-goc') };
 }
 
-/** Đúng hai lệnh mà ứng dụng tự chạy và cũng là hai lệnh đưa cho client ngoài. */
 /**
  * CAD3D giữ khóa một tệp rỗng tên này suốt mỗi lần chạy, để lần sau biết lần trước đã dừng hẳn. Nó
  * nói về một tiến trình chứ không về dự án, và Windows không cho ai đọc nó khi tiến trình còn sống.
@@ -54,10 +53,20 @@ export function storeHash(folder = workspace().cad) {
   return { sha256: hash.digest('hex'), count: names.length };
 }
 
-export const servers = ({ cad, env } = {}) => ({
+/** Hai máy chủ gốc, giao thức và câu trả lời nguyên bản. Chỉ ứng dụng và cửa nối của nó tự mở. */
+export const natives = ({ cad, env } = {}) => ({
   cad: { command: cadProgram(cad), args: ['--data-dir', workspace(env).cad] },
   lab: { command: process.execPath, args: [LAB_SERVER] },
 });
+
+const RELAY = join(import.meta.dirname, 'relay.mjs');
+/** Hai lệnh đưa cho ứng dụng AI: cũng hai máy chủ đó, sau lớp hsa.agent-view.v1 của relay.mjs. */
+export const servers = ({ cad, env } = {}) => ({
+  cad: { command: process.execPath, args: [RELAY, 'cad', '--data-dir', workspace(env).cad, ...(cad && !packageRoot ? ['--cad', cadProgram(cad)] : [])] },
+  lab: { command: process.execPath, args: [RELAY, 'lab'] },
+});
+/** Cùng lệnh CAD đó trên một kho khác. */
+export const onFolder = ({ command, args }, folder) => ({ command, args: args.map((a, i) => (args[i - 1] === '--data-dir' ? folder : a)) });
 export const studioProgram = (cad) => join(dirname(cadProgram(cad)), `plate-studio${EXE}`);
 
 export const manifest = () => (packageRoot ? JSON.parse(readFileSync(join(packageRoot, 'release-manifest.json'), 'utf8')) : null);

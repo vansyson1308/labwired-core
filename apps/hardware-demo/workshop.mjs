@@ -66,7 +66,7 @@ export class Workshop extends EventEmitter {
 
   get state() {
     return {
-      folder: this.place.cad, storeId: this.storeId ?? null, exportsFolder: this.exports, url: this.url, line: this.line, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
+      folder: this.place.cad, storeId: this.storeId ?? null, exportsFolder: this.exports, url: this.url, run: this.run ?? null, line: this.line, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
       parametric: this.parametric && { ...this.parametric, say: this.parametric.missing.map((k) => NEEDED_PARAMETRIC[k]) },
       homing: HOMING,
       motion: this.motion && { ...this.motion, say: this.motion.missing.map((k) => NEEDED_MOTION[k]) },

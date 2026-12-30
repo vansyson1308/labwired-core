@@ -77,7 +77,9 @@ export async function running(data) {
 }
 /** Ứng dụng đã đọc xong kho lần đầu, hoặc đã nói vì sao không đọc được. Kho càng nhiều dự án càng lâu. */
 const hasRead = ({ state: { workshop } }) => !workshop || workshop.readAt !== null || Boolean(workshop.trouble);
-export const runsFrom = (app, root) => plain(app.state.connect.servers.cad.command) === plain(programs(root).cad);
+/** Bản trước 04 chỉ có `servers`, và khi đó hai lệnh ấy là máy chủ gốc. */
+export const cadOf = (app) => (app.state.connect.native ?? app.state.connect.servers).cad.command;
+export const runsFrom = (app, root) => plain(cadOf(app)) === plain(programs(root).cad);
 
 /** Tắt bằng đúng nút Tắt của ứng dụng. */
 export async function quit(app, data) {

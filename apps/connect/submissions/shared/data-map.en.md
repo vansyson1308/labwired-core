@@ -11,7 +11,7 @@ What Studio and the plugin handle, where it stays, and what leaves the computer.
 | What the user types to the assistant | The assistant app | **Yes, to the assistant's provider.** Studio does not see it, except the arguments of the tools it receives |
 | Local address and run id of the open Studio page | Returned by `cad_capabilities`, so that the assistant can point the user to the same window | Yes, as part of that tool result. It is a loopback address and is useless from another computer |
 | Browser page key of the Studio window | Files `app.key`, `app.port`, `app.lock` in the store | No. No tool returns the key |
-| Folder of the CAD store | `cad_capabilities` returns it as `dataFolder` | **Yes, as part of that tool result.** It normally contains the Windows account name |
+| Folder of the CAD store, export folder, folder of the app | Shown in Studio on this computer | No, not by the app itself. Before a result reaches the assistant app, these paths are replaced by the labels `<workspace>`, `<exports>` and `<app>` (rules: `hsa.agent-view.v1`). A path that the user types, or puts in the name or the notes of a project, is content and is passed on unchanged |
 | Install logs | `%LOCALAPPDATA%\HardwareStudioAI\nhat-ky-cai` | No |
 | Connection slip: time, route, assistant name | `%LOCALAPPDATA%\HardwareStudioAI\cua-noi`, removed when the connection closes | No |
 | Telemetry, crash reports, usage statistics | None exist | No |
@@ -19,4 +19,4 @@ What Studio and the plugin handle, where it stays, and what leaves the computer.
 
 Studio listens only on the loopback address `127.0.0.1`. It has no account system, no update check and no download step after installation.
 
-**Open point for the owner:** `dataFolder` lets the assistant tell the user where the drawings are, but it carries the Windows account name to the assistant's provider. Removing it is a change in the CAD program, which belongs to the CAD agent. Until that is decided, the privacy text says so plainly.
+This covers the plugins, the `.mcpb` extension and the direct entries that Studio adds from version 0.1.0 of the CONNECT-04 line. A direct entry added by an older build still starts the CAD server without this step; Studio marks it and offers to replace it.

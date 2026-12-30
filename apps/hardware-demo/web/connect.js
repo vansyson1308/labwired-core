@@ -106,11 +106,12 @@ export function show(state, view) {
     test && test.ok !== null && h('p', { id: 'test-result', className: test.ok ? 'good' : 'bad', textContent: test.ok ? `MCP tự kiểm OK lúc ${when(test.at)}. Việc còn lại là thêm vào client.` : 'Tự kiểm chưa đạt. Sửa bước hỏng ở trên trước khi thêm vào client.' }),
   ]);
   for (const name of Object.keys(CLIENTS)) paint($(name), [connect.commands[name], connect.clients[name], connect.writes[name], connect.trials[name], connect.joined[name], connect.canJoin, busy.includes(name), test, state.parts.store.status, state.parts.lab.status, workshop.url, asks()], () => client(name, state, redraw));
-  paint($('folders'), [workshop.folder, workshop.storeId, workshop.url, connect.servers], () => [
+  paint($('folders'), [workshop.folder, workshop.storeId, workshop.run, workshop.url, connect.servers], () => [
     h('h2', { textContent: 'Để so khi nghi nhầm kho' }),
-    h('p', { textContent: 'Hỏi client gọi cad_capabilities. dataFolder và workbench.url phải trùng cả hai dòng dưới. Chỉ trùng thư mục hay mã kho thì chưa đủ: hai kho khác nhau ở cùng đường dẫn có cùng mã. Chuyển thư mục cài thì kho không mất, nhưng phải gỡ và thêm lại cấu hình vì đường dẫn tới chương trình đã đổi.' }),
+    h('p', { textContent: 'Hỏi client gọi cad_capabilities. workspace.id và workbench.run phải trùng mã kho và mã phiên dưới đây. Chỉ trùng mã kho thì chưa đủ: hai kho khác nhau ở cùng đường dẫn có cùng mã. Đường dẫn chỉ hiện ở đây, trợ lý nhận nhãn <workspace> thay cho nó, nên không cần chép đường dẫn vào cuộc trò chuyện. Chuyển thư mục cài thì kho không mất, nhưng phải gỡ và thêm lại cấu hình vì đường dẫn tới chương trình đã đổi.' }),
     copyable('Kho thiết kế', workshop.folder),
     workshop.storeId && copyable('Mã kho, workspace.id trong câu trả lời, tính từ đường dẫn', workshop.storeId),
+    workshop.run && copyable('Mã phiên, workbench.run trong câu trả lời, đổi mỗi lần mở', workshop.run),
     CONNECT_PAGE && h('p', {}, h('a', { href: CONNECT_PAGE, target: '_blank', rel: 'noreferrer', textContent: 'Trang hướng dẫn kết nối' })),
     h('p', { className: 'hint', textContent: `Bàn làm việc CAD3D: ${workshop.url ?? 'chưa mở'}` }),
   ]);

@@ -80,7 +80,8 @@ await trial(async () => {
   assert.ok(cad.command.startsWith(root), 'Client phải chạy chương trình trong gói, không phải bản dựng nào khác');
   await connect(cad);
   const can = await one.call('cad_capabilities');
-  assert.equal(can.dataFolder, folder);
+  assert.equal(can.dataFolder, '<workspace>');
+  assert.equal(can.workspace.id, (await stateOf(app.port)).workshop.storeId);
   const kind = can.projectKinds.find((k) => k.schema === 'hsa.parametric-model/v1');
   for (const tool of ['cad_create_model', 'cad_propose', 'cad_apply', 'cad_preview', 'cad_compare', 'cad_save_revision', 'cad_export_verified']) assert.ok(one.tools.includes(tool), tool);
   report.capability = { tools: one.tools.length, kind: kind.kind, operators: Object.keys(kind.operators), limits: kind.limits, notOffered: Object.keys(kind.notOffered) };
@@ -153,7 +154,7 @@ await trial(async () => {
   await download.saveAs(join(shapes, 'gia-do-R1.zip'));
   const zip1 = readFileSync(join(shapes, 'gia-do-R1.zip'));
   o = await one.call('cad_open', { project: id });
-  const first = { contentHash: o.revisions[0].contentHash, zip: sha256(zip1), file: join(can.exportsFolder, o.exports[0].fileName) };
+  const first = { contentHash: o.revisions[0].contentHash, zip: sha256(zip1), file: join(folder, 'exports', o.exports[0].fileName) };
   assert.equal(o.exports[0].packageSha256, first.zip);
   hand('gia-do-R1', zip1, ...standJob(r1));
   // Trang có link tải ngay khi gói đã ghi vào kho; kết quả kiểm gói đó tới sau một nhịp.

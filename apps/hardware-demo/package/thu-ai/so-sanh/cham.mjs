@@ -21,7 +21,7 @@ const LOCKED_OUT = ['approval_required', 'stale_approval'];
 /** Dữ kiện lấy từ kho thử: bản nháp, từng mốc, từng gói. */
 export async function readStore({ Session, contract, layout }, run, project) {
   const temp = mkdtempSync(join(tmpdir(), 'cham-'));
-  const session = new Session('cham', { ...run.servers.cad, cwd: temp }, { log: join(temp, 'mcp.txt'), timeoutMs: 30000, name: 'cham-diem' });
+  const session = new Session('cham', { ...(run.native ?? run.servers).cad, cwd: temp }, { log: join(temp, 'mcp.txt'), timeoutMs: 30000, name: 'cham-diem' });
   try {
     await session.open();
     const { exportsFolder } = await session.call('cad_capabilities');

@@ -19,9 +19,9 @@ export class Connect extends EventEmitter {
   #children = new Map();
   #busy = new Set();
 
-  constructor({ workshop, servers, home, program, trial = null, kit = new Kit({ data: resolve(workshop.place.root, '../..') }) }) {
+  constructor({ workshop, servers, native = servers, home, program, trial = null, kit = new Kit({ data: resolve(workshop.place.root, '../..') }) }) {
     super();
-    Object.assign(this, { workshop, servers, home, program, trial, kit });
+    Object.assign(this, { workshop, servers, native, home, program, trial, kit });
     trial?.on('change', () => this.emit('change'));
     this.mcpFile = join(workshop.place.root, 'claude-mcp.json');
     writeFileSync(this.mcpFile, mcpConfig(servers));
@@ -39,7 +39,7 @@ export class Connect extends EventEmitter {
   get state() {
     const { imports } = this.workshop.drawings;
     return {
-      way: this.way, windows: process.platform === 'win32', tried: TRIED, commands: commands(this.servers, { mcpFile: this.mcpFile }), mcpFile: this.mcpFile, servers: this.servers, prompt: ownerPrompt(this.workshop.place.cad),
+      way: this.way, windows: process.platform === 'win32', tried: TRIED, commands: commands(this.servers, { mcpFile: this.mcpFile }), mcpFile: this.mcpFile, servers: this.servers, native: this.native, prompt: ownerPrompt(this.workshop.storeId),
       test: this.test, clients: this.clients, trials: this.trial?.state ?? {}, joined: this.joined ?? {}, trialNote: this.trial?.note ?? '', canJoin: Boolean(this.kit.program), writes: lastWrites(this.workshop.projects), busy: [...this.#busy],
       old: this.old?.map(({ items, ...s }) => ({ ...s, items: items.map((p) => ({ ...p, imported: imports.find((i) => i.from === s.folder && i.project === p.id)?.as ?? null })) })) ?? null,
     };
@@ -135,7 +135,7 @@ export class Connect extends EventEmitter {
       const { drawings } = this.workshop;
       const done = drawings.imports.find((i) => i.from === from.folder && i.project === project);
       if (done && this.workshop.projects.some((p) => p.id === done.as)) throw new Problem('done', `Dự án này đã được nhập thành ${done.as}.`);
-      const made = await importCopy({ store: from, project, url: this.workshop.url, run: this.workshop.run, imports: this.workshop.contract?.imports, cad: this.servers.cad.command, home: this.home });
+      const made = await importCopy({ store: from, project, url: this.workshop.url, run: this.workshop.run, imports: this.workshop.contract?.imports, cad: this.native.cad.command, home: this.home });
       drawings.imports.push({ from: from.folder, project, as: made.project, at: new Date().toISOString() });
       drawings.save();
       await this.workshop.refresh({ fresh: true });

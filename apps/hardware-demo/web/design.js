@@ -75,7 +75,7 @@ const SHARED = {
   design: 'Hãy dùng hai MCP của Hardware Studio AI, chỉ đọc ảnh tôi cung cấp và làm việc trong kho thử đang chọn. Đọc kích thước, ghi rõ số nào chưa chắc hay chưa được cho. Không tự đoán. Tạo dự án tấm mới khi đủ dữ liệu, hiển thị bản nháp và kết quả kiểm hình học. Đợi tôi duyệt trên app. Sau khi app xác nhận đã duyệt, lưu R1, xuất hồ sơ, kiểm lại rồi trả ID dự án, mã băm và đường dẫn hồ sơ. Nếu bị chặn, báo đúng lý do.',
   go: (id, last, next) => `Dùng MCP mở dự án ${id} và kiểm tra ${last}. Chỉ tăng chiều dày 2 mm. So sánh, hiển thị bản nháp và chờ tôi duyệt lại trên app. Khi đã được duyệt, lưu và xuất ${next}. Xác minh hồ sơ, đối chiếu các lỗ và chứng minh ${last} còn nguyên.`,
 };
-const place = () => `Hai MCP là hardware-studio-cad và hardware-studio-lab. Gọi cad_capabilities trước: dataFolder phải là ${shop().folder}. Nếu khác, dừng lại và báo tôi.`;
+const place = () => `Hai MCP là hardware-studio-cad và hardware-studio-lab. Gọi cad_capabilities trước: workspace.id phải là ${shop().storeId}${shop().run ? ` và workbench.run phải là ${shop().run}` : ''}. Nếu khác, dừng lại và báo tôi.`;
 const asks = {
   design: (d, name) => `${SHARED.design}
 
