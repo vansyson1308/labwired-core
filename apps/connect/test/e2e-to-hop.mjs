@@ -45,6 +45,7 @@ const ROUTES = {
   'nối thẳng Claude Desktop': { client: 'claude-ai', of: () => direct('desktop') },
   'nối thẳng Codex': { client: 'codex', of: () => direct('codex') },
 };
+const named = (tools, of, has) => tools.filter((t) => t.name.startsWith(of) && has(t)).length;
 const digest = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 const table = [];
 /** Một ứng dụng với những đường đang bật của nó, mở cùng lúc như ứng dụng làm khi khởi động. */
@@ -60,13 +61,13 @@ async function look(state, hosts, want) {
       if (s.failed) { servers.push({ route, name, opened: false, by: s.failed }); continue; }
       const asked = await Promise.all(s.tools.map(async (t) => { const r = await s.call(t.name); return !/không có công cụ|unknown tool|tool .* not found|method not found/i.test(r.text ?? ''); }));
       const status = s.tools.some((t) => t.name === 'studio_connection_status') ? (await s.call('studio_connection_status')).value?.status : null;
-      servers.push({ route, name, opened: true, pages: s.pages, tools: s.tools.length, cad: s.tools.filter((t) => t.name.startsWith('cad_')).length, lab: s.tools.filter((t) => t.name.startsWith('lab_')).length, status, answered: asked.filter(Boolean).length, titled: s.tools.filter((t) => t.title ?? t.annotations?.title).length, labTitled: s.tools.filter((t) => t.name.startsWith('lab_') && (t.title ?? t.annotations?.title)).length, schemaSha256: digest(s.tools.map(({ name: n, inputSchema, outputSchema }) => [n, inputSchema, outputSchema ?? null]).sort()), sources: [...new Set(s.tools.map((t) => t._meta?.['hardware-studio/server']).filter(Boolean))] });
+      servers.push({ route, name, opened: true, pages: s.pages, tools: s.tools.length, cad: s.tools.filter((t) => t.name.startsWith('cad_')).length, lab: s.tools.filter((t) => t.name.startsWith('lab_')).length, status, answered: asked.filter(Boolean).length, title: named(s.tools, 'cad_', (t) => t.title), annotationsTitle: named(s.tools, 'cad_', (t) => t.annotations?.title), labTitle: named(s.tools, 'lab_', (t) => t.title), labAnnotationsTitle: named(s.tools, 'lab_', (t) => t.annotations?.title), schemaSha256: digest(s.tools.map(({ name: n, inputSchema, outputSchema }) => [n, inputSchema, outputSchema ?? null]).sort()), sources: [...new Set(s.tools.map((t) => t._meta?.['hardware-studio/server']).filter(Boolean))] });
     }
     const names = h.open.flatMap(({ s }) => (s.failed ? [] : s.tools.map((t) => t.name)));
     const row = { state, app: h.app, servers, distinct: new Set(names).size, twice: [...new Set(names.filter((n, i) => names.indexOf(n) !== i))], cad: new Set(names.filter((n) => n.startsWith('cad_'))).size, lab: new Set(names.filter((n) => n.startsWith('lab_'))).size, statusTool: names.includes('studio_connection_status') };
     table.push(row);
-    const [cad, lab, status] = want[h.app];
-    assert.deepEqual([row.cad, row.lab, row.statusTool, row.twice], [cad, lab, status, []], `${state}, ${h.app}: ${JSON.stringify(row)}`);
+    const [cad, lab, status, twice] = want[h.app];
+    assert.deepEqual([row.cad, row.lab, row.statusTool, row.twice], [cad, lab, status, twice ?? []], `${state}, ${h.app}: ${JSON.stringify(row)}`);
     for (const x of servers) if (x.opened) assert.equal(x.answered, x.tools, `${state}, ${x.route}: có tool không ai trả lời`);
   }
   for (const h of hosts) for (const { s } of h.open) if (!s.failed) await s.end();
@@ -105,13 +106,14 @@ try {
   step('Tắt một đường rồi mở lại: đường còn lại có đủ tool');
 
   await look('Ba ứng dụng khác nhau mở cùng lúc', await opened({ 'Claude Code': plug['Claude Code'], Antigravity: plug.Antigravity, Codex: ['nối thẳng Codex'] }), { 'Claude Code': FULL, Antigravity: FULL, Codex: DIRECT });
-  // Cùng một ứng dụng có hai cửa của Studio mà không cửa nào do bộ cài ghi: cửa mở sau nhường.
+  // Cùng một ứng dụng có hai cửa của Studio mà không cửa nào do bộ cài ghi: cửa mở sau nhường. Chỉ tool tình trạng có ở cả
+  // hai, để cửa nhường nói được lý do; ứng dụng gọi nó bằng hai tên máy chủ khác nhau.
   ROUTES['tiện ích .mcpb trong Claude Code'] = { client: 'claude-code', of: ROUTES['tiện ích .mcpb'].of };
-  await look('Tiện ích .mcpb và plugin cùng một ứng dụng', [await host('Claude Code', ['tiện ích .mcpb trong Claude Code', 'plugin Claude'])], { 'Claude Code': FULL }).catch((e) => { throw e; });
+  await look('Tiện ích .mcpb và plugin cùng một ứng dụng', [await host('Claude Code', ['tiện ích .mcpb trong Claude Code', 'plugin Claude'])], { 'Claude Code': [...FULL, ['studio_connection_status']] });
   step('Ứng dụng khác nhau thì mỗi ứng dụng một bộ đủ');
   p.finish();
 } catch (error) { p.finish(error); }
 writeFileSync(join(out, 'bang-tool.json'), `${JSON.stringify({ platform: process.platform, table }, null, 1)}\n`);
-const cell = (x) => (x.opened ? `${x.route}: ${x.cad} CAD, ${x.lab} Lab${x.status ? `, tình trạng ${x.status}` : ''}; trả lời ${x.answered}/${x.tools}; có title ${x.titled}, trong đó Lab ${x.labTitled}` : `${x.route}: không mở (${x.by})`);
+const cell = (x) => (x.opened ? `${x.route}: ${x.cad} CAD, ${x.lab} Lab${x.status ? `, tình trạng ${x.status}` : ''}; trả lời ${x.answered}/${x.tools}; Lab có \`title\` ${x.labTitle}, \`annotations.title\` ${x.labAnnotationsTitle}; CAD ${x.title} và ${x.annotationsTitle}` : `${x.route}: không mở (${x.by})`);
 writeFileSync(join(out, 'BANG-TOOL.md'), `| Tổ hợp | Ứng dụng | Từng máy chủ | Tool khác nhau | Trùng tên |\n|---|---|---|---|---|\n${table.map((r) => `| ${r.state} | ${r.app} | ${r.servers.map(cell).join('<br>')} | ${r.distinct} | ${r.twice.length || 'không'} |`).join('\n')}\n`);
 if (process.exitCode) process.exit();

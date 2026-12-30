@@ -53,7 +53,7 @@ try {
   step('Chưa cài: cả hai đều không mở, không tạo và không tải gì');
 
   if (v.cu) { setup(resolve(v.cu), 'install'); assert.ok(!existsSync(join(bin, 'bien-nhan.txt')), 'Bản trước đã có biên nhận?'); }
-  setup(gift, 'install');
+  setup(gift, 'install', ...(v.cu ? ['--doi-ban'] : []));
   const file = join(bin, exe('hardware-ai-studio-mcp'));
   const receipt = readFileSync(join(bin, 'bien-nhan.txt'), 'utf8').trim().split('\n');
   assert.equal(receipt[0], readFileSync(join(bin, 'ban.txt'), 'utf8').trim());
