@@ -9,6 +9,7 @@
   "page": null,
   "guide": null,
   "cadHandoff": null,
+  "setup": { "name": "Hardware-AI-Studio-Setup-0.1.0-b303d156-de5f00f5.exe", "platform": "win32-x64", "url": null, "bytes": null, "sha256": null, "signature": null },
   "installer": { "name": "Hardware-AI-Studio-0.1.0-b303d156-de5f00f5-win32-x64.zip", "platform": "win32-x64", "url": null, "bytes": null, "sha256": null, "signature": null },
   "extension": { "name": "Hardware-AI-Studio.mcpb", "version": "0.1.0", "platform": "win32", "url": null, "bytes": null, "sha256": null, "signature": null },
   "official": {
