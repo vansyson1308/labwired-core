@@ -163,6 +163,10 @@ async function run(job, { client, flags = [], ask }) {
     if (job === 'uninstall' && code === 0) {
       if (windows) say(takeShortcut({ home: installHome() }));
       say(takeLauncher({ home: installHome() }));
+      // Bộ công cụ không tự xóa được khi chính nó đang chạy: khi đó nói rõ chỗ còn lại. Bộ cài .exe tự dọn phần này.
+      const kits = join(installHome(), 'cong-cu');
+      if (isBundle) rmSync(kits, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      if (existsSync(kits)) say(`Còn lại bộ công cụ đang chạy lệnh này: ${kits}. Đóng cửa sổ rồi tự xóa thư mục đó. Đừng xóa thư mục workspaces: bản vẽ của bạn ở đó.`);
     }
     return code;
   }

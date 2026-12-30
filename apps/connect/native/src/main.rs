@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn user_path() {
-        let me = r"C:\Users\Sơn\AppData\Local\HardwareStudioAI\bin";
+        let me = r"C:\Users\Ân\AppData\Local\HardwareStudioAI\bin";
         assert_eq!(changed("", me, true).as_deref(), Some(me));
         assert_eq!(changed(r"%USERPROFILE%\x;", me, true).unwrap(), format!(r"%USERPROFILE%\x;{me}"));
         let both = format!(r"C:\a;{me};C:\b");
