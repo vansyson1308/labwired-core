@@ -236,7 +236,9 @@ mod path {
         match (add, there) {
             (true, true) | (false, false) => None,
             (true, false) if list.is_empty() => Some(folder.into()),
-            (true, false) => Some(format!("{}{}{folder}", list, if list.ends_with(';') { "" } else { ";" })),
+            // Windows hay để dấu ; ở cuối. Giữ nó sau mục của mình, để lúc gỡ Path trở lại đúng từng chữ.
+            (true, false) if list.ends_with(';') => Some(format!("{list}{folder};")),
+            (true, false) => Some(format!("{list};{folder}")),
             (false, true) => Some(list.split(';').filter(|p| !same(p)).collect::<Vec<_>>().join(";")),
         }
     }
@@ -417,7 +419,11 @@ mod tests {
     fn user_path() {
         let me = r"C:\Users\Ân\AppData\Local\HardwareStudioAI\bin";
         assert_eq!(changed("", me, true).as_deref(), Some(me));
-        assert_eq!(changed(r"%USERPROFILE%\x;", me, true).unwrap(), format!(r"%USERPROFILE%\x;{me}"));
+        for old in [r"%USERPROFILE%\x", r"%USERPROFILE%\x;", r"C:\a;;C:\b;", ";"] {
+            let with = changed(old, me, true).unwrap();
+            assert!(with.starts_with(old) && with.split(';').any(|p| p == me), "{with}");
+            assert_eq!(changed(&with, me, false).unwrap(), old);
+        }
         let both = format!(r"C:\a;{me};C:\b");
         assert_eq!(changed(&both, me, true), None);
         assert_eq!(changed(&both.to_uppercase(), me, true), None);
