@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Tên và mô tả tiếng Anh của công cụ Mạch Lab, chỉ dùng ở đường plugin. Bản tiếng Việt trong máy chủ là bản gốc;
-// phép thử lab-en.test.mjs đòi đủ đúng mọi công cụ và đúng các con số giới hạn. Không thêm khả năng nào ở đây.
+// phép thử qa.test.mjs đòi đủ đúng mọi công cụ và đúng các con số giới hạn. Không thêm khả năng nào ở đây.
 export const LAB_INSTRUCTIONS = `Runs real ATmega328P firmware in the LabWired engine. Every result is a simulation and has not been compared with a real board or motor.
 
 Lamp lesson: lab_run_light and its group. "Time" there is the sample number, not seconds. A trace made by lab_export_trace can be handed to cad_import_light_trace unchanged, together with its sha256.

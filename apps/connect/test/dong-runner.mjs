@@ -92,6 +92,11 @@ exit /b 2
 echo Tong-kiem.cmd GOI.zip SHA256 TIEN_ICH.mcpb THU_MUC_RA_MOI [B.zip SHA256] [--adapter TEP.json]
 exit /b 2
 `.replace(/\n/g, '\r\n'));
+// Cửa vào cho người kiểm: bấm đúp một lần, kết quả đã lọc ra Desktop.
+writeFileSync(join(root, 'Bat-dau.cmd'), readFileSync(join(REPO, 'apps/connect/qa/Bat-dau.cmd'), 'utf8').replace(/\r?\n/g, '\r\n'));
+copyFileSync(join(REPO, 'apps/connect/qa/The-thu-tay.md'), join(root, 'The-thu-tay.md'));
+mkdirSync(join(root, 'dau-vao'));
+writeFileSync(join(root, 'dau-vao/DAT-GOI-VAO-DAY.txt'), 'Goi *-win32-x64.zip, Hardware-AI-Studio.mcpb, connect-handoff-v2.zip, tep cai .exe neu co, va SHA256SUMS.txt.\r\n');
 // Cùng tổng kiểm trên Linux, bằng node của chính gói. Gói Linux chỉ để thử, không phải bản giao cho người dùng.
 writeFileSync(join(root, 'tong-kiem.sh'), `#!/bin/sh
 # sh tong-kiem.sh GOI-linux-x64.zip SHA256 TIEN-ICH.mcpb THU_MUC_RA_MOI [--b connect-handoff-v2.zip --b-sha SHA256] [--cu GOI_BAN_TRUOC] ...

@@ -19,6 +19,27 @@ writeFileSync(join(import.meta.dirname, 'icon.png'), await draw(512, 0.1));
 const sizes = [16, 24, 32, 48, 64, 256];
 const images = [];
 for (const s of sizes) images.push(await draw(s));
+// Cột trái của trang đầu bộ cài: 164×314, BMP 24 bit từ dưới lên, đúng thứ NSIS nhận.
+const side = await browser.newPage({ viewport: { width: 164, height: 314 } });
+const rgba = Buffer.from(await side.evaluate(async (text) => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 164, height: 314 });
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#1c2f57';
+  g.fillRect(0, 0, 164, 314);
+  const image = new Image();
+  image.src = `data:image/svg+xml,${encodeURIComponent(text)}`;
+  await image.decode();
+  g.drawImage(image, 34, 40, 96, 96);
+  return [...g.getImageData(0, 0, 164, 314).data];
+}, svg));
+const bmp = Buffer.alloc(54 + 164 * 3 * 314);
+bmp.write('BM');
+bmp.writeUInt32LE(bmp.length, 2);
+for (const [v, o] of [[54, 10], [40, 14], [164, 18], [314, 22], [bmp.length - 54, 34]]) bmp.writeUInt32LE(v, o);
+bmp.writeUInt16LE(1, 26);
+bmp.writeUInt16LE(24, 28);
+for (let y = 0; y < 314; y += 1) for (let x = 0; x < 164; x += 1) { const [a, b] = [(y * 164 + x) * 4, 54 + ((313 - y) * 164 + x) * 3]; bmp[b] = rgba[a + 2]; bmp[b + 1] = rgba[a + 1]; bmp[b + 2] = rgba[a]; }
+writeFileSync(join(import.meta.dirname, 'ben.bmp'), bmp);
 await browser.close();
 let at = 6 + 16 * sizes.length;
 const head = Buffer.alloc(at);

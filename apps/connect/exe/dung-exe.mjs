@@ -52,7 +52,7 @@ mkdirSync(out, { recursive: true });
 const name = `Hardware-AI-Studio-Setup-${phat.build}${v.nhanh ? '-NHANH' : ''}${config ? '' : '-UNSIGNED'}.exe`;
 const file = join(out, name);
 const nsis = await makensis();
-const define = { RA: file, GOI: bundle, HINH: join(import.meta.dirname, '../hinh/icon.ico'), SO: phat.appVersion, BAN: phat.build, KENH: phat.channel, NHA: v.nha, ...(v.nhanh && { NHANH: 1 }) };
+const define = { RA: file, GOI: bundle, HINH: join(import.meta.dirname, '../hinh/icon.ico'), BEN: join(import.meta.dirname, '../hinh/ben.bmp'), SO: phat.appVersion, BAN: phat.build, KENH: phat.channel, NHA: v.nha, ...(v.nhanh && { NHANH: 1 }) };
 const dash = process.platform === 'win32' ? '/' : '-';
 const version = execFileSync(nsis, [`${dash}VERSION`], { encoding: 'utf8' }).trim();
 // Giờ của commit, để dựng lại cùng nguồn thì tệp gỡ và phần đầu không khác vì đồng hồ.

@@ -53,6 +53,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "MIT, xem LICENSES trong thu muc cai"
 
 !define MUI_ICON "${HINH}"
 !define MUI_UNICON "${HINH}"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${BEN}"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_WELCOMEPAGE_TITLE "$(ChaoTen)"
@@ -80,8 +81,8 @@ LangString Xong ${LANG_ENGLISH} "Studio has opened in your browser. On the conne
 LangString Xong ${LANG_VIETNAMESE} "Studio đã mở trong trình duyệt. Vào màn Kết nối, bấm Nối cạnh trợ lý bạn dùng.$\r$\n$\r$\nNếu bạn dùng plugin, hãy đóng hẳn trợ lý rồi mở lại.$\r$\n$\r$\nLần sau mở từ Start Menu. Muốn gỡ thì vào Settings, Apps."
 LangString Phan1 ${LANG_ENGLISH} "Hardware AI Studio"
 LangString Phan1 ${LANG_VIETNAMESE} "Hardware AI Studio"
-LangString Phan2 ${LANG_ENGLISH} "Command for assistant plugins"
-LangString Phan2 ${LANG_VIETNAMESE} "Lệnh cho plugin của trợ lý"
+LangString Phan2 ${LANG_ENGLISH} "For assistant plugins: add Studio to this account's Path"
+LangString Phan2 ${LANG_VIETNAMESE} "Cho plugin của trợ lý: thêm Studio vào Path của tài khoản này"
 LangString Noi1 ${LANG_ENGLISH} "The app, its CAD and simulation servers, and a Start menu shortcut."
 LangString Noi1 ${LANG_VIETNAMESE} "Ứng dụng, hai máy chủ CAD và mô phỏng, và lối tắt trong Start Menu."
 LangString Noi2 ${LANG_ENGLISH} "Only for the Claude, Antigravity or Codex plugin. Adds one Studio folder to this account's Path so the plugin can find Studio. You can turn it off later in Cai-dat.cmd."
