@@ -5,7 +5,7 @@
 // Start Menu; và Path. Vì vậy phép thử dừng với BLOCKED khi tài khoản đã có Studio, và cuối lượt so Path với lúc đầu.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -20,8 +20,17 @@ const env = { ...process.env, LOCALAPPDATA: local, HARDWARE_STUDIO_NO_OPEN: '1' 
 delete env.HARDWARE_STUDIO_HOME;
 const KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\HardwareAIStudio';
 const reg = (...a) => { const r = spawnSync(join(system, 'reg.exe'), a, { encoding: 'utf8', windowsHide: true }); return r.status ? null : r.stdout; };
-/** Path của tài khoản, đúng kiểu và đúng chữ; không có thì null. */
-const userPath = () => reg('query', 'HKCU\\Environment', '/v', 'Path')?.match(/Path\s+(REG_\w+)\s+(.*)/)?.slice(1).join(' ').trim() ?? null;
+/** Path của tài khoản, đúng kiểu và đúng chữ; không có thì null. Đọc qua `reg export` vì `reg query` in bằng bảng mã cũ, mất dấu. */
+const userPath = () => {
+  const file = join(out, 'moi-truong.reg');
+  assert.notEqual(reg('export', 'HKCU\\Environment', file, '/y'), null, 'không đọc được HKCU\\Environment');
+  const text = readFileSync(file, 'utf16le').replace(/\\\r?\n\s*/g, '');
+  rmSync(file);
+  const plain = /^"Path"="(.*)"\r?$/im.exec(text);
+  if (plain) return `REG_SZ ${plain[1].replace(/\\(.)/g, '$1')}`;
+  const hex = /^"Path"=hex\(2\):([0-9a-f,]*)/im.exec(text);
+  return hex ? `REG_EXPAND_SZ ${Buffer.from(hex[1].replaceAll(',', ''), 'hex').toString('utf16le').replace(/\0+$/, '')}` : null;
+};
 const run = (file, ...args) => { const at = Date.now(); const r = spawnSync(file, args, { env, windowsHide: true, timeout: 240000 }); return { code: r.status, seconds: Math.round((Date.now() - at) / 100) / 10 }; };
 const step = async (name, work) => { try { const more = await work(); console.log(`ĐẠT  ${name}${more ? `: ${more}` : ''}`); } catch (error) { console.log(`HỎNG  ${name}\n${error.message}`); const log = join(home, 'nhat-ky-cai/bo-cai-exe.txt'); if (existsSync(log)) console.log(readFileSync(log, 'utf8').slice(-2500)); process.exit(1); } };
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
@@ -44,8 +53,11 @@ await step('mục trong Settings, Apps và Path của riêng tài khoản', () =
   if (before) assert.ok(now.includes(before.replace(/^REG_\w+ /, '').replace(/;$/, '')), 'Path cũ bị đổi');
 });
 await step('lệnh cho plugin mở được đúng bộ công cụ, không cần Node của máy', async () => {
-  const child = spawn('hardware-ai-studio-mcp', ['--from', 'claude'], { env: { ...env, PATH: undefined, Path: `${join(home, 'bin')};${system}` }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  // Windows không phân biệt hoa thường: còn sót một biến PATH kiểu khác thì phép thử lại dùng Path của máy.
+  const clean = Object.fromEntries(Object.entries(env).filter(([k]) => k.toLowerCase() !== 'path'));
+  const child = spawn('hardware-ai-studio-mcp', ['--from', 'claude'], { env: { ...clean, Path: `${join(home, 'bin')};${system}` }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   let err = '';
+  child.on('error', (e) => { err += e.code; });
   child.stderr.setEncoding('utf8').on('data', (t) => { err += t; });
   const waiting = new Map();
   let n = 0;

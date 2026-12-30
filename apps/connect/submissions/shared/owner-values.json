@@ -1,0 +1,12 @@
+{
+  "$comment": "Only the project owner fills this in. null means: not decided, so nothing that needs it can be built for the public.",
+  "publisherName": null,
+  "contactEmail": null,
+  "supportUrl": null,
+  "privacyPolicyUrl": null,
+  "termsOfServiceUrl": null,
+  "downloadPageUrl": null,
+  "websiteUrl": null,
+  "demoRecordingUrl": null,
+  "installer": { "url": null, "sha256": null, "signerSubject": null }
+}
