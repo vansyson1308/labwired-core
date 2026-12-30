@@ -54,10 +54,10 @@ fn main() {
     let kit = home.join("cong-cu").join(name);
     let node = kit.join(format!("node{EXE}"));
     let script = kit.join("bo-cai").join("apps").join("connect").join("mcpb").join("index.mjs");
-    for part in [&node, &script] {
-        if !part.is_file() {
-            stop(3, "the installed Hardware AI Studio is incomplete. Run its installer again. / Bản đã cài thiếu tệp. Chạy lại bộ cài.");
-        }
+    // Tệp nào sắp chạy thì so với biên nhận trước: cập nhật dở dang hay ổ đĩa hỏng phải dừng ở đây, không chạy nửa chừng.
+    // Người ghi được vào thư mục này cũng ghi được biên nhận, nên đây không thay cho chữ ký của bộ cài.
+    if let Err(why) = receipt::check(&kit, name, &home.join("bin").join("bien-nhan.txt"), &[&node, &script]) {
+        stop(3, &format!("the installed Hardware AI Studio does not match its receipt ({why}). Run its installer again; your drawings are kept. / Bản đã cài không khớp biên nhận. Chạy lại bộ cài, bản vẽ được giữ."));
     }
     let mut child = Command::new(&node);
     // Bản cài nào đặt tệp này thì mở đúng bản đó. NODE_OPTIONS có thể nạp mã khác vào Node, nên không chuyển.
@@ -66,6 +66,96 @@ fn main() {
         child.args(["--from", name]);
     }
     exit(hand_over(child));
+}
+
+/// Biên nhận do bộ cài ghi: dòng đầu là tên bộ công cụ, mỗi dòng sau là SHA-256 và tên tệp trong bộ đó.
+mod receipt {
+    use super::good;
+    use std::fs::{self, File};
+    use std::io::Read;
+    use std::path::{Path, PathBuf};
+
+    /// Lời lỗi chỉ nêu tên tệp bên trong bộ công cụ, không nêu thư mục của tài khoản.
+    pub fn check(kit: &Path, name: &str, list: &Path, needed: &[&PathBuf]) -> Result<(), String> {
+        let text = fs::read_to_string(list).map_err(|_| "no receipt")?;
+        let mut lines = text.lines();
+        if lines.next() != Some(name) {
+            return Err("the receipt is for another version".into());
+        }
+        let mut seen = Vec::new();
+        for line in lines {
+            let (sum, inner) = line.split_once("  ").filter(|(s, _)| s.len() == 64).ok_or("the receipt is damaged")?;
+            if !inner.split('/').all(good) {
+                return Err("the receipt is damaged".into());
+            }
+            let file = inner.split('/').fold(kit.to_path_buf(), |at, part| at.join(part));
+            match sha256(&file) {
+                Ok(found) if found == sum => seen.push(file),
+                Ok(_) => return Err(format!("{inner} has changed")),
+                Err(_) => return Err(format!("{inner} is missing")),
+            }
+        }
+        if needed.iter().all(|n| seen.contains(n)) { Ok(()) } else { Err("the receipt is incomplete".into()) }
+    }
+
+    pub fn sha256(file: &Path) -> std::io::Result<String> {
+        let mut from = File::open(file)?;
+        let mut state = START;
+        let mut data = vec![0_u8; 1 << 20];
+        let (mut held, mut total) = (0, 0_u64);
+        loop {
+            let got = from.read(&mut data[held..])?;
+            if got == 0 {
+                break;
+            }
+            total += got as u64;
+            held += got;
+            let whole = held - held % 64;
+            data[..whole].chunks_exact(64).for_each(|b| mix(&mut state, b));
+            data.copy_within(whole..held, 0);
+            held -= whole;
+        }
+        let mut last = data[..held].to_vec();
+        last.push(0x80);
+        while last.len() % 64 != 56 {
+            last.push(0);
+        }
+        last.extend((total * 8).to_be_bytes());
+        last.chunks_exact(64).for_each(|b| mix(&mut state, b));
+        Ok(state.iter().map(|w| format!("{w:08x}")).collect())
+    }
+
+    // FIPS 180-4.
+    const START: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    #[rustfmt::skip]
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+
+    fn mix(state: &mut [u32; 8], block: &[u8]) {
+        let mut w = [0_u32; 64];
+        for (to, from) in w.iter_mut().zip(block.chunks_exact(4)) {
+            *to = u32::from_be_bytes([from[0], from[1], from[2], from[3]]);
+        }
+        for i in 16..64 {
+            let (a, b) = (w[i - 15], w[i - 2]);
+            let low = a.rotate_right(7) ^ a.rotate_right(18) ^ (a >> 3);
+            let high = b.rotate_right(17) ^ b.rotate_right(19) ^ (b >> 10);
+            w[i] = w[i - 16].wrapping_add(low).wrapping_add(w[i - 7]).wrapping_add(high);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+        for i in 0..64 {
+            let one = h.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(K[i]).wrapping_add(w[i]);
+            let two = (a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c));
+            (h, g, f, e, d, c, b, a) = (g, f, e, d.wrapping_add(one), c, b, a, one.wrapping_add(two));
+        }
+        for (to, from) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *to = to.wrapping_add(from);
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -277,7 +367,8 @@ mod path {
 
 #[cfg(test)]
 mod tests {
-    use super::{good, path::changed};
+    use super::{good, path::changed, receipt};
+    use std::fs;
 
     #[test]
     fn names() {
@@ -285,6 +376,41 @@ mod tests {
         for bad in ["", "..", ".x", "a/b", "a\\b", "a b", "c:", &"x".repeat(121)] {
             assert!(!good(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn hashes_and_receipts() {
+        let kit = std::env::temp_dir().join(format!("studio-bien-nhan-{}", std::process::id()));
+        fs::create_dir_all(kit.join("a")).unwrap();
+        let (one, two, list) = (kit.join("node"), kit.join("a").join("b.mjs"), kit.join("bien-nhan.txt"));
+        fs::write(&one, "abc").unwrap();
+        // Dài hơn một lượt đọc và lẻ khối: một triệu chữ a và thêm một MiB.
+        fs::write(&two, "a".repeat(1_000_000)).unwrap();
+        let (abc, million) = ("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+        assert_eq!(receipt::sha256(&one).unwrap(), abc);
+        assert_eq!(receipt::sha256(&two).unwrap(), million);
+        fs::write(&two, "").unwrap();
+        let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        assert_eq!(receipt::sha256(&two).unwrap(), empty);
+        let see = |text: &str| {
+            fs::write(&list, text).unwrap();
+            receipt::check(&kit, "k1", &list, &[&one, &two])
+        };
+        let good = format!("k1\n{abc}  node\n{empty}  a/b.mjs\n");
+        assert_eq!(see(&good), Ok(()));
+        for (text, why) in [
+            (good.replace("k1", "k2"), "the receipt is for another version"),
+            (format!("k1\n{abc}  node\n"), "the receipt is incomplete"),
+            (good.replace("ba78", "ba79"), "node has changed"),
+            (good.replace("b.mjs", "c.mjs"), "a/c.mjs is missing"),
+            (good.replace("a/b.mjs", "../b.mjs"), "the receipt is damaged"),
+            (good.replace("  node", " node"), "the receipt is damaged"),
+        ] {
+            assert_eq!(see(&text), Err(why.into()));
+        }
+        fs::remove_file(&list).unwrap();
+        assert_eq!(receipt::check(&kit, "k1", &list, &[]), Err("no receipt".into()));
+        fs::remove_dir_all(&kit).unwrap();
     }
 
     #[test]

@@ -35,7 +35,7 @@ try {
   const { connect: { servers }, workshop } = await state();
   await page.locator('#codex [data-hand] summary').click();
   assert.deepEqual(await page.locator('#codex [data-hand] pre').allTextContents(), ['cad', 'lab'].flatMap((k) => [`hardware-studio-${k}`, servers[k].command, ...servers[k].args]));
-  assert.equal(servers.cad.args[1], join(base, 'workspaces/v1/cad'));
+  assert.deepEqual(servers.cad.args.slice(-3), ['cad', '--data-dir', join(base, 'workspaces/v1/cad')]);
   step('Ô điền tay đúng tên, lệnh và từng tham số, đường dẫn tuyệt đối');
   assert.match(workshop.storeId, /\S{6,}/);
   const folders = await page.locator('#folders pre').allTextContents();

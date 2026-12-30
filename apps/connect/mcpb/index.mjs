@@ -35,7 +35,7 @@ const MAX_STARTS = 3;
 const LABEL = { cad: 'CAD3D', lab: 'Mạch Lab' };
 /** Trước khi biết bản đã cài thì chỉ che được đường dẫn nói chung. Ứng dụng AI hay lưu stderr vào nhật ký của nó. */
 let view = new AgentView({});
-const note = (text) => process.stderr.write(`hardware-ai-studio: ${view.diagnostic(text)}\n`);
+const note = (text) => process.stderr.write(`hardware-ai-studio: ${view.log(text)}\n`);
 const saidBy = (error) => view.diagnostic(String(error?.message ?? error).split('\n')[0]).slice(0, 400);
 
 /** Đúng những biến hệ thống cần để chạy. Không chuyển cả môi trường của Claude Desktop, trong đó có thể có khóa. */
@@ -242,7 +242,7 @@ export class Gateway {
         return;
       }
     }
-    view = new AgentView({ workspace: studio.folder, app: studio.v.root });
+    view = new AgentView({ workspace: studio.folder, app: [studio.v.root, ...(this.given ? [] : [new Place(this.env).home])] });
     const env = childEnv(studio.data);
     this.#owner.clear();
     this.#tools = [];
@@ -285,7 +285,7 @@ export class Gateway {
     const before = this.#tools.length;
     if (!['ready', 'partial'].includes(this.state.status)) await this.connect();
     if (this.#tools.length !== before) this.send({ method: 'notifications/tools/list_changed' });
-    const said = { extension: this.version, route: this.route ?? 'mcpb', view: CONTRACT.id, ...this.state };
+    const said = { extension: this.version, route: this.route ?? 'mcpb', view: CONTRACT.profile, ...this.state };
     return { content: [{ type: 'text', text: JSON.stringify(said) }], isError: false };
   }
 

@@ -85,6 +85,9 @@ async function second(probe, { cwd, contract }) {
   const at = join(out, 'b-ket-qua');
   const adapter = join(out, 'adapter.json');
   let ready = false;
+  // A03 của bộ v2 đòi tiện ích trả đúng từng byte như máy chủ gốc. Từ hsa.agent-view.v1, tiện ích thay đường dẫn bằng nhãn, nên
+  // bộ v2 chỉ còn chấm được lớp native. Không sửa ca cũ và không tính ca nào là đạt: A01–A10 chờ bộ v4 của B.
+  const viewed = !v.adapter && extOk && existsSync(join(extRoot, 'apps/hardware-demo/agent-view.mjs'));
   if (v.adapter) { writeFileSync(adapter, readFileSync(resolve(v.adapter))); ready = add({ id: 'b-chuan-bi-adapter', status: 'PASS', what: 'Dùng tệp adapter được đưa sẵn, không suy từ gói', sha256: sha256(readFileSync(adapter)) }); }
   else if (!extOk) waits('b-chuan-bi-adapter', 'tien-ich-mo');
   else {
@@ -95,7 +98,7 @@ async function second(probe, { cwd, contract }) {
     const right = m.code === 0 && Boolean(made?.command) && (made.args ?? []).some((a) => resolve(a).startsWith(extRoot));
     ready = add({ id: 'b-chuan-bi-adapter', status: right ? 'PASS' : 'FAIL', command: m.command, seconds: m.seconds, launch: from, ...(right ? { what: `Đã cài gói vào hồ sơ riêng và lấy lệnh mở từ chính tiện ích: ${from.join(' ')}. Chưa chạy ca A nào`, sha256: sha256(readFileSync(adapter)) } : { why: m.code ? m.said.slice(-300) : 'Lệnh trong adapter.json không trỏ vào tiện ích đang kiểm' }) });
   }
-  const r = await node('b-probe', probe, ['--programs', join(goi, 'ung-dung'), '--profile', 'package', ...(ready ? ['--adapter', adapter] : []), ...(contract ? ['--contract', contract] : []), ...(v.cu ? ['--old', join(resolve(v.cu), 'ung-dung')] : []), ...(v.playwright ? ['--playwright', resolve(v.playwright), ...(v['trinh-duyet'] ? ['--browser', resolve(v['trinh-duyet'])] : [])] : []), '--partner-zip', resolve(v.goi), '--partner-sha256', v['goi-sha'], '--temp', bTemp, '--out', at], { cwd });
+  const r = await node('b-probe', probe, ['--programs', join(goi, 'ung-dung'), '--profile', 'package', ...(ready && !viewed ? ['--adapter', adapter] : []), ...(contract ? ['--contract', contract] : []), ...(v.cu ? ['--old', join(resolve(v.cu), 'ung-dung')] : []), ...(v.playwright ? ['--playwright', resolve(v.playwright), ...(v['trinh-duyet'] ? ['--browser', resolve(v['trinh-duyet'])] : [])] : []), '--partner-zip', resolve(v.goi), '--partner-sha256', v['goi-sha'], '--temp', bTemp, '--out', at], { cwd });
   const said = json(join(at, 'result.json'));
   const cases = said?.cases ?? [];
   // Bản ghi đủ mọi ca, đã bỏ đường dẫn riêng, có mã băm nằm trong báo cáo: đọc báo cáo mà không phải tin một con số tổng.
@@ -113,11 +116,12 @@ async function second(probe, { cwd, contract }) {
   const wanted = Array.from({ length: 10 }, (_, i) => `A${String(i + 1).padStart(2, '0')}`);
   const got = wanted.map((id) => cases.find((c) => c.id === id) ?? { id, status: 'MISSING', why: 'không có trong kết quả' });
   if (!ready) waits('b-tien-ich-a01-a10', 'b-chuan-bi-adapter');
+  else if (viewed) add({ id: 'b-tien-ich-a01-a10', status: 'BLOCKED', cases: wanted.map((id) => ({ id, status: 'NOT_RUN', required: true, why: 'NEEDS_V4' })), why: 'Bộ v2 đòi tiện ích trả đúng từng byte như máy chủ gốc. Tiện ích này trả theo hsa.agent-view.v1 nên cần phép A03-agent của bộ v4. Bộ v2 ở trên đã chấm lớp native' });
   else {
     const off = got.filter((c) => c.status !== 'PASS');
     add({ id: 'b-tien-ich-a01-a10', status: off.length ? 'FAIL' : 'PASS', what: `Đạt ${got.length - off.length}/10 qua client MCP thử: ${got.filter((c) => c.status === 'PASS').map((c) => c.id).join(' ')}. Chưa phải cài thật trong Claude`, evidence, cases: list(got), ...(off.length && { why: off.map((c) => `${c.status} ${c.id}: ${c.why}`).join('; ') }) });
   }
-  return { ...said, adapterReady: ready };
+  return { ...said, adapterReady: ready && !viewed };
 }
 const cross = { status: 'SELF_TESTED', why: 'Chưa có ZIP của agent B: chưa kiểm chéo.' };
 if (v.b) {

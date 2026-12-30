@@ -28,7 +28,7 @@ import { check, running } from '../../hardware-demo/personal/app.mjs';
 import { clientOf } from '../../hardware-demo/personal/client.mjs';
 import { CodexFile } from '../../hardware-demo/personal/codex-file.mjs';
 import { Place, copyTree, windows } from '../../hardware-demo/personal/place.mjs';
-import { COMMAND, launcherFile, putLauncher, takeLauncher } from './lenh.mjs';
+import { COMMAND, launcherFile, onPath, putLauncher, takeLauncher } from './lenh.mjs';
 import { putShortcut, takeShortcut } from './loi-tat.mjs';
 
 const KIT = resolve(import.meta.dirname, '../../..');
@@ -116,6 +116,9 @@ function plugin(what) {
   const file = launcherFile(installHome());
   if (!existsSync(file)) { say('Chưa có lệnh cho plugin. Cài Hardware AI Studio trước.'); return 3; }
   const r = spawnSync(file, ['--path', { on: 'add', off: 'remove', status: 'status' }[what]], { encoding: 'utf8', windowsHide: true });
+  // Path của phiên này có thể cũ hơn sổ đăng ký, nên chỉ nói khi thật sự thấy một tệp khác đứng trước.
+  const { first, ours } = onPath({ home: installHome() });
+  if (first && !ours) say(`Chú ý: một chương trình khác cùng tên đứng trước trong Path: ${first}. Plugin sẽ mở nhầm nó. Gỡ hoặc đổi tên tệp đó; Studio không tự đụng tới nó. Nối thẳng trong màn Kết nối không bị ảnh hưởng.`);
   const on = /^on/.test(r.stdout ?? '');
   if (r.status !== 0) { say(`Không đổi được Path của tài khoản: ${(r.stderr || r.error?.message || '').trim()}`); return 1; }
   say(on ? `Lệnh ${COMMAND} đã dùng được từ plugin của trợ lý. Thư mục ${dirname(file)} nằm trong Path của riêng tài khoản này. Đóng hẳn rồi mở lại trợ lý để nó thấy.` : `Thư mục lệnh của Studio không nằm trong Path. Plugin sẽ không tìm thấy ${COMMAND}; các cách nối khác không bị ảnh hưởng.`);

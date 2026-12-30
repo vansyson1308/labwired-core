@@ -84,6 +84,25 @@ export function plugin(which, to, owner = null) {
   return to;
 }
 
+/**
+ * Hai phương án thử, không nằm trong bản giao: đường vào là một tệp trong plugin, do Node của máy chạy (`vao-node`), và khuôn
+ * gói di động mà tài liệu OpenAI mô tả cho máy chủ cục bộ (`openai-di-dong`). So sánh ở ../docs/SO-SANH-PLUGIN.md.
+ */
+export function trials(out) {
+  const entry = (route) => readFileSync(join(HERE, 'nguon/start.mjs'), 'utf8').replace('{{ROUTE}}', route);
+  const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+  const c = plugin('claude', join(out, 'vao-node/claude', NAME));
+  write(join(c, 'server/start.mjs'), entry('claude'));
+  write(join(c, '.mcp.json'), json({ mcpServers: { [SERVER]: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/server/start.mjs'] } } }));
+  write(join(out, 'vao-node/claude/.claude-plugin/marketplace.json'), json({ name: 'hardware-ai-studio-thu', description: 'Entry file trial', owner: { name: 'vansyson1308' }, plugins: [{ name: NAME, source: `./${NAME}` }] }));
+  const o = plugin('openai', join(out, 'openai-di-dong', NAME));
+  write(join(o, 'server/start.mjs'), entry('openai'));
+  write(join(o, 'mcp.json'), json({ mcpServers: { [SERVER]: { type: 'stdio', command: 'node', args: ['${PLUGIN_ROOT}/server/start.mjs'], cwd: '${PLUGIN_ROOT}' } } }));
+  const { skills, mcpServers, ...portable } = manifests.openai(null);
+  write(join(o, 'plugin.json'), json({ ...portable, extensions: { 'com.openai': { requires_local_executor: true } } }));
+  return out;
+}
+
 export function all(out, owner = null) {
   if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} đã có tệp. Chọn thư mục mới.`);
   if (owner) { const no = ownerProblems(owner); if (no.length) throw Object.assign(new Error(`Chưa dựng được bản nộp. Chủ dự án còn phải đưa: ${no.join(', ')}`), { problems: no }); }

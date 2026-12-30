@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { AgentView, lines } from './agent-view.mjs';
-import { LAB_SERVER, cadProgram, packageRoot, workspace } from './layout.mjs';
+import { LAB_SERVER, cadProgram, installHome, packageRoot, workspace } from './layout.mjs';
 
 /** `[command, args, workspace]` hoặc null khi tham số không đúng một trong hai dạng trên. */
 export function target(args, env = process.env) {
@@ -22,8 +22,8 @@ export function target(args, env = process.env) {
 }
 
 export function relay([command, args, folder], { input = process.stdin, output = process.stdout, errors = process.stderr } = {}) {
-  const view = new AgentView({ workspace: folder, app: packageRoot });
-  const say = (text) => errors.write(`${view.diagnostic(text)}\n`);
+  const view = new AgentView({ workspace: folder, app: [packageRoot, installHome()] });
+  const say = (text) => errors.write(`${view.log(text)}\n`);
   const calls = new Map(); // id -> params của lời gọi công cụ chưa có trả lời
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
