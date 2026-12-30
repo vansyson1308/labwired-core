@@ -31,3 +31,4 @@ Số đo, mã ca và lượt hỏng: [KET-QUA-04](KET-QUA-04.md).
 - Studio không có công cụ xóa dự án.
 - Bảng `agent-view` là của agent CAD. Đổi quy tắc thì đổi ở cad3d trước, chép nguyên byte sang, sửa `NGUON.json`.
 - Không dùng artifact `cach-ly-chua-duyet` của CI, và không lấy artifact CI làm đường dẫn tải.
+- Đã rà lịch sử nhánh trước khi push. Còn một đường dẫn mẫu tự đặt trong phép thử Rust ở commit `2ffb818f` của 03 (`C:\Users\Sơn\…`): đó là chuỗi thử dấu tiếng Việt, không phải đường dẫn của máy nào. Giữ nguyên, vì không được viết lại lịch sử.
