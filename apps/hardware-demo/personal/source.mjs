@@ -153,5 +153,5 @@ async function make({ home, lab, cad, stage, log, personal = true, cadFrom, sign
     join(labDir, 'apps/hardware-demo/package/build.mjs'), ...(personal ? ['--personal'] : []), '--lab-sha', lab, '--cad-sha', cad, '--cad-checkout', cadDir, '--out', out,
     ...(signing ? ['--sign', signing] : []), '--wasm-licenses', join(lists, 'rust-labwired-wasm.txt'), '--wasm-crates', join(lists, 'rust-labwired-wasm.json'), ...(windows && existsSync(zip) ? ['--node-zip', zip] : []),
   ], { env: { ...env, PATH: path, CARGO_TARGET_DIR: join(home, 'target') }, log }));
-  return { root: join(out, 'Hardware-Studio-AI'), engine, clean: () => { rmSync(out, { recursive: true, force: true, maxRetries: 5 }); dropLab(home, lab); } };
+  return { root: join(out, 'Hardware-Studio-AI'), engine, channel, clean: () => { rmSync(out, { recursive: true, force: true, maxRetries: 5 }); dropLab(home, lab); } };
 }

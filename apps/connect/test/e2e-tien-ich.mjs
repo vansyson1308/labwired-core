@@ -65,7 +65,7 @@ try {
   assert.deepEqual(c.tools.map((t) => t.name), ['studio_connection_status']);
   const none = await status(c);
   assert.equal(none.status, 'not-installed');
-  assert.match(none.say, /Cai-dat\.cmd/);
+  assert.match(none.say, /Chạy bộ cài Hardware AI Studio/);
   assert.equal((await c.ask('tools/call', { name: 'cad_open', arguments: {} })).error.code, -32602);
   assert.equal((await c.ask('resources/list')).error.code, -32601);
   // Cài xong trong lúc client còn mở thì hỏi lại là nối được, không phải khởi động lại.

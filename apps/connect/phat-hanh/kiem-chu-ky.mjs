@@ -13,7 +13,7 @@ import { embedded } from './chu-ky-pe.mjs';
 import { sha256 } from './mo-zip.mjs';
 
 /** Tệp nào do ai ký. node.exe giữ chữ ký của OpenJS Foundation và không bao giờ bị ký đè. */
-const OURS = /^(cad3d-mcp|plate-studio)\.exe$/;
+const OURS = /^(cad3d-mcp|plate-studio|hardware-ai-studio-mcp)\.exe$/;
 const NODE = /OpenJS Foundation/;
 
 export function findSigntool(env = process.env) {

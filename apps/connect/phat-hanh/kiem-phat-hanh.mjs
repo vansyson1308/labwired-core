@@ -86,10 +86,10 @@ export function inspectBundle(root, { source = null, key = null } = {}) {
   say([sha256(readFileSync(join(app, 'SHA256SUMS'))) !== m.payload?.sums && 'mã của danh mục ứng dụng khác phat-hanh.json'].filter(Boolean), 'Danh mục ứng dụng đúng mã đã khai');
   const own = JSON.parse(readFileSync(join(app, 'release-manifest.json'), 'utf8'));
   say([own.labwired?.sha !== m.lab?.sha && 'commit Lab trong ứng dụng khác bản khai', own.cad3d?.sha !== m.cad?.sha && 'commit CAD trong ứng dụng khác bản khai', own.kind !== m.payload?.kind && 'loại ứng dụng khác bản khai', !(own.labwired?.clean && own.cad3d?.clean) && 'dựng từ cây mã còn sửa đổi', m.installer?.dirty && 'bộ cài lấy từ cây mã còn sửa đổi'].filter(Boolean), 'Hai commit khớp giữa hai bản khai, cây mã sạch');
-  const programs = walk(app).map((f) => f.path).filter((f) => /\.(exe|dll|node|wasm)$/.test(f) || /(^|\/)(cad3d-mcp|plate-studio|node)$/.test(f)).sort();
+  const programs = walk(root).map((f) => f.path).filter((f) => /\.(exe|dll|node|wasm)$/.test(f) || /(^|\/)(cad3d-mcp|plate-studio|node|hardware-ai-studio-mcp)$/.test(f)).sort();
   const listed = (m.programs ?? []).map((p) => p.path).sort();
   say([
-    ...programs.filter((p) => !listed.includes(`ung-dung/${p}`)).map((p) => `tệp chạy không được khai: ${p}`),
+    ...programs.filter((p) => !listed.includes(p)).map((p) => `tệp chạy không được khai: ${p}`),
     ...(m.programs ?? []).filter((p) => { const f = join(root, p.path); if (!existsSync(f)) return true; const b = readFileSync(f); return b.length !== p.bytes || sha256(b) !== p.sha256 || embedded(b) !== p.authenticode; }).map((p) => `tệp chạy khác bản khai: ${p.path}`),
   ], `${listed.length} tệp chạy được khai đủ, đúng mã, đúng tình trạng chữ ký nhúng`);
   facts.programs = m.programs;
@@ -114,7 +114,7 @@ export function inspectBundle(root, { source = null, key = null } = {}) {
     if (!lab) { count('labwired-core, chưa đối chiếu'); continue; }
     if (same(lab, at, readFileSync(join(app, path)))) count('labwired-core, trùng commit'); else strange.push(`ung-dung/${path}`);
   }
-  for (const { path } of walk(join(root, 'bo-cai'))) if (!setup) count('bộ cài, chưa đối chiếu'); else if (same(setup, path, readFileSync(join(root, 'bo-cai', path)))) count('bộ cài, trùng commit'); else strange.push(`bo-cai/${path}`);
+  for (const { path } of walk(join(root, 'bo-cai'))) if (/^bin\/hardware-ai-studio-mcp(\.exe)?$/.test(path)) count('lệnh mở cửa nối, dịch từ apps/connect/native của commit đã khai'); else if (!setup) count('bộ cài, chưa đối chiếu'); else if (same(setup, path, readFileSync(join(root, 'bo-cai', path)))) count('bộ cài, trùng commit'); else strange.push(`bo-cai/${path}`);
   const front = { 'Cai-dat.cmd': 'apps/connect/installer/Cai-dat.cmd', 'HUONG-DAN.txt': 'apps/connect/docs/HUONG-DAN.vi.md' };
   if (setup) for (const [name, at] of Object.entries(front)) if (existsSync(join(root, name)) && !same(setup, at, readFileSync(join(root, name)))) strange.push(name);
   const loose = walk(root).map((f) => f.path).filter((p) => !/^(ung-dung|bo-cai)\//.test(p) && ![...Object.keys(front), 'SHA256SUMS', 'phat-hanh.json', 'phat-hanh.json.sig', 'khoa-cong-khai.pem'].includes(p));

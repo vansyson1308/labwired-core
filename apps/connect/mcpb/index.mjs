@@ -8,19 +8,26 @@
 // Đã nối bằng hai mục hardware-studio-* trong Claude Desktop thì không mở lần thứ hai: cùng một công cụ hiện
 // hai lần chỉ làm trợ lý gọi nhầm. Khi đó, và khi chưa cài, chỉ còn công cụ báo tình trạng.
 //
+// Cùng tệp này cũng là máy chủ của plugin: lệnh hardware-ai-studio-mcp mở nó với --from claude|antigravity|openai.
+// Plugin có người đọc nói tiếng Anh, nên đường đó đổi tên và mô tả công cụ của Mạch Lab sang tiếng Anh (lab-en.mjs).
+// Tên máy, khuôn dữ liệu, chú thích quyền và kết quả không đổi.
+//
 // stdout chỉ có giao thức. Chẩn đoán ra stderr.
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { NAMES } from '../../hardware-demo/clients.mjs';
 import { DESKTOP_FILE, desktopEntry, desktopFiles, readDesktop } from '../../hardware-demo/desktop.mjs';
 import { check, inspect } from '../../hardware-demo/personal/app.mjs';
 import { Place } from '../../hardware-demo/personal/place.mjs';
+import { LAB_EN, LAB_INSTRUCTIONS } from './lab-en.mjs';
 
 export const STATUS = 'studio_connection_status';
 export const SOURCE = 'hardware-studio/server';
+/** Các cửa plugin, và trợ lý mà bộ cài có thể đã nối thẳng. null là tiện ích .mcpb của Claude Desktop. */
+const ROUTES = { claude: 'claude', antigravity: null, openai: 'codex' };
 const MAX_STARTS = 3;
 const LABEL = { cad: 'CAD3D', lab: 'Mạch Lab' };
 const note = (text) => process.stderr.write(`hardware-ai-studio: ${text}\n`);
@@ -121,7 +128,7 @@ class Server {
 async function findStudio(env = process.env) {
   const place = new Place(env);
   const { current, receipts } = place.state;
-  if (!current) throw Object.assign(new Error('Chưa cài Hardware AI Studio cho tài khoản Windows này. Tiện ích không tự tải ứng dụng. Mở trang kết nối, tải bộ cài, bấm đúp Cai-dat.cmd rồi chọn 1; xong thì hỏi lại tình trạng kết nối.'), { code: 'NOT_INSTALLED' });
+  if (!current) throw Object.assign(new Error('Chưa cài Hardware AI Studio cho tài khoản này. Cửa nối không tự tải ứng dụng. Chạy bộ cài Hardware AI Studio, rồi hỏi lại tình trạng kết nối. / Hardware AI Studio is not installed for this account. This connection never downloads it. Run the Studio installer, then ask for the connection status again.'), { code: 'NOT_INSTALLED' });
   const v = await inspect(current.root, receipts).catch((error) => { throw Object.assign(error, { code: 'DAMAGED' }); });
   const data = place.data();
   const { servers } = await check(v.root, ['lenh'], data);
@@ -138,6 +145,56 @@ function already(env = process.env) {
   return [...new Set(found)];
 }
 
+/**
+ * Đường plugin: bộ cài đã nối thẳng trợ lý này bằng hai mục riêng thì không mở lần thứ hai. Biên nhận của bộ cài nói
+ * điều đó; mục chỉ đặt cho một thư mục thì chỉ tính khi đang mở đúng thư mục ấy.
+ */
+function direct(route, env = process.env) {
+  const client = ROUTES[route];
+  let state;
+  try { ({ state } = new Place(env)); } catch { return []; }
+  if (!client || !state.clients?.[client]) return [];
+  const folder = state.scopes?.[client];
+  // Claude Code cho plugin biết thư mục dự án; host khác thì dùng thư mục đang đứng.
+  const from = folder && relative(folder, env.CLAUDE_PROJECT_DIR || process.cwd());
+  if (folder && (from === '..' || /^\.\.[\\/]/.test(from) || isAbsolute(from))) return [];
+  return Object.values(NAMES);
+}
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+/**
+ * Cùng một trợ lý mà cài cả tiện ích .mcpb lẫn plugin thì có hai cửa vào một kho. Mỗi cửa để lại một phiếu; cửa mở
+ * sau, khác loại, của cùng tên trợ lý thì nhường. Phiếu chỉ có giờ mở, loại cửa và tên trợ lý. Ghi phiếu trước rồi mới
+ * nhìn phiếu khác, nên hai cửa mở cùng lúc không cùng thắng. Phiếu hết hiệu lực khi PID tắt hoặc quá 90 giây không được
+ * chạm lại: Windows có thể giao đúng PID đó cho chương trình khác.
+ */
+const STALE = 90_000;
+class Slip {
+  constructor(home) { this.folder = join(home, 'cua-noi'); this.file = join(this.folder, `${process.pid}.json`); }
+
+  take(route, client) {
+    try {
+      mkdirSync(this.folder, { recursive: true });
+      const at = Date.now();
+      writeFileSync(this.file, JSON.stringify({ route, client, at }));
+      for (const name of readdirSync(this.folder).filter((n) => /^\d+\.json$/.test(n))) {
+        const pid = Number(name.slice(0, -5));
+        if (pid === process.pid) continue;
+        if (!alive(pid) || at - statSync(join(this.folder, name)).mtimeMs > STALE) { rmSync(join(this.folder, name), { force: true }); continue; }
+        let other;
+        try { other = JSON.parse(readFileSync(join(this.folder, name), 'utf8')); } catch { continue; }
+        if (other.client !== client || other.route === route || other.at > at || (other.at === at && pid > process.pid)) continue;
+        this.drop();
+        return other.route;
+      }
+      this.timer ??= setInterval(() => { try { const now = new Date(); utimesSync(this.file, now, now); } catch { /* phiếu bị dọn: chỉ mất phần báo trùng */ } }, STALE / 4).unref();
+    } catch (error) { note(`không ghi được phiếu cửa nối (${error.code})`); }
+    return null;
+  }
+
+  drop() { clearInterval(this.timer); this.timer = undefined; rmSync(this.file, { force: true }); }
+}
+
 export class Gateway {
   servers = {};
   state = { status: 'connecting' };
@@ -147,20 +204,33 @@ export class Gateway {
   #connecting = null;
 
   /** `given` chỉ cho phép thử: các máy chủ đưa sẵn thay cho bản đã cài, đi qua đúng cửa chuyển này. */
-  constructor(write, { version, env = process.env, given = null } = {}) { Object.assign(this, { write, version, env, given }); }
+  constructor(write, { version, env = process.env, given = null, route = null } = {}) { Object.assign(this, { write, version, env, given, route }); }
 
   send(message) { this.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`); }
 
   connect() { return (this.#connecting ??= this.#connect().finally(() => { this.#connecting = null; })); }
 
   async #connect() {
-    const twice = this.given ? [] : already(this.env);
+    const twice = this.given ? [] : this.route ? direct(this.route, this.env) : already(this.env);
+    if (twice.length && this.route) {
+      this.state = { status: 'already-connected', say: `Studio's installer already connected this assistant directly (${twice.join(', ')}). The plugin does not open a second copy of the same tools: use those entries. To use the plugin instead, run Cai-dat.cmd disconnect ${ROUTES[this.route]}, then restart the assistant. / Bộ cài đã nối thẳng trợ lý này; plugin không mở lần thứ hai.` };
+      return;
+    }
     if (twice.length) {
       this.state = { status: 'already-connected', say: `Claude Desktop đã có mục ${twice.join(', ')} do bộ cài thêm. Tiện ích không mở lần thứ hai. Muốn dùng tiện ích thay cho hai mục đó thì chạy Cai-dat.cmd, chọn 5, Claude Desktop, rồi mở lại Claude Desktop.` };
       return;
     }
     let studio;
     try { studio = this.given ?? await findStudio(this.env); } catch (error) { this.state = { status: error.code === 'NOT_INSTALLED' ? 'not-installed' : 'blocked', say: saidBy(error) }; return; }
+    if (!this.given) {
+      this.slip ??= new Slip(new Place(this.env).home);
+      const name = this.hello?.clientInfo?.name ?? '';
+      const other = this.slip.take(this.route ?? 'mcpb', name);
+      if (other) {
+        this.state = { status: 'other-route-open', say: `${name} is already connected to Studio through ${other === 'mcpb' ? 'the Hardware-AI-Studio.mcpb extension' : 'the plugin'}. Use that one, or turn it off and restart the assistant. / Trợ lý này đang nối Studio qua ${other === 'mcpb' ? 'tiện ích .mcpb' : 'plugin'}; chỉ giữ một trong hai.` };
+        return;
+      }
+    }
     const env = childEnv(studio.data);
     this.#owner.clear();
     this.#tools = [];
@@ -178,10 +248,11 @@ export class Gateway {
       for (const tool of value.tools) {
         if (tool.name === STATUS || this.#owner.has(tool.name)) { bad.push(`Hai máy chủ cùng có công cụ ${tool.name}; chỉ giữ của máy chủ đầu.`); continue; }
         this.#owner.set(tool.name, k);
-        this.#tools.push({ ...tool, _meta: { ...tool._meta, [SOURCE]: NAMES[k] } });
+        const said = this.route && k === 'lab' ? LAB_EN[tool.name] : null;
+        this.#tools.push({ ...tool, ...(said && { title: said.title, description: said.description, annotations: { ...tool.annotations, title: said.title } }), _meta: { ...tool._meta, [SOURCE]: NAMES[k] } });
       }
     }
-    this.instructions = opened.map((o) => o.value?.init.instructions).filter(Boolean).join('\n\n');
+    this.instructions = opened.map((o, i) => (this.route && keys[i] === 'lab' && o.value ? LAB_INSTRUCTIONS : o.value?.init.instructions)).filter(Boolean).join('\n\n');
     this.state = { status: bad.length ? 'partial' : 'ready', ...(bad.length && { say: bad.join(' ') }), version: studio.v.id, commits: { lab: studio.v.lab, cad: studio.v.cad }, parts };
   }
 
@@ -192,8 +263,8 @@ export class Gateway {
 
   get list() {
     return [...this.#tools, {
-      name: STATUS, title: 'Tình trạng kết nối Hardware AI Studio',
-      description: 'Nói bản Hardware AI Studio nào đang nối qua tiện ích này, hai máy chủ có mở được không, và cần làm gì nếu chưa. Chỉ đọc. Đạt ở đây chưa phải là đã kiểm một dự án.',
+      name: STATUS, title: this.route ? 'Hardware AI Studio connection status' : 'Tình trạng kết nối Hardware AI Studio',
+      description: this.route ? 'Says which installed Hardware AI Studio build this plugin reached, whether its two local servers opened, and what to do if they did not. Read only. A ready status does not mean that any project was checked.' : 'Nói bản Hardware AI Studio nào đang nối qua tiện ích này, hai máy chủ có mở được không, và cần làm gì nếu chưa. Chỉ đọc. Đạt ở đây chưa phải là đã kiểm một dự án.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false },
     }];
   }
@@ -202,7 +273,7 @@ export class Gateway {
     const before = this.#tools.length;
     if (!['ready', 'partial'].includes(this.state.status)) await this.connect();
     if (this.#tools.length !== before) this.send({ method: 'notifications/tools/list_changed' });
-    const said = { extension: this.version, ...this.state };
+    const said = { extension: this.version, route: this.route ?? 'mcpb', ...this.state };
     return { content: [{ type: 'text', text: JSON.stringify(said) }], isError: false };
   }
 
@@ -244,7 +315,7 @@ export class Gateway {
     } catch (error) { this.send({ id: m.id, error: error.rpc ?? { code: -32000, message: saidBy(error) } }); } finally { this.#running.delete(m.id); }
   }
 
-  close() { return Promise.all(Object.values(this.servers).map((s) => s.close())); }
+  close() { this.slip?.drop(); return Promise.all(Object.values(this.servers).map((s) => s.close())); }
 }
 
 /** Nối cửa chuyển với stdin và stdout của tiến trình này. */
@@ -265,5 +336,7 @@ export function serve(options) {
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   // Trong gói, manifest nằm ở gốc; chạy từ mã nguồn thì nằm cạnh tệp này.
   const file = ['manifest.json', '../../../manifest.json'].map((f) => join(import.meta.dirname, f)).find((f) => existsSync(f));
-  serve({ version: JSON.parse(readFileSync(file, 'utf8')).version });
+  const args = process.argv.slice(2);
+  if (args.length && !(args.length === 2 && args[0] === '--from' && Object.hasOwn(ROUTES, args[1]))) { note('chỉ nhận --from claude|antigravity|openai'); process.exit(2); }
+  serve({ version: JSON.parse(readFileSync(file, 'utf8')).version, route: args[1] ?? null });
 }
