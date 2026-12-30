@@ -1,69 +1,49 @@
-# Đọc trước: CONNECT-02
+# Đọc trước: CONNECT-03
 
-Bộ cài, màn Kết nối trong Studio, tiện ích Claude Desktop và trang hướng dẫn cho Hardware AI Studio trên Windows x64.
+Tệp cài `.exe` theo tài khoản, plugin cho Claude, Antigravity và Codex, trang tải bản thử kín và hồ sơ nộp cho Hardware AI Studio trên Windows x64.
 
-**Tình trạng: RC_INTERNAL.** Đây là bản nội bộ để kiểm.
+**Tình trạng: RC_INTERNAL.** Đây là bản nội bộ để kiểm. Chưa nộp, chưa ký, chưa có ở danh mục nào. TRIAL và PUBLIC vẫn đóng.
 
 | Cổng | Trạng thái |
 |---|---|
-| Phép thử máy tự làm | Xem [kết quả](docs/KET-QUA.md): Linux và Windows Server trên CI |
-| CLIENT_VERIFIED | NOT_RUN: chưa có phiên Codex hay Claude đã đăng nhập nào chạy |
+| Phép thử máy tự làm | Xem [kết quả](docs/KET-QUA-03.md): Linux; tệp `.exe` mới chạy dưới Wine |
+| Windows CI, Windows 10, Windows 11 | NOT_RUN cho bản này |
+| Kiểm chéo với CAD | CROSS_CHECKED trên Linux; Windows NOT_RUN |
+| CLIENT_VERIFIED | NOT_RUN: chưa có phiên trợ lý đã đăng nhập nào chạy |
 | Chữ ký số | SIGNING_BLOCKED: chưa có chứng thư |
-| Kiểm chéo với CAD | SELF_TESTED: chưa nhận ZIP của agent CAD |
-| Windows 10, Windows 11 | NOT_RUN: CI chỉ có Windows Server |
-| Tải thật qua HTTPS | NOT_RUN: chưa có nơi để gói |
+| Danh mục Claude | DRAFT, PORTAL_VALIDATION_NOT_RUN |
+| Danh mục Antigravity | DRAFT |
+| Danh mục ChatGPT/Codex | ELIGIBILITY_BLOCKED |
 
 ## Bắt đầu từ đâu
 
-- Có máy Windows với ứng dụng AI đã đăng nhập: [thẻ 10 phút](docs/THE-10-PHUT.md).
-- Cần quyết định gì: [việc của chủ dự án](docs/QUYET-DINH.md).
-- Tiếp tục công việc sau khi đổi phiên: [tiến độ](docs/PROGRESS.md).
+- **Việc chỉ chủ dự án làm được:** [bảng việc](submissions/shared/owner-actions.vi.md).
+- **Có một máy Windows để thử:** giải nén `Kiem-thu-Connect.zip` và làm mục dưới.
+- **Muốn xem sản phẩm:** `bang-chung/clip/demo-technical-preview.mp4`, 89 giây, phụ đề tiếng Anh.
+- **Tiếp tục sau khi đổi phiên:** [tiến độ](docs/PROGRESS.md).
 
-## Người dùng sẽ làm gì
+## Thử trên Windows
 
-Giải nén, mở `Cai-dat.cmd`, gõ 1. Studio tự mở. Trong màn Kết nối, bấm nối Codex hoặc Claude Desktop, xem hai mục sẽ thêm, đồng ý, mở lại ứng dụng đó, rồi bấm “Bắt đầu thử”. Studio tự đối chiếu và chỉ báo “Đã chạy thử” khi chính trợ lý đã sửa đúng bản nháp trong kho này.
+Bộ này không kèm gói Windows dựng sẵn: gói chưa ký không được đưa ra ngoài. Người dựng cần Git và mạng, không cần Visual Studio, Node, Rust hay quyền quản trị.
 
-## Dựng gói Windows
-
-Bộ này không kèm gói Windows dựng sẵn: gói CI chưa ký, không được đưa ra ngoài. Trên Windows, với Git, mạng và Node 22.24.0:
-
-```powershell
-node apps\connect\installer\dung.mjs --out C:\goi
-```
-
-Commit CAD chỉ nằm trong bản sao cục bộ thì thêm `--cad-tu THƯ_MỤC`; gói sẽ tự ghi là nguồn CAD chưa công khai.
-
-## Tổng kiểm bằng một lệnh
-
-Giải nén `Kiem-thu-Connect.zip`. Dùng tài khoản thường, không cần mạng:
-
-```bat
-Tong-kiem.cmd C:\goi\GÓI.zip MÃ_SHA256 C:\goi\Hardware-AI-Studio.mcpb C:\goi\ket-qua
-```
-
-Chi tiết, cách thêm ZIP của agent CAD và nghĩa của mã thoát: [kiểm trên Windows](docs/KIEM-TREN-WINDOWS.md).
-
-## Xem trang
-
-```bash
-node xem-thu.mjs trang-xem-thu
-```
-
-Mở địa chỉ lệnh in ra; nó chỉ nghe trên máy này. `trang-du-lieu-mau` là cùng trang với một gói bịa có nhãn.
+1. Giải nén `Kiem-thu-Connect.zip`, bấm đúp `Dung-tu-nguon.cmd`. Lệnh này lấy đúng commit trong `nguon.bundle`, dựng gói, tiện ích và tệp `.exe` rồi xếp vào `dau-vao`.
+2. Bấm đúp `Bat-dau.cmd`. Máy tự kiểm trong hồ sơ tạm và để một ZIP kết quả đã lọc ra Desktop. Không gửi gì đi.
+3. Làm `The-thu-tay.md` với một trợ lý đã đăng nhập. Chỉ bước này cho ra CLIENT_VERIFIED.
 
 ## Trong bộ này
 
 | Chỗ | Là gì |
 |---|---|
-| `Hardware-AI-Studio.mcpb` | Tiện ích cho tab Chat của Claude Desktop, chưa ký |
-| `Kiem-thu-Connect.zip` | Bộ kiểm ngoại tuyến cho Windows |
-| `adapter` | Adapter và launch spec cho phép kiểm của agent CAD |
-| `bang-chung` | Kết quả máy đọc được và báo cáo, tách theo môi trường |
-| `trang-xem-thu`, `trang-du-lieu-mau`, `loi-nhac` | Trang và lời nhắc đã sinh |
-| `vong-truoc/CONNECT-01-QC-A.zip` | Gói QC của vòng trước, giữ nguyên byte |
-| `connect-02.bundle` | Mọi commit của nhánh. Trong một clone có `f8b01ab4`: `git fetch connect-02.bundle feature/connect-02-windows-pilot` |
+| `plugin/` | Ba plugin nháp và marketplace cục bộ để thử |
+| `submissions/` | Hồ sơ nộp từng kênh, bản nháp |
+| `Hardware-AI-Studio.mcpb` | Tiện ích cho tab Chat của Claude Desktop, chưa ký, cài tay, không nộp danh mục |
+| `Kiem-thu-Connect.zip` | Bộ kiểm cho Windows, có sẵn ZIP kiểm chéo của agent CAD |
+| `adapter/` | Adapter cho phép kiểm của agent CAD |
+| `bang-chung/` | Kết quả máy đọc được, tách theo môi trường |
+| `trang-xem-thu`, `trang-du-lieu-mau`, `loi-nhac` | Trang và lời nhắc đã sinh. Xem bằng `node xem-thu.mjs trang-xem-thu` |
+| `connect-03.bundle` | Các commit chưa push. Trong một clone có `9cd777cf`: `git fetch connect-03.bundle feature/connect-03-directory` |
 | `release.json`, `BAN-GIAO.json`, `SHA256SUMS` | Bản mô tả phát hành, SHA nguồn, mã băm |
 
 ## Tài liệu
 
-[Hướng dẫn](docs/HUONG-DAN.vi.md) · [Guide](docs/GUIDE.en.md) · [Điều kiện](docs/DIEU-KIEN.md) · [Quyền phân phối](docs/QUYEN-PHAN-PHOI.md) · [Ký số](phat-hanh/KY-SO.md) · [Client khác](docs/CLIENT-KHAC.md) · [Vòng thử kín](docs/THU-KIN.md) · [CONNECT-03](docs/CONNECT-03.md) · [Nguồn](docs/NGUON.md)
+[Hướng dẫn](docs/HUONG-DAN.vi.md) · [Guide](docs/GUIDE.en.md) · [CONNECT-03](docs/CONNECT-03.md) · [Điều kiện](docs/DIEU-KIEN.md) · [Quyền phân phối](docs/QUYEN-PHAN-PHOI.md) · [Ký số](phat-hanh/KY-SO.md) · [Client khác](docs/CLIENT-KHAC.md) · [Kiểm trên Windows](docs/KIEM-TREN-WINDOWS.md) · [Vòng thử kín](docs/THU-KIN.md) · [Nguồn](docs/NGUON.md)

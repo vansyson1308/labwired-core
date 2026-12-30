@@ -44,4 +44,4 @@ Chỉ khi cả bảy bước đạt mới ghi CLIENT_VERIFIED, cho đúng bản 
 
 ## Dọn
 
-Bỏ các bản nháp thử trong Studio. Gỡ plugin hoặc bấm Ngắt trong màn Kết nối. Muốn gỡ Studio thì vào Settings, Apps; bản vẽ vẫn được giữ.
+Studio không có nút xóa dự án, nên bản nháp thử còn trong danh sách và không ảnh hưởng gì. Muốn sạch hẳn thì thử bằng một tài khoản Windows riêng. Gỡ plugin hoặc bấm Ngắt trong màn Kết nối. Muốn gỡ Studio thì vào Settings, Apps; bản vẽ vẫn được giữ.

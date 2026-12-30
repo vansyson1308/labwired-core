@@ -27,7 +27,7 @@ Không cần Node.js, Git, trình biên dịch, khóa API hay quyền quản tr�
 2. “Trên bản nháp đó, nếu vỏ chỉ rộng 70 mm thì mạch còn vừa không? Chỉ đề xuất, đừng áp dụng.”
 3. “So ngưỡng 40/60 với 45/55 trên cùng dãy sáng và chỉ ra mẫu nào đèn khác nhau.”
 
-Trợ lý chỉ làm trên bản nháp. Việc duyệt và xuất bản vẽ do bạn tự làm trong cửa sổ Studio.
+Trợ lý làm trên bản nháp. Phần hướng dẫn dặn nó không lưu hay xuất khi bạn chưa yêu cầu, và ứng dụng trợ lý có thể hỏi bạn trước mỗi lần gọi công cụ; hãy để nguyên cài đặt đó. Với tấm khoan và chi tiết tham số, chính Studio từ chối lưu cho tới khi bạn duyệt bản vẽ trong cửa sổ Studio. LightDock không có khóa đó, nên hãy đọc yêu cầu trước khi cho phép.
 
 ## Plugin mở Studio thế nào
 

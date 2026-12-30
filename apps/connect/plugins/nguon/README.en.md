@@ -27,7 +27,7 @@ Close {{HOST}} completely and open it again. Then ask: *Is Hardware AI Studio co
 2. "On that draft, would the board still fit if the enclosure were 70 mm wide? Only propose the change, do not apply it."
 3. "Compare the 40/60 and 45/55 thresholds on the same light levels and show me the samples where the lamp differs."
 
-The assistant works on a draft. You approve and export drawings yourself, in the Studio window.
+The assistant works on a draft. Its instructions say not to save or export unless you ask, and your assistant can ask your permission before each tool call; keep that setting on. For plates and parametric parts, Studio itself refuses to save until you approve the drawing in the Studio window. A LightDock has no such lock, so read the request before you allow it.
 
 ## How the plugin starts Studio
 

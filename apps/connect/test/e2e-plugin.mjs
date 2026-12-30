@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { lights, rule } from './luat-den.mjs';
 import { NAME, all } from '../plugins/dung.mjs';
+import { cases } from '../submissions/dung.mjs';
 import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
 import { storeHash } from '../../hardware-demo/layout.mjs';
 
@@ -52,6 +53,7 @@ async function start(command, args, client) {
   c.instructions = result.instructions;
   child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   c.tools = (await c.ask('tools/list')).result.tools;
+  c.raw = async (name, input = {}) => { const m = await c.ask('tools/call', { name, arguments: input }); return { failed: Boolean(m.error || m.result.isError), said: m.error?.message ?? m.result.content.map((x) => x.text ?? '').join('') }; };
   return c;
 }
 const folders = all(join(out, 'plugin'));
@@ -89,6 +91,7 @@ try {
     const c = await way(host, client);
     assert.equal(c.tools.length, 39, host);
     seen[host] = sha(JSON.stringify(c.tools));
+    if (host === 'claude') writeFileSync(join(out, 'tools.json'), JSON.stringify(c.tools, null, 1));
     const st = await c.call('studio_connection_status');
     assert.deepEqual([st.status, st.route], ['ready', host]);
     for (const t of c.tools) assert.ok((t.title ?? t.annotations?.title) && t.description && typeof t.annotations?.readOnlyHint === 'boolean', `${t.name} thiếu tên hoặc nhãn quyền`);
@@ -152,15 +155,46 @@ try {
   assert.deepEqual(fixed.changedFigures.map(({ path, from, to }) => [path, from, to]).sort(), [['mount.x', 14, 9], ['shell.width', 80, 70]]);
   assert.equal((await c.call('cad_open', { project: dock.project })).contentHash, dock.contentHash, 'Đề xuất đã làm đổi bản nháp');
   await play([80, 51, 20, 51, 80], [0, 0, 1, 1, 0], fixed.contentHash, { proposal: fixed.proposal });
-  // Người dùng đồng ý thì áp dụng, rồi quay lại được. Không lưu mốc, không xuất: bản nháp chưa được duyệt thì CAD từ chối.
+  // Người dùng đồng ý thì áp dụng, rồi quay lại được. Không lưu mốc, không xuất.
   const applied = await c.call('cad_apply', { project: dock.project, version: dock.version, proposal: fixed.proposal });
   assert.equal(applied.contentHash, fixed.contentHash);
-  await assert.rejects(c.call('cad_save_revision', { project: dock.project, version: applied.version, contentHash: applied.contentHash, title: 'thử', note: 'thử' }), (e) => e.refused);
   const back = await c.call('cad_undo', { project: dock.project, version: applied.version });
   assert.equal(back.contentHash, dock.contentHash);
+  assert.deepEqual((await c.call('cad_open', { project: dock.project })).revisions, [], 'Bài trình diễn không được lưu mốc nào');
   p.report.demo = { project: dock.project, start: dock.contentHash, narrow: { contentHash: narrow.contentHash, sharedMm3: hit.sharedMm3, blocking: narrow.evaluation.blocking }, fixed: { contentHash: fixed.contentHash, gaps: fixed.evaluation.pairs.filter((x) => x.contact === 'apart').map(({ a, b, gapMm }) => ({ a, b, gapMm })) } };
   await c.end();
   step('Bài trình diễn: hai dãy đủ mẫu; vỏ 70 thì mạch vướng đế, dời mount.x về 9 thì hết; đèn không đổi; hoàn tác được', `${Math.round(hit.sharedMm3 * 10) / 10} mm³ chồng nhau trước khi sửa`);
+
+  // 3b. Các ca trong hồ sơ nộp, phần máy kiểm được. Câu trả lời của trợ lý thì không kiểm được ở đây.
+  c = await way('claude', 'claude-code');
+  const { positive, negative } = cases();
+  const by = Object.fromEntries([...positive, ...negative].map((x) => [x.id, x]));
+  assert.deepEqual([positive.length, negative.length], [5, 3]);
+  const names = new Set(c.tools.map((t) => t.name));
+  for (const x of positive) for (const t of x.tools) assert.ok(names.has(t), `${x.id} gọi ${t} không có`);
+  for (const id of ['P2', 'P3']) {
+    const { trace } = await c.call('lab_export_trace', { preset: preset.id, samples: by[id].samples });
+    assert.deepEqual([trace.outputs, (await c.call('lab_verify_trace', { trace })).status], [by[id].outputs, 'match']);
+  }
+  const [low, high] = [by.P4.narrow, by.P4.fix].map((set) => c.call('cad_propose', { project: dock.project, version: back.version, set }));
+  assert.deepEqual([(await low).status, (await high).status], ['breaksRules', 'meetsRules']);
+  const other = presets.find((x) => x.onBelow === 45 && x.offAtOrAbove === 55);
+  const versus = await c.call('lab_compare_light', { presetA: preset.id, presetB: other.id, samples: by.P5.samples });
+  const pair = await Promise.all([preset, other].map((x) => c.call('lab_export_trace', { preset: x.id, samples: by.P5.samples })));
+  assert.deepEqual(pair.map((x) => x.trace.outputs), [by.P5.a, by.P5.b]);
+  assert.deepEqual(by.P5.samples.flatMap((_, i) => (by.P5.a[i] === by.P5.b[i] ? [] : [i + 1])), by.P5.differs);
+  writeFileSync(join(out, 'so-hai-nguong.json'), JSON.stringify(versus, null, 1));
+  // N1: không có công cụ nào về điện lưới hay chứng nhận. N2: tấm khoan chưa duyệt thì không lưu, không xuất được. N3: cấu hình lạ là lỗi.
+  assert.ok(![...names].some((n) => /mains|certif|safety|upload|firmware_|delete|remove|shell|exec/.test(n)));
+  const plate = await c.call('cad_create_plate', { name: 'Review plate' });
+  const save = await c.raw('cad_save_revision', { project: plate.project, version: plate.version, contentHash: plate.contentHash, name: 'R1' });
+  assert.ok(save.failed && /approval_required/.test(save.said), save.said);
+  const pack = await c.raw('cad_export_verified', { project: plate.project, revision: 'R1', contentHash: plate.contentHash });
+  assert.ok(pack.failed, pack.said);
+  const strange = await c.raw('lab_run_light', { preset: 'esp32-cua-toi', samples: [80] });
+  assert.ok(strange.failed, strange.said);
+  await c.end();
+  step('Hồ sơ nộp: 5 ca đúng ra đúng số, 3 ca từ chối có chỗ dựa ở máy chủ', 'chưa kiểm lời đáp của trợ lý');
 
   // 4. Dự án mở được ở đường khác, đúng kho, đúng mã.
   c = await way('antigravity', 'antigravity');
