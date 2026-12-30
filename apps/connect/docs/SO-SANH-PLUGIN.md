@@ -1,6 +1,6 @@
 # Plugin tìm Studio bằng cách nào: hai phương án đã thử
 
-Đo bằng `test/e2e-launcher.mjs` và `test/e2e-to-hop.mjs` trên đúng một gói. Client là phép thử, nên đây là MCP_SMOKE. Phần Windows chỉ được ghi khi có kết quả CI; máy Windows 11 thật chưa thử.
+Đo bằng `test/e2e-launcher.mjs` và `test/e2e-to-hop.mjs` trên đúng một gói. Client là phép thử, nên đây là MCP_SMOKE. Từng dòng dưới đây cho cùng kết quả trên Linux và trên Windows CI (Windows Server 2025), trừ `plugin validate` chỉ chạy trên Linux. Máy Windows 11 thật chưa thử.
 
 - **Lệnh đã cài**: plugin ghi `hardware-ai-studio-mcp --from claude`. Tệp này do bộ cài Studio đặt trong `<nhà>/bin`, có mã nguồn ở [`native/`](../native). Đây là bản giao.
 - **Tệp trong plugin**: plugin ghi `node ${CLAUDE_PLUGIN_ROOT}/server/start.mjs`. Tệp đó ngắn, đọc được, và chỉ mở launcher ở chỗ cố định. Đây là bản thử, dựng bằng `trials()` trong `plugins/dung.mjs`, không nằm trong bản giao.
