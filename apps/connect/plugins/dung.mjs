@@ -86,9 +86,11 @@ export function all(out, owner = null) {
   if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} đã có tệp. Chọn thư mục mới.`);
   if (owner) { const no = ownerProblems(owner); if (no.length) throw Object.assign(new Error(`Chưa dựng được bản nộp. Chủ dự án còn phải đưa: ${no.join(', ')}`), { problems: no }); }
   for (const which of Object.keys(HOSTS)) plugin(which, join(out, which, NAME), owner);
-  // Danh mục cục bộ để cài thử bằng claude plugin marketplace add. Nằm ngoài plugin, không phải thứ đem nộp.
+  // Danh mục cục bộ để cài thử bằng claude plugin marketplace add và codex plugin marketplace add. Nằm ngoài plugin, không phải thứ đem nộp.
   mkdirSync(join(out, 'claude/.claude-plugin'), { recursive: true });
-  writeFileSync(join(out, 'claude/.claude-plugin/marketplace.json'), json({ name: 'hardware-ai-studio-local', owner: { name: owner?.publisherName ?? 'vansyson1308' }, plugins: [{ name: NAME, source: `./${NAME}` }] }));
+  writeFileSync(join(out, 'claude/.claude-plugin/marketplace.json'), json({ name: 'hardware-ai-studio-local', description: 'Local test of the Hardware AI Studio plugin', owner: { name: owner?.publisherName ?? 'vansyson1308' }, plugins: [{ name: NAME, source: `./${NAME}` }] }));
+  mkdirSync(join(out, 'openai/.agents/plugins'), { recursive: true });
+  writeFileSync(join(out, 'openai/.agents/plugins/marketplace.json'), json({ name: 'hardware-ai-studio-local', interface: { displayName: 'Hardware AI Studio, local test' }, plugins: [{ name: NAME, source: { source: 'local', path: `./${NAME}` }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Productivity' }] }));
   return out;
 }
 

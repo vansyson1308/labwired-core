@@ -2,7 +2,7 @@
 // Plugin trên một máy không có Node: chưa có Studio, cài Studio, cài plugin bằng chính lệnh claude, bài trình diễn đủ, hai đường
 // cùng bật, cập nhật, tắt, gỡ, cài lại.
 //
-//   node e2e-plugin.mjs GÓI_ĐÃ_GIẢI_NÉN TIỆN_ÍCH_ĐÃ_GIẢI_NÉN THƯ_MỤC_RA [TỆP_LỆNH_CLAUDE]
+//   node e2e-plugin.mjs GÓI_ĐÃ_GIẢI_NÉN TIỆN_ÍCH_ĐÃ_GIẢI_NÉN THƯ_MỤC_RA [TỆP_LỆNH_CLAUDE [TỆP_LỆNH_CODEX]]
 //
 // Không đăng nhập nên không có phiên AI nào: phần gọi công cụ do client MCP của phép thử làm, qua đúng lệnh và tham số trong
 // tệp cấu hình của plugin. Đó là MCP_SMOKE. `claude mcp list` nói host đã mở được máy chủ của plugin, chưa phải CLIENT_VERIFIED.
@@ -17,7 +17,7 @@ import { NAME, all } from '../plugins/dung.mjs';
 import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
 import { storeHash } from '../../hardware-demo/layout.mjs';
 
-const [gift, extension, out, claude] = process.argv.slice(2).map((p) => p && resolve(p));
+const [gift, extension, out, claude, codex] = process.argv.slice(2).map((p) => p && resolve(p));
 const p = profile({ out, bin: join(out, 'lenh'), client: 'claude' });
 const { base, step } = p;
 const exe = (n) => (windows ? `${n}.exe` : n);
@@ -97,6 +97,31 @@ try {
   assert.equal(new Set(Object.values(seen)).size, 1, 'Ba đường plugin đưa ra công cụ khác nhau');
   p.report.toolsSha256 = seen.claude;
   step('Cài Studio xong thì ba plugin mở đúng 39 công cụ, có tên và nhãn quyền, không cần Node của máy', claude ? 'claude mcp list: Connected' : 'chưa có lệnh claude');
+
+  // 2b. Thử tương thích nội bộ với Codex: cài plugin bằng lệnh codex, rồi hỏi app-server của Codex xem nó đã mở được máy chủ chưa.
+  if (codex) {
+    const cx = (...args) => { const r = run(codex, args); assert.equal(r.code, 0, `codex ${args.join(' ')}\n${r.said}`); return r.said; };
+    p.report.codex = cx('--version').trim().split(/\r?\n/).at(-1);
+    cx('plugin', 'marketplace', 'add', join(folders, 'openai'));
+    cx('plugin', 'add', `${NAME}@hardware-ai-studio-local`);
+    const app = spawn(codex, ['app-server'], { env, cwd: p.user, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    open.push({ child: app });
+    const waiting = new Map();
+    createInterface({ input: app.stdout }).on('line', (l) => { const m = JSON.parse(l); waiting.get(m.id)?.(m); });
+    const ask = (id, method, params) => { const said = new Promise((done, failed) => { waiting.set(id, done); setTimeout(failed, 60000, new Error(`codex app-server không trả lời ${method}`)).unref(); }); app.stdin.write(`${JSON.stringify({ id, method, params })}\n`); return said; };
+    await ask(1, 'initialize', { clientInfo: { name: 'hardware-studio-test', title: 'test', version: '1' }, capabilities: null });
+    app.stdin.write('{"method":"initialized"}\n');
+    const { result, error } = await ask(2, 'mcpServerStatus/list', {});
+    assert.ok(result, JSON.stringify(error));
+    const mine = result.data.find((x) => x.name === NAME);
+    assert.ok(mine, JSON.stringify(result.data.map((x) => x.name)));
+    assert.deepEqual([mine.toolsError, Object.keys(mine.tools).length, mine.pluginId], [null, 39, `${NAME}@hardware-ai-studio-local`]);
+    app.stdin.end();
+    app.kill();
+    cx('plugin', 'remove', `${NAME}@hardware-ai-studio-local`);
+    assert.doesNotMatch(cx('mcp', 'list'), /hardware-ai-studio-mcp/);
+    step('Codex tự mở được máy chủ của plugin thử nội bộ và thấy đủ 39 công cụ; gỡ thì hết', p.report.codex);
+  }
 
   // 3. Bài trình diễn đủ, qua đường của plugin Claude.
   let c = await way('claude', 'claude-code');
