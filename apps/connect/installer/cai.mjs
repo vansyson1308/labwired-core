@@ -7,15 +7,19 @@
 //   Cai-dat.cmd start | rollback | uninstall
 //   Cai-dat.cmd plugin on|off|status         thêm hay bỏ thư mục lệnh của Studio trong Path của riêng tài khoản này
 //   Cai-dat.cmd mo                           như start, cho lối tắt Start Menu: hỏng thì cửa sổ đứng lại
+//   Cai-dat.cmd truoc                        chỉ đọc, cho bộ cài .exe: mã 0 cài thẳng được, 10 đang có bản khác
 //   Cai-dat.cmd xem desktop|claude|codex     chỉ đọc, trả một dòng JSON cho màn Kết nối
 //
 // Ba việc cài, nối, kiểm tách rời và chạy lại được. Mọi thay đổi do personal/main.mjs làm, cùng giao dịch và
 // cùng sao lưu với bản cá nhân. Tệp này chỉ chọn việc, xem Codex có dòng lệnh không, và chép chính bộ cài vào
 // thư mục ứng dụng để sau này còn ngắt hoặc gỡ được khi gói tải về đã bị xóa.
 //
+// Thêm --ghi TỆP thì mọi lời ra tệp đó thay cho màn hình, và một câu ngắn ra TỆP.ngan.txt (UTF-16LE) để bộ cài .exe
+// hiện cho người dùng: ống của nó không đọc được UTF-8.
+//
 // Mã thoát: 0 đạt, 1 hỏng, 3 thiếu điều kiện hoặc còn chờ chủ máy đồng ý.
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, openSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -32,9 +36,10 @@ const ROOT = resolve(KIT, '..');
 const MAIN = join(KIT, 'apps/hardware-demo/personal/main.mjs');
 const isBundle = existsSync(join(ROOT, 'phat-hanh.json')) && existsSync(join(ROOT, 'ung-dung'));
 const CLIENTS = { desktop: 'Claude Desktop', codex: 'Codex', claude: 'Claude Code' };
-const JOBS = ['install', 'connect', 'verify', 'disconnect', 'start', 'rollback', 'uninstall', 'xem', 'mo', 'plugin'];
+const JOBS = ['install', 'connect', 'verify', 'disconnect', 'start', 'rollback', 'uninstall', 'xem', 'mo', 'plugin', 'truoc'];
 const OF_CLIENT = ['connect', 'verify', 'disconnect', 'xem'];
-const say = (text = '') => console.log(text);
+let quiet = null; // tay nắm tệp của --ghi
+const say = (text = '') => { if (quiet === null) console.log(text); else writeSync(quiet, `${text}\n`); };
 
 /**
  * Claude Desktop bản .msix chạy trong một gói. Lệnh chạy bên trong gói mà tạo thư mục gốc mới trong AppData
@@ -117,7 +122,7 @@ function plugin(what) {
   return 0;
 }
 
-const main = (args) => spawnSync(process.execPath, [MAIN, ...args], { stdio: 'inherit' }).status ?? 1;
+const main = (args) => spawnSync(process.execPath, [MAIN, ...args], { stdio: quiet === null ? 'inherit' : ['ignore', quiet, quiet], windowsHide: true }).status ?? 1;
 
 /** Có dòng lệnh Codex chạy được thì dùng chính nó; không thì ghi config.toml của ứng dụng, sau khi xem trước. */
 async function codexFlags() {
@@ -128,6 +133,11 @@ async function codexFlags() {
 
 async function run(job, { client, flags = [], ask }) {
   if (job === 'plugin') return plugin(client);
+  if (job === 'truoc') {
+    const { current } = new Place().state;
+    const { lab, cad } = JSON.parse(readFileSync(join(ROOT, 'phat-hanh.json'), 'utf8'));
+    return current && (current.lab !== lab.sha || current.cad !== cad.sha) ? 10 : 0;
+  }
   if (job === 'mo') {
     const now = await running(new Place().data());
     const code = main(['--action', 'Start']);
@@ -207,11 +217,22 @@ async function menu() {
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const [first, ...rest] = process.argv.slice(2);
+  const at = rest.indexOf('--ghi');
+  const file = at >= 0 ? rest.splice(at, 2)[1] : null;
+  if (file) quiet = openSync(file, 'w+');
   const job = first?.toLowerCase();
   const client = rest[0]?.startsWith('--') ? undefined : rest.shift()?.toLowerCase();
   if (!job) process.exitCode = process.stdin.isTTY ? await menu() : 3;
   else if (!JOBS.includes(job) || (job === 'plugin' ? !['on', 'off', 'status'].includes(client) : OF_CLIENT.includes(job) ? !Object.hasOwn(CLIENTS, client ?? '') : client !== undefined)) {
     say('Dùng: Cai-dat.cmd install | connect desktop|codex|claude | verify desktop|codex|claude | disconnect desktop|codex|claude | start | rollback | uninstall | plugin on|off|status');
     process.exitCode = 3;
-  } else process.exitCode = await run(job, { client, flags: rest });
+  } else {
+    try { process.exitCode = await run(job, { client, flags: rest }); } catch (error) { if (!file) throw error; say(`FAIL: ${error.stack}`); process.exitCode = 1; }
+  }
+  if (file) {
+    const all = readFileSync(file, 'utf8').replaceAll('\r', '').trim();
+    // Lý do dừng, tới dòng trống đầu tiên; không có thì dòng cuối.
+    const why = /^(?:BLOCKED|FAIL): ([\s\S]*?)(?:\n\n|\n[A-Z_]+: |$)/m.exec(all)?.[1] ?? all.split('\n').at(-1);
+    writeFileSync(`${file}.ngan.txt`, Buffer.from(`\ufeff${why.trim().slice(0, 700).replaceAll('\n', '\r\n')}`, 'utf16le'));
+  }
 }

@@ -194,6 +194,7 @@ mod path {
             fn RegOpenKeyExW(key: *mut c_void, name: *const u16, options: u32, access: u32, out: *mut *mut c_void) -> i32;
             fn RegQueryValueExW(key: *mut c_void, name: *const u16, reserved: *mut u32, kind: *mut u32, data: *mut u8, size: *mut u32) -> i32;
             fn RegSetValueExW(key: *mut c_void, name: *const u16, reserved: u32, kind: u32, data: *const u8, size: u32) -> i32;
+            fn RegDeleteValueW(key: *mut c_void, name: *const u16) -> i32;
             fn RegCloseKey(key: *mut c_void) -> i32;
         }
         #[link(name = "user32")]
@@ -248,6 +249,14 @@ mod path {
             }
 
             pub fn write(&self, kind: u32, text: &str) -> Result<(), String> {
+                // Chỉ còn mỗi mục của Studio thì trả lại như khi chưa có Path nào, không để một giá trị rỗng.
+                if text.is_empty() {
+                    // SAFETY: tên có số 0 cuối, khóa đang mở với quyền ghi.
+                    return match unsafe { RegDeleteValueW(self.0, wide("Path").as_ptr()) } {
+                        0 | MISSING => Ok(()),
+                        e => Err(format!("cannot remove the user Path, Windows error {e}")),
+                    };
+                }
                 let data = wide(text);
                 // SAFETY: bộ đệm sống tới hết lời gọi, cỡ tính bằng byte kể cả số 0 cuối.
                 match unsafe { RegSetValueExW(self.0, wide("Path").as_ptr(), 0, kind, data.as_ptr().cast(), (data.len() * 2) as u32) } {

@@ -66,7 +66,7 @@ const phat = {
   programs: programs.map((f) => { const bytes = readFileSync(join(root, f)); return { path: f, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), authenticode: embedded(bytes) }; }),
   licenses: all.filter((f) => /licen[cs]e|notice|giay-phep/i.test(f) && !f.includes('node_modules')).map((f) => `ung-dung/${f}`),
   requires: { windows: '10 hoặc 11, x64', admin: false, network: 'không cần khi cài', clients: 'không cài kèm trợ lý nào' },
-  authenticode: own.signed ? `cad3d-mcp.exe và plate-studio.exe ký bởi ${own.signature.subject}` : 'cad3d-mcp.exe và plate-studio.exe chưa ký',
+  authenticode: own.signed ? `cad3d-mcp.exe, plate-studio.exe và hardware-ai-studio-mcp.exe ký bởi ${own.signature.subject}` : 'cad3d-mcp.exe, plate-studio.exe và hardware-ai-studio-mcp.exe chưa ký',
   rollback: 'Cai-dat.cmd rollback: đưa bản trước và đúng kho đã sao lưu lúc rời bản đó trở lại',
 };
 const text = Buffer.from(`${JSON.stringify(phat, null, 2)}\n`);
