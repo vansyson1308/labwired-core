@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
-import { join, normalize } from 'node:path';
+import { join, posix } from 'node:path';
 import { test } from 'node:test';
 import { TEXT } from '../site/chu.js';
 import { checkDownloads } from '../site/kiem-tai.mjs';
@@ -70,7 +70,7 @@ test('bản thử kín đặt tệp ở địa chỉ mang mã bản, và mã đ�
   const html = readFileSync(join(root, 'index.html'), 'utf8');
   assert.ok(html.includes('chưa ký số') && html.includes('noindex'));
   // Phục vụ trang từ máy này; phép thử thay gốc HTTPS bằng cổng của nó.
-  const server = createServer((q, a) => { try { a.end(readFileSync(join(root, normalize(new URL(q.url, 'http://x').pathname).replace(/^\/connect/, '').replace(/\/$/, '/index.html')))); } catch { a.statusCode = 404; a.end(); } });
+  const server = createServer((q, a) => { try { a.end(readFileSync(join(root, posix.normalize(new URL(q.url, 'http://x').pathname).replace(/^\/connect/, '').replace(/\/$/, '/index.html')))); } catch { a.statusCode = 404; a.end(); } });
   await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
   const to = (u) => u.replace(origin, `http://127.0.0.1:${server.address().port}/connect`);
   try {
