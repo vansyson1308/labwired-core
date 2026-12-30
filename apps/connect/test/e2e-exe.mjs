@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Tệp cài .exe trên Windows, cài thật vào tài khoản đang chạy: node e2e-exe.mjs BỘ_CÀI.exe THƯ_MỤC_RA
+// Tệp cài .exe trên Windows, cài thật vào tài khoản đang chạy: node e2e-exe.mjs BỘ_CÀI.exe THƯ_MỤC_RA [BỘ_CÀI_CŨ.exe]
+// Có bộ cài cũ thì cài nó trước, đặt một bản vẽ, rồi đo cả nâng cấp và quay lại.
 //
 // Ứng dụng và bản vẽ nằm trong một hồ sơ tạm của phép thử. Ba thứ là của tài khoản thật: mục trong Settings, Apps; lối tắt
 // Start Menu; và Path. Vì vậy phép thử dừng với BLOCKED khi tài khoản đã có Studio, và cuối lượt so Path với lúc đầu.
@@ -10,7 +11,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 if (process.platform !== 'win32') { console.log('BLOCKED: tệp .exe chỉ cài trên Windows'); process.exit(3); }
-const [setup, out] = process.argv.slice(2).map((p) => resolve(p));
+const [setup, out, older] = process.argv.slice(2).map((p) => resolve(p));
 const system = join(process.env.SystemRoot, 'System32');
 const local = join(out, 'hồ sơ có dấu', 'AppData', 'Local');
 const home = join(local, 'HardwareStudioAI');
@@ -33,14 +34,28 @@ const userPath = () => {
 };
 const run = (file, ...args) => { const at = Date.now(); const r = spawnSync(file, args, { env, windowsHide: true, timeout: 240000 }); return { code: r.status, seconds: Math.round((Date.now() - at) / 100) / 10 }; };
 const step = async (name, work) => { try { const more = await work(); console.log(`ĐẠT  ${name}${more ? `: ${more}` : ''}`); } catch (error) { console.log(`HỎNG  ${name}\n${error.message}`); const log = join(home, 'nhat-ky-cai/bo-cai-exe.txt'); if (existsSync(log)) console.log(readFileSync(log, 'utf8').slice(-2500)); process.exit(1); } };
+const times = {};
+const state = () => JSON.parse(readFileSync(join(home, 'ca-nhan.json'), 'utf8'));
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 if (reg('query', KEY)) { console.log('BLOCKED: tài khoản này đã cài Hardware AI Studio bằng tệp .exe. Dùng một tài khoản Windows khác.'); process.exit(3); }
 const before = userPath();
 writeFileSync(join(out, 'path-truoc.txt'), String(before === null ? 'không có' : before.split(';').length));
 
+const drawing = join(home, 'workspaces/v1/cad/ghi-chu-truoc-nang-cap.txt');
+if (older) await step('cài bản trước, rồi nâng cấp: im lặng thì không tự đổi', () => {
+  const r = run(older, '/S');
+  assert.equal(r.code, 0, `mã thoát ${r.code}`);
+  times.older = r.seconds;
+  mkdirSync(join(drawing, '..'), { recursive: true });
+  writeFileSync(drawing, 'của tôi, từ bản trước');
+  assert.equal(run(setup, '/S').code, 3);
+  return `${r.seconds} giây`;
+});
+const first = older ? state().current.id : null;
 await step('cài im lặng, kèm lệnh cho plugin', () => {
-  const r = run(setup, '/S', '/PLUGIN=1');
+  const r = run(setup, '/S', '/PLUGIN=1', ...(older ? ['/DOIBAN=1'] : []));
+  times.install = r.seconds;
   assert.equal(r.code, 0, `mã thoát ${r.code}`);
   assert.match(readFileSync(join(home, 'nhat-ky-cai/bo-cai-exe.txt'), 'utf8'), /KẾT QUẢ: PASS/);
   return `${r.seconds} giây`;
@@ -74,7 +89,21 @@ await step('lệnh cho plugin mở được đúng bộ công cụ, không cần
   assert.deepEqual((result.structuredContent ?? JSON.parse(result.content[0].text)).outputs, [0, 0, 1, 1, 0]);
   return '39 công cụ';
 });
-await step('cài lại đúng bản này', () => { const r = run(setup, '/S'); assert.equal(r.code, 0); return `${r.seconds} giây`; });
+if (older) await step('quay lại bản trước rồi lên lại bản này: bản vẽ nguyên từng byte', () => {
+  const now = state().current.id;
+  assert.notEqual(now, first);
+  assert.equal(readFileSync(drawing, 'utf8'), 'của tôi, từ bản trước');
+  const kit = join(home, 'cong-cu', readFileSync(join(home, 'bin/ban.txt'), 'utf8').trim());
+  const back = run(join(kit, 'node.exe'), join(kit, 'bo-cai/apps/connect/installer/cai.mjs'), 'rollback');
+  assert.equal(back.code, 0, `quay lại: mã ${back.code}`);
+  assert.equal(state().current.id, first);
+  assert.equal(readFileSync(drawing, 'utf8'), 'của tôi, từ bản trước');
+  assert.equal(run(setup, '/S', '/DOIBAN=1').code, 0);
+  assert.equal(state().current.id, now);
+  times.rollback = back.seconds;
+  return `${back.seconds} giây`;
+});
+await step('cài lại đúng bản này', () => { const r = run(setup, '/S'); assert.equal(r.code, 0); times.again = r.seconds; return `${r.seconds} giây`; });
 await step('đang có bản khác: cài im lặng dừng lại, chỉ đổi khi được nói rõ', () => {
   const file = join(home, 'ca-nhan.json');
   const state = JSON.parse(readFileSync(file, 'utf8'));
@@ -89,6 +118,7 @@ await step('gỡ: hết ứng dụng, lối tắt, Path như cũ; bản vẽ cò
   const mine = join(home, 'workspaces/v1/cad/ghi-chu-cua-toi.txt');
   writeFileSync(mine, 'của tôi');
   const r = run(join(home, 'go/go-cai-dat.exe'), '/S');
+  times.remove = r.seconds;
   // Trình gỡ của NSIS tự chép ra chỗ tạm rồi mới làm, nên tệp gốc biến mất là dấu hiệu đã xong.
   for (const until = Date.now() + 90000; Date.now() < until && (existsSync(join(home, 'go/go-cai-dat.exe')) || reg('query', KEY)); await pause(500));
   assert.equal(reg('query', KEY), null, 'còn mục trong Settings, Apps');
@@ -97,3 +127,5 @@ await step('gỡ: hết ứng dụng, lối tắt, Path như cũ; bản vẽ cò
   assert.equal(userPath(), before, 'Path không trở lại như trước khi cài');
   return `mã ${r.code}; còn ${readdirSync(home).join(', ')}`;
 });
+writeFileSync(join(out, 'thoi-gian.json'), `${JSON.stringify({ on: process.env.RUNNER_NAME ? 'Windows Server trên máy CI' : 'Windows', silent: true, seconds: times }, null, 2)}\n`);
+console.log(`GIÂY ${JSON.stringify(times)}`);

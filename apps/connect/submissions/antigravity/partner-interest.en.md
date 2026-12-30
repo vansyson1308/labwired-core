@@ -8,7 +8,7 @@
 
 **How does it connect?** One local MCP server over stdio, 39 tools, all with titles and read-only hints. It ships as a plugin with one skill. The app itself is a separate per-user Windows installation.
 
-**Who is it for?** People learning how hardware and firmware influence each other. [Owner: confirm the audience, and whether it is offered to people under 18.]
+**Who is it for?** Adult makers, prototyping teams and hardware developers. [Owner: confirm.]
 
 **Data.** Drawings and simulation stay on the user's computer. Tool results go to the user's Antigravity session. No telemetry, no account, no API key.
 

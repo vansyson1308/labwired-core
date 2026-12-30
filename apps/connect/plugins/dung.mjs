@@ -17,7 +17,7 @@ export const NAME = 'hardware-ai-studio';
 export const SERVER = 'studio';
 export const VERSION = '0.1.0';
 export const LINE = 'Design a small device, run its firmware in simulation, and inspect how the result changes in 3D.';
-const KEYWORDS = ['cad', 'electronics', 'firmware', 'simulation', 'education', 'arduino'];
+const KEYWORDS = ['cad', 'electronics', 'firmware', 'simulation', 'prototyping', 'arduino'];
 const REPOSITORY = 'https://github.com/vansyson1308/labwired-core';
 export const PROMPTS = ['Is Hardware AI Studio connected on this computer?', 'Create a LightDock draft and run light levels 80, 51, 20, 51, 80 with thresholds 40/60.', 'Would the board still fit if the enclosure were 70 mm wide? Only propose it.'];
 

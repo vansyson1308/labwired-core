@@ -44,7 +44,7 @@ Expected in the last line: `plugin:hardware-ai-studio:studio: hardware-ai-studio
 | Reason given | Answer |
 |---|---|
 | The plugin depends on a separate app | True, and stated in the first lines of the README. Offer the signed installer, its hash and the uncut recording |
-| A bare command name can be taken over by another program on Path | Explain the design in `launcher.en.md`. If they require a path inside the plugin, the alternative is a small script that starts Studio from its fixed folder; it needs a runtime the user may not have, so ask which runtime they accept before changing anything |
+| A bare command name can be taken over by another program on Path | Explain the design in `launcher.en.md`. If they require a path inside the plugin, a tested alternative exists (`trials()` in `plugins/dung.mjs`): a small file run by `node`. It needs Node.js on the user's computer, so ask first whether the host supplies one |
 | Windows only | Ask to be listed with that condition. Do not claim other systems |
 | Vietnamese window | Provide the English quick start. Translating the window is a separate decision for the owner |
 | Reviewer cannot run it | Offer a recording. Do not send an unsigned file as a workaround |

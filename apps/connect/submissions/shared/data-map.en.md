@@ -12,10 +12,12 @@ What Studio and the plugin handle, where it stays, and what leaves the computer.
 | Local address and run id of the open Studio page | Returned by `cad_capabilities`, so that the assistant can point the user to the same window | Yes, as part of that tool result. It is a loopback address and is useless from another computer |
 | Browser page key of the Studio window | Files `app.key`, `app.port`, `app.lock` in the store | No. No tool returns the key |
 | Folder of the CAD store, export folder, folder of the app | Shown in Studio on this computer | No, not by the app itself. Before a result reaches the assistant app, these paths are replaced by the labels `<workspace>`, `<exports>` and `<app>` (rules: `hsa.agent-view.v1`). A path that the user types, or puts in the name or the notes of a project, is content and is passed on unchanged |
-| Install logs | `%LOCALAPPDATA%\HardwareStudioAI\nhat-ky-cai` | No |
+| Install logs, newest 20 kept | `%LOCALAPPDATA%\HardwareStudioAI\nhat-ky-cai` | No |
+| Session log and sample projects, one `phien-…` folder per start, kept until the user deletes them | `%LOCALAPPDATA%\HardwareStudioAI\phien-…` | No |
+| Backups, kept until the user deletes them: the drawing store before an update, and the assistant's own settings file before Studio adds or removes its two entries. **That file can contain keys the user entered for other tools** | `%LOCALAPPDATA%\HardwareStudioAI\sao-luu`, readable by this Windows account only | No |
 | Connection slip: time, route, assistant name | `%LOCALAPPDATA%\HardwareStudioAI\cua-noi`, removed when the connection closes | No |
-| Telemetry, crash reports, usage statistics | None exist | No |
-| Account names, tokens, API keys | Never asked for, never read | No |
+| Telemetry, crash reports, usage statistics | Studio makes none. Windows may write its own crash dump under its own settings; Studio does not read or send it | No |
+| Tokens, API keys | Never asked for and never used. The settings file of an assistant is read only to add, check or remove Studio's two entries, and is copied to the backup above first | No |
 
 Studio listens only on the loopback address `127.0.0.1`. It has no account system, no update check and no download step after installation.
 

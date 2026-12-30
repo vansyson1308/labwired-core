@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, test } from 'node:test';
 import { relay, target } from '../relay.mjs';
@@ -37,7 +37,7 @@ function open() {
 
 test('chỉ nhận đúng hai dạng lệnh', () => {
   assert.equal(target(['lab'])[0], process.execPath);
-  assert.deepEqual(target(['cad', '--data-dir', '/k', '--cad', '/x/cad3d-mcp']), ['/x/cad3d-mcp', ['--data-dir', '/k'], '/k']);
+  assert.deepEqual(target(['cad', '--data-dir', '/k', '--cad', '/x/cad3d-mcp']), [resolve('/x/cad3d-mcp'), ['--data-dir', '/k'], '/k']);
   for (const bad of [[], ['lab', 'x'], ['cad'], ['cad', '--data-dir'], ['cad', '--data-dir', ''], ['cad', '--exec', 'x'], ['cad', '--data-dir', '/k', '--cad'], ['cad', '--data-dir', '/k', '--cad', '/x', '--them'], ['http://x'], ['/bin/sh', '-c', 'x']]) assert.equal(target(bad), null, bad.join(' '));
 });
 

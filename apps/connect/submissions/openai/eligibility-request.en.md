@@ -8,7 +8,7 @@ We would like to know whether our organization can be approved to submit a deskt
 
 **Purpose.** Hardware AI Studio lets a person design a small device, run its firmware in simulation, and inspect how the result changes in 3D. The CAD kernel, the simulator and the drawings are on the person's own computer, which is why the server is local. We do not want to move drawings to a cloud service.
 
-**System.** Windows 10 and 11, x64. No macOS build.
+**System.** Windows 11, x64. No macOS build.
 
 **Connection.** One MCP server over stdio. No listening port for the plugin, no tunnel, no remote server. The Studio window is served on `127.0.0.1` only.
 

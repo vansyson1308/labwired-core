@@ -181,12 +181,15 @@ jobs:
         run: |
           $goi = (Get-ChildItem "$env:RUNNER_TEMP\ra" -Directory -Filter "Hardware-AI-Studio-*-win32-x64").FullName
           node apps/connect/exe/dung-exe.mjs --goi $goi --out "$env:RUNNER_TEMP\exe" --cho-dung "$env:RUNNER_TEMP\d"
+          if ($LASTEXITCODE) { exit 1 }
+          # Bản trước, nén nhanh, chỉ để thử nâng cấp và quay lại.
+          node apps/connect/exe/dung-exe.mjs --nhanh --goi (Get-ChildItem C:\kt\cu -Directory).FullName --out "$env:RUNNER_TEMP\exe-cu" --cho-dung "$env:RUNNER_TEMP\d"
           exit $LASTEXITCODE
-      - name: Cài, chạy, gỡ tệp .exe trên máy CI
+      - name: Cài, nâng cấp, quay lại, gỡ tệp .exe trên máy CI
         if: always()
         run: |
           $exe = (Get-ChildItem "$env:RUNNER_TEMP\exe\*.exe").FullName
-          node apps/connect/test/e2e-exe.mjs $exe "$env:RUNNER_TEMP\thu-exe" | Tee-Object "$env:RUNNER_TEMP\cai-exe.txt"
+          node apps/connect/test/e2e-exe.mjs $exe "$env:RUNNER_TEMP\thu-exe" (Get-ChildItem "$env:RUNNER_TEMP\exe-cu\*.exe").FullName | Tee-Object "$env:RUNNER_TEMP\cai-exe.txt"
           exit $LASTEXITCODE
       - name: Gom kết quả, không có ứng dụng
         if: always()
@@ -199,6 +202,7 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\th\bang-tool.json", "$env:RUNNER_TEMP\th\BANG-TOOL.md" kq -ErrorAction SilentlyContinue
           if (Test-Path kq\launcher.json) { 'LAUNCHER-JSON ' + (Get-Content kq\launcher.json -Raw -Encoding utf8 | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress) }
           Get-Content kq\BANG-TOOL.md -Encoding utf8 -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\thu-exe\thoi-gian.json", "$env:RUNNER_TEMP\cai-exe.txt" kq -ErrorAction SilentlyContinue
           Copy-Item "$env:RUNNER_TEMP\ra\da-dung.json", "$env:RUNNER_TEMP\kiem-phat-hanh.json", "$env:RUNNER_TEMP\exe\bo-cai-exe.json" kq -ErrorAction SilentlyContinue
           if (Test-Path kq\TONG-KIEM.md) { Get-Content kq\TONG-KIEM.md -Encoding utf8 | Add-Content $env:GITHUB_STEP_SUMMARY; Get-Content kq\TONG-KIEM.md -Encoding utf8 }
           Get-Content kq\da-dung.json -ErrorAction SilentlyContinue

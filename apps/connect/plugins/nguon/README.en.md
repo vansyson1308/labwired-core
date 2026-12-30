@@ -8,7 +8,7 @@ This plugin connects {{HOST}} to Hardware AI Studio, a desktop app that is alrea
 
 ## What you need
 
-- 64-bit Windows 10 or 11 on an x64 processor.
+- 64-bit Windows 11 on an x64 processor. Windows 10 is not tested.
 - Hardware AI Studio {{APP}} installed for your Windows account. {{DOWNLOAD}}
 - The option **For assistant plugins** turned on in the installer. It adds one Studio folder to your account's Path, which is how the plugin finds Studio.
 - {{NEED}}
@@ -33,16 +33,17 @@ The assistant works on a draft. Its instructions say not to save or export unles
 
 The server entry runs one command, `hardware-ai-studio-mcp --from {{ROUTE}}`. That command is a small native program that the Studio installer put in Studio's own `bin` folder. It starts the Node.js copy that came with Studio, with Studio's own connection script, and passes messages through standard input and output. It downloads nothing, runs no shell and opens no public port. The bare command name is used because a plugin cannot know your Windows account folder in advance, and because asking you to install Node.js only to find the Node.js inside Studio would make no sense.
 
-Before it answers, the connection script compares each Studio file with the list the installer recorded. A changed or missing file stops it. Source: [`apps/connect/native`](https://github.com/vansyson1308/labwired-core) and `apps/connect/mcpb/index.mjs` in the project repository.
+Before it starts, the command compares its own files with a receipt the installer wrote, and the connection script compares each Studio file with the installer's list. A changed or missing file stops it. Source: [`apps/connect/native`](https://github.com/vansyson1308/labwired-core) and `apps/connect/mcpb/index.mjs` in the project repository.
 
 ## What leaves your computer
 
-CAD, firmware simulation and your drawings stay on your computer. The plugin and Studio send no telemetry. What you type, and the tool results {{HOST}} reads, including project names, dimensions and pictures of the model, go to {{SERVICE}} under the terms of your own account.
+CAD, firmware simulation and your drawings stay on your computer. The plugin and Studio send no telemetry. What you type, and the tool results {{HOST}} reads, including project names, dimensions and pictures of the model, go to {{SERVICE}} under the terms of your own account. Folder paths that Studio generates itself are replaced with labels such as `<workspace>` first; text that you type is not changed.
 
 ## Limits
 
 - Nominal simulation only. Nothing here was measured on a real board, and light levels are not lux.
 - Only the boards, firmware presets and parts that Studio lists. No mains voltage, no safety or manufacturing guarantee.
+- A geometry check covers clearance and freedom to move. It does not show by itself that parts are connected well enough to transmit force.
 - Use one connection at a time. If Studio is already connected to {{HOST}} from its own connection screen, this plugin shows only `studio_connection_status` and tells you so.
 
 ## Something went wrong

@@ -8,7 +8,7 @@ Plugin này nối {{HOST}} với Hardware AI Studio, ứng dụng đã cài trê
 
 ## Cần có
 
-- Windows 10 hoặc 11, 64 bit, bộ xử lý x64.
+- Windows 11, 64 bit, bộ xử lý x64. Windows 10 chưa thử.
 - Hardware AI Studio {{APP}} đã cài cho tài khoản Windows của bạn. {{DOWNLOAD}}
 - Đã chọn **Cho plugin của trợ lý** trong bộ cài. Lựa chọn này thêm một thư mục của Studio vào Path của tài khoản, nhờ đó plugin tìm thấy Studio.
 - {{NEED}}
@@ -33,16 +33,17 @@ Trợ lý làm trên bản nháp. Phần hướng dẫn dặn nó không lưu ha
 
 Mục máy chủ chạy đúng một lệnh, `hardware-ai-studio-mcp --from {{ROUTE}}`. Đó là một chương trình nhỏ mà bộ cài Studio đặt trong thư mục `bin` của Studio. Nó mở bản Node.js đi kèm Studio với tệp kết nối của Studio, rồi chuyển tin qua đầu vào và đầu ra chuẩn. Nó không tải gì, không gọi shell, không mở cổng ra ngoài. Plugin dùng tên lệnh trần vì không thể biết trước thư mục tài khoản Windows của bạn.
 
-Trước khi trả lời, tệp kết nối so từng tệp của Studio với danh sách bộ cài đã ghi. Thiếu hoặc bị đổi tệp nào thì nó dừng.
+Trước khi chạy, lệnh này so tệp của chính nó với biên nhận bộ cài đã ghi, rồi tệp kết nối so từng tệp của Studio với danh sách bộ cài đã ghi. Thiếu hoặc bị đổi tệp nào thì nó dừng.
 
 ## Dữ liệu nào rời máy
 
-CAD, mô phỏng firmware và bản vẽ nằm trên máy bạn. Plugin và Studio không gửi số liệu sử dụng. Điều bạn gõ và kết quả công cụ mà {{HOST}} đọc, gồm tên dự án, kích thước và ảnh mô hình, được gửi tới {{SERVICE}} theo điều khoản tài khoản của chính bạn.
+CAD, mô phỏng firmware và bản vẽ nằm trên máy bạn. Plugin và Studio không gửi số liệu sử dụng. Điều bạn gõ và kết quả công cụ mà {{HOST}} đọc, gồm tên dự án, kích thước và ảnh mô hình, được gửi tới {{SERVICE}} theo điều khoản tài khoản của chính bạn. Đường dẫn do Studio tự sinh ra được thay bằng nhãn như `<workspace>` trước khi gửi; chữ bạn gõ thì giữ nguyên.
 
 ## Giới hạn
 
 - Chỉ là mô phỏng danh định. Chưa có gì được đo trên mạch thật, và mức sáng không phải lux.
 - Chỉ những mạch, cấu hình firmware và linh kiện mà Studio liệt kê. Không làm điện lưới, không bảo đảm an toàn hay chế tạo được.
+- Kiểm tra khe hở và chuyển động không tự chứng minh đủ liên kết truyền lực.
 - Mỗi lúc dùng một đường nối. Nếu Studio đã nối với {{HOST}} từ màn Kết nối, plugin chỉ hiện `studio_connection_status` và nói rõ điều đó.
 
 ## Khi có lỗi

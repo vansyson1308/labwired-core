@@ -12,13 +12,13 @@
 
 > Hardware AI Studio lets you talk through a small electronic device while the real work happens on your own computer. Ask for a light-sensing lamp, choose two thresholds, and Studio runs compiled ATmega328P firmware in a simulator, checks every sample, and shows the lamp on a 3D enclosure. Then ask whether the board still fits in a narrower box: the CAD kernel answers with the parts that collide and the space they share, and your assistant can propose a fix for you to accept.
 >
-> It is made for people who are learning how hardware and firmware influence each other. Results are nominal simulation. Nothing is measured on a real board, light levels are not lux, and a passing check is not a safety or manufacturing approval.
+> It is made for adult makers, prototyping teams and hardware developers. The separate education prototype is not part of it. Results are nominal simulation. Nothing is measured on a real board, light levels are not lux, and a passing check is not a safety or manufacturing approval. Clearance and freedom checks do not show by themselves that parts are connected well enough to transmit force.
 >
 > The plugin is only the connection. It needs Hardware AI Studio, a separate Windows app, installed on the same computer.
 
-**Keywords:** cad, electronics, firmware, simulation, education, arduino, enclosure, 3d
+**Keywords:** cad, electronics, firmware, simulation, prototyping, arduino, enclosure, 3d
 
-**Conditions of use:** 64-bit Windows 10 or 11 on x64; Studio installed for the same Windows account, with the assistant plugin option on; an assistant app that runs local MCP servers on that computer.
+**Conditions of use:** 64-bit Windows 11 on x64 (Windows 10 is not tested); Studio installed for the same Windows account, with the assistant plugin option on; an assistant app that runs local MCP servers on that computer.
 
 **Three example requests**
 

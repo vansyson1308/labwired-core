@@ -6,8 +6,7 @@ Không việc nào dưới đây đã được làm thay. Cột “Chặn” nó
 
 | # | Việc | Chặn |
 |---|---|---|
-| 1 | Cho phép push nhánh `feature/connect-03-directory` để CI Windows dựng gói, tệp .exe và chạy phép thử | Mọi kết quả Windows CI của bản này |
-| 2 | Hoặc: chạy `Dung-tu-nguon.cmd` rồi `Bat-dau.cmd` trên một máy Windows 11, một máy Windows 10 | Kết quả trên máy để bàn thật |
+| 2 | Chạy `Dung-tu-nguon.cmd` rồi `Bat-dau.cmd` trên một máy Windows 11 | Kết quả trên máy để bàn thật |
 | 3 | Đăng nhập một trợ lý, làm bảy bước trong `The-thu-tay.md`, tự bấm gửi và cho phép | CLIENT_VERIFIED của đúng trợ lý đó |
 
 ## Trước khi cho thử kín
