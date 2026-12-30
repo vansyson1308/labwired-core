@@ -35,7 +35,7 @@ Commit CAD chỉ nằm trong bản sao cục bộ thì thêm `--cad-tu THƯ_MỤ
 
 ## Tổng kiểm bằng một lệnh
 
-Giải nén `Kiem-thu-Connect-02.zip`. Dùng tài khoản thường, không cần mạng:
+Giải nén `Kiem-thu-Connect.zip`. Dùng tài khoản thường, không cần mạng:
 
 ```bat
 Tong-kiem.cmd C:\goi\GÓI.zip MÃ_SHA256 C:\goi\Hardware-AI-Studio.mcpb C:\goi\ket-qua
@@ -56,7 +56,7 @@ Mở địa chỉ lệnh in ra; nó chỉ nghe trên máy này. `trang-du-lieu-m
 | Chỗ | Là gì |
 |---|---|
 | `Hardware-AI-Studio.mcpb` | Tiện ích cho tab Chat của Claude Desktop, chưa ký |
-| `Kiem-thu-Connect-02.zip` | Bộ kiểm ngoại tuyến cho Windows |
+| `Kiem-thu-Connect.zip` | Bộ kiểm ngoại tuyến cho Windows |
 | `adapter` | Adapter và launch spec cho phép kiểm của agent CAD |
 | `bang-chung` | Kết quả máy đọc được và báo cáo, tách theo môi trường |
 | `trang-xem-thu`, `trang-du-lieu-mau`, `loi-nhac` | Trang và lời nhắc đã sinh |

@@ -4,7 +4,7 @@ Có hai phần. Phần 1 máy tự làm, không đăng nhập, không gọi AI. 
 
 ## Phần 1. Bộ thử ngoại tuyến
 
-Cần ZIP gói cài, tệp `.mcpb` và `Kiem-thu-Connect-02.zip` đã giải nén. Không cần Git, Node hay mạng. Nó dùng một hồ sơ tạm trong thư mục ra, nên không chạm tới cấu hình Codex và Claude của bạn. Đóng Hardware AI Studio trước khi chạy. Mở cửa sổ lệnh bình thường, **không** dùng Run as administrator: chạy bằng quyền quản trị thì báo cáo tự ghi rằng không kết luận được gì cho người dùng thường.
+Cần ZIP gói cài, tệp `.mcpb` và `Kiem-thu-Connect.zip` đã giải nén. Không cần Git, Node hay mạng. Nó dùng một hồ sơ tạm trong thư mục ra, nên không chạm tới cấu hình Codex và Claude của bạn. Đóng Hardware AI Studio trước khi chạy. Mở cửa sổ lệnh bình thường, **không** dùng Run as administrator: chạy bằng quyền quản trị thì báo cáo tự ghi rằng không kết luận được gì cho người dùng thường.
 
 **Tổng kiểm bằng một lệnh.** Nó so mã SHA-256 của ZIP trước khi mở, kiểm gói, chữ ký, quyền phân phối, rồi chạy cả bộ phép thử của phía Lab.
 
