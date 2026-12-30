@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Chép từ apps/connect/docs/agent-view/hsa.agent-view.v1.json bằng apps/connect/xuat-agent-view.mjs. Không sửa tay.
-// SHA-256 của bảng: 71120a52064f66ae0ed97c8d10b6343fbe5a1d56a0eef8524927717f8e9efcb1
+// SHA-256 của bảng: c5d8ce79a512ce72caa33e5b67b37f6fd9a9c85ec865e62a5031393a0f498557
 export const CONTRACT = {
   "schema": "hsa.agent-view/v1",
   "profile": "hsa.agent-view.v1",
@@ -13,7 +13,9 @@ export const CONTRACT = {
   },
   "texts": {
     "open": "Ask the user to open Hardware AI Studio on this computer, from its own shortcut. The agent view leaves the command out.",
-    "diagnostic": "The message named a place on this computer, so the agent view leaves it out. The user can read it in full in Hardware AI Studio, under the connection status."
+    "diagnostic": "The message named a place on this computer, so the agent view leaves it out. The user can read it in full in Hardware AI Studio, under the connection status.",
+    "otherStore": "Call cad_list_projects or cad_open and use an id from there. If the user sees it in the app and it is not listed, this server works in another store than the app, or in another run of it. Two codes tell: `workspace.id` (mã kho) and `workbench.run` (mã phiên), both in cad_capabilities. Have the user hold them against the two codes that Hardware AI Studio shows on its connection page, while both are open. The same mã kho alone does not prove that it is one store. Where one of them differs, the user puts the connection right in Hardware AI Studio, and nothing is changed until both are the same. Do not ask the user for a folder. Do not make the project a second time.",
+    "notOpened": "The workbench could not be reached or opened, and nothing was changed. Tell the user what the message says. Have them open Hardware AI Studio from its own shortcut and hold `workspace.id` (mã kho) of this refusal against the code on its connection page: where they differ, they put the connection right there. If another program holds the store, they close the app and every client that uses it, and open them again. If a version differs, they have the app and this client start the programs of one and the same build. Then they start this client anew. Do not ask the user for a folder."
   },
   "places": [
     {
@@ -45,7 +47,8 @@ export const CONTRACT = {
     "exported": "The whole value becomes the label, a slash and the last part of the path, which is the name of the package.",
     "open": "The whole value becomes the text `open`. It is no command, and is not to be made one.",
     "places": "Every spelling of a known place becomes its label where no letter, digit, _ or - follows it. The longest goes first. All else stays.",
-    "diagnostic": "As `places`. Where the text then still matches `anyPath`, the whole of it becomes the text `diagnostic`."
+    "diagnostic": "As `places`. Where the text then still matches `anyPath`, the whole of it becomes the text `diagnostic`.",
+    "advice": "Where the text has the words `workspace.folder` in it, the whole of it becomes the one of `texts` that the row names in `text`. Any other text stays."
   },
   "rows": [
     {
@@ -310,6 +313,40 @@ export const CONTRACT = {
       ],
       "transform": "places",
       "why": "As AV17, for notifications/message."
+    },
+    {
+      "id": "AV19",
+      "tools": [
+        "cad_*"
+      ],
+      "channel": "error",
+      "codes": [
+        "notFound"
+      ],
+      "pointer": "/error/recovery",
+      "type": [
+        "string"
+      ],
+      "transform": "advice",
+      "text": "otherStore",
+      "why": "It tells the assistant to compare `workspace.folder` with what the app shows. That is a label here, so the user would be asked to paste a path instead."
+    },
+    {
+      "id": "AV20",
+      "tools": [
+        "cad_*"
+      ],
+      "channel": "error",
+      "codes": [
+        "shut"
+      ],
+      "pointer": "/error/recovery",
+      "type": [
+        "string"
+      ],
+      "transform": "advice",
+      "text": "notOpened",
+      "why": "As AV19: it tells the assistant to read the folder out to the user."
     }
   ],
   "kept": [
@@ -362,6 +399,13 @@ export const CONTRACT = {
     {
       "pointer": "**/milliseconds",
       "why": "How long this one call took."
+    },
+    {
+      "pointer": "**/tookMs",
+      "tools": [
+        "lab_*"
+      ],
+      "why": "The same, as Mạch Lab names it. It stays a number."
     },
     {
       "pointer": "/workbench/servedByThisProcess",

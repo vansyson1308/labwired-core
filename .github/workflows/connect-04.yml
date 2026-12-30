@@ -119,7 +119,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vansyson1308/cad3d
-          ref: 1fe7ca2eafe560ec1a85e867a194a503c10b4d6b # bảng và bộ chấm hsa.agent-view.v1, viết độc lập với lớp lọc ở đây
+          ref: 1d27c6d929e5355e048b7a200721d39fbda6e56e # bảng và bộ chấm hsa.agent-view.v1, viết độc lập với lớp lọc ở đây
           path: cad-cham
           persist-credentials: false
       - name: Bộ chấm của agent CAD trên lớp lọc

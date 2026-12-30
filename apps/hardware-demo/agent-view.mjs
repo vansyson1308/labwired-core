@@ -127,6 +127,8 @@ export class AgentView {
     const label = CONTRACT.places.find((p) => p.name === row.place)?.label;
     if (row.transform === 'label') return label;
     if (row.transform === 'exported') return `${label}/${text.split(/[\\/]/).at(-1)}`;
+    // Lời khuyên gốc bảo so `workspace.folder`; ở đây chỗ đó là nhãn, nên trợ lý sẽ xin người dùng dán đường dẫn vào chat.
+    if (row.transform === 'advice') return text.includes('workspace.folder') ? CONTRACT.texts[row.text] : text;
     return row.transform === 'diagnostic' ? this.diagnostic(text) : row.transform === 'places' ? this.places(text) : CONTRACT.texts[row.transform];
   }
 
