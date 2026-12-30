@@ -65,8 +65,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
-      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
-        run: git config --global core.autocrlf true
+      - name: Lấy đúng từng byte trong git, để tiện ích và plugin ra cùng mã băm với bản dựng trên Linux
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # công thức dựng cần commit Lab đã ghim
@@ -108,8 +108,6 @@ jobs:
           $goi = (Get-ChildItem "$env:RUNNER_TEMP\ra" -Directory -Filter "Hardware-AI-Studio-*-win32-x64").FullName
           node apps/connect/test/e2e-to-hop.mjs $goi "$env:RUNNER_TEMP\ra\mcpb" "$env:RUNNER_TEMP\th"
           exit $LASTEXITCODE
-      - name: Phép kiểm của agent CAD phải lấy đúng từng byte
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vansyson1308/cad3d
@@ -214,4 +212,93 @@ jobs:
         with:
           name: connect-04-ket-qua
           path: kq
+          retention-days: 30
+
+  # Bộ kiểm bản 4 của agent CAD, trên bộ cài, plugin và tiện ích dựng ở đây. Bộ kiểm tự mở máy chủ và mở lệnh claude
+  # chưa đăng nhập, nên không cột nào ở đây là bằng chứng về ứng dụng thật của người dùng.
+  v4:
+    name: "Bộ v4 của agent CAD: ${{ matrix.cot }}"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        cot: ["claude-plugin,antigravity", "codex-plugin,mcpb", "codex,stdio"]
+    env:
+      MOC_03: 29cc9ba70408c34067c1c6f1c98c45b575fa8622
+      R11: f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4
+      # Bốn mã đã đọc trước khi cho chạy: plugin Claude, Antigravity, Codex, rồi tiện ích .mcpb. Byte khác đi thì bộ kiểm dừng.
+      DUYET: >-
+        044bd2fbc00988488544c77c04345db0e96c6fcccb8d51506f9fe786a83ef68b
+        8c08dffbfc11046463915fde71cde78e1f8c8ef6de9ae2f0921bb77c6fda18e7
+        aee92adbb95e59fd79f1f268cc733794a657053ebe9b5d91e729169e61a60c76
+        3804260df6eebbbb5abc61a3d70b0a808ad769933409f383c6189026c88aa2a5
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: 4a3192b7dbadb487fb2aafb28e3f4176044b30f3 # chỉ phép kiểm; chương trình dựng từ package/cad-sha.txt
+          path: kiem
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Bộ cài, tiện ích và ba plugin
+        run: |
+          node lab/apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\ra" --cho-dung "$env:RUNNER_TEMP\d"
+          if ($LASTEXITCODE) { exit 1 }
+          node lab/apps/connect/plugins/dung.mjs --out "$env:RUNNER_TEMP\plugins"
+          exit $LASTEXITCODE
+      - name: Bộ cài CONNECT-03 và R11, chỉ để thử nâng cấp
+        run: |
+          git -C lab worktree add --detach ../lab03 $env:MOC_03
+          if ($LASTEXITCODE) { exit 1 }
+          node lab03/apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\cu03" --cho-dung "$env:RUNNER_TEMP\d"
+          if ($LASTEXITCODE) { exit 1 }
+          node lab03/apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\cu11" --cho-dung "$env:RUNNER_TEMP\d" --lab $env:R11
+          exit $LASTEXITCODE
+      - name: Lệnh claude chưa đăng nhập, và phần nối với Edge có sẵn
+        run: |
+          npm install -g --prefix "$env:RUNNER_TEMP\cli" --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --prefix "$env:RUNNER_TEMP\pw" --ignore-scripts --no-audit --no-fund "playwright-core@1.63.0"
+          exit $LASTEXITCODE
+      - name: Chạy bộ v4 từ ZIP
+        run: |
+          $zip = (Get-Item "$env:RUNNER_TEMP\ra\*.zip").FullName
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "SHA=$sha" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "Gói $sha"
+          Expand-Archive $zip "$env:RUNNER_TEMP\Giải nén thử"
+          $goi = (Get-ChildItem "$env:RUNNER_TEMP\Giải nén thử" -Directory).FullName
+          $node = "$goi\ung-dung\app\node\node.exe"
+          "NODE=$node" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $claude = (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter claude.exe | Select-Object -First 1).FullName
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $pl = 'claude', 'antigravity', 'openai' | ForEach-Object { '--plugin'; "$env:RUNNER_TEMP\plugins\$_\hardware-ai-studio" }
+          $cu = 'cu03', 'cu11' | ForEach-Object { '--old-package'; (Get-ChildItem "$env:RUNNER_TEMP\$_" -Directory -Filter 'Hardware-AI-Studio-*').FullName }
+          $duyet = -split $env:DUYET | ForEach-Object { '--approve'; $_ }
+          & $node kiem/apps/cad3d-mcp/review4/review.mjs --package $goi --package-sha256 $sha --temp $env:RUNNER_TEMP --out v4 @pl --plugin "$env:RUNNER_TEMP\ra\Hardware-AI-Studio.mcpb" @duyet @cu --claude $claude --playwright "$env:RUNNER_TEMP\pw" --browser msedge --only '${{ matrix.cot }}'
+          "Mã thoát của bộ kiểm: $LASTEXITCODE. Bước sau đọc lại bằng luật riêng rồi mới kết luận."
+          exit 0
+      - name: Đọc lại bằng cổng độc lập
+        if: ${{ !cancelled() }}
+        run: |
+          $cot = '${{ matrix.cot }}' + $(if ('${{ matrix.cot }}' -like '*stdio*') { ',trang,v2' })
+          & $env:NODE kiem/apps/cad3d-mcp/review4/gate.mjs --run v4 --columns $cot --package-sha256 $env:SHA --out v4/gate.json
+          exit $LASTEXITCODE
+      # Bộ kiểm đã bỏ đường dẫn và tên khỏi kết quả trước khi ghi.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: connect-04-v4-${{ strategy.job-index }}
+          path: v4
+          if-no-files-found: ignore
           retention-days: 30
