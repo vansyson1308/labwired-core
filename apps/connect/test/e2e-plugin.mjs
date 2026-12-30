@@ -2,7 +2,7 @@
 // Plugin trên một máy không có Node: chưa có Studio, cài Studio, cài plugin bằng chính lệnh claude, bài trình diễn đủ, hai đường
 // cùng bật, cập nhật, tắt, gỡ, cài lại.
 //
-//   node e2e-plugin.mjs GÓI_ĐÃ_GIẢI_NÉN TIỆN_ÍCH_ĐÃ_GIẢI_NÉN THƯ_MỤC_RA [TỆP_LỆNH_CLAUDE [TỆP_LỆNH_CODEX]]
+//   node e2e-plugin.mjs GÓI_ĐÃ_GIẢI_NÉN TIỆN_ÍCH_ĐÃ_GIẢI_NÉN THƯ_MỤC_RA [TỆP_LỆNH_CLAUDE [TỆP_LỆNH_CODEX [TỆP_LỆNH_AGY]]]
 //
 // Không đăng nhập nên không có phiên AI nào: phần gọi công cụ do client MCP của phép thử làm, qua đúng lệnh và tham số trong
 // tệp cấu hình của plugin. Đó là MCP_SMOKE. `claude mcp list` nói host đã mở được máy chủ của plugin, chưa phải CLIENT_VERIFIED.
@@ -13,18 +13,18 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlink
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { lights, rule } from './luat-den.mjs';
-import { NAME, all } from '../plugins/dung.mjs';
+import { NAME, SERVER, all } from '../plugins/dung.mjs';
 import { cases } from '../submissions/dung.mjs';
 import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
 import { storeHash } from '../../hardware-demo/layout.mjs';
 
-const [gift, extension, out, claude, codex] = process.argv.slice(2).map((p) => p && resolve(p));
+const [gift, extension, out, claude, codex, agy] = process.argv.slice(2).map((p) => p && resolve(p));
 const p = profile({ out, bin: join(out, 'lenh'), client: 'claude' });
 const { base, step } = p;
 const exe = (n) => (windows ? `${n}.exe` : n);
 const bin = join(base, 'bin');
 mkdirSync(join(out, 'lenh'), { recursive: true });
-if (claude) { if (windows) copyFileSync(claude, join(out, 'lenh/claude.exe')); else symlinkSync(claude, join(out, 'lenh/claude')); }
+for (const [name, file] of Object.entries({ claude, agy })) if (file) { if (windows) copyFileSync(file, join(out, `lenh/${name}.exe`)); else symlinkSync(file, join(out, 'lenh', name)); }
 // Đúng những gì một máy Windows mới có: hệ thống, lệnh claude, và thư mục lệnh của Studio nếu đã bật.
 const system = windows ? [join(process.env.SystemRoot, 'System32'), process.env.SystemRoot] : ['/usr/bin', '/bin'];
 const env = Object.fromEntries(Object.entries(p.env).filter(([k]) => k.toLowerCase() !== 'path'));
@@ -33,6 +33,7 @@ const run = (file, args, cwd = p.user) => { const r = spawnSync(file, args, { en
 const [node, cai] = [join(gift, 'ung-dung/app/node', exe('node')), join(gift, 'bo-cai/apps/connect/installer/cai.mjs')];
 const setup = (...args) => { const r = run(node, [cai, ...args]); assert.equal(r.code, 0, r.said); return r.said; };
 const cc = (...args) => { const r = run(join(out, 'lenh', exe('claude')), args); assert.equal(r.code, 0, `claude ${args.join(' ')}\n${r.said}`); return r.said; };
+const ag = (...args) => { const r = run(join(out, 'lenh', exe('agy')), args); assert.equal(r.code, 0, `agy ${args.join(' ')}\n${r.said}`); return r.said; };
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 const open = [];
 
@@ -58,7 +59,7 @@ async function start(command, args, client) {
 }
 const folders = all(join(out, 'plugin'));
 const FILES = { claude: '.mcp.json', antigravity: 'mcp_config.json', openai: '.mcp.json' };
-const entry = (host) => JSON.parse(readFileSync(join(folders, host, NAME, FILES[host]), 'utf8')).mcpServers[NAME];
+const entry = (host) => JSON.parse(readFileSync(join(folders, host, NAME, FILES[host]), 'utf8')).mcpServers[SERVER];
 const way = (host, client) => { const { command, args } = entry(host); return start(command, args, client); };
 
 try {
@@ -73,7 +74,7 @@ try {
     p.report.claude = cc('--version').trim();
     cc('plugin', 'marketplace', 'add', join(folders, 'claude'));
     cc('plugin', 'install', `${NAME}@hardware-ai-studio-local`);
-    assert.match(cc('mcp', 'list'), new RegExp(`plugin:${NAME}:${NAME}.*(Failed|✗|x )`, 'i'));
+    assert.match(cc('mcp', 'list'), new RegExp(`plugin:${NAME}:${SERVER}.*(Failed|✗|x )`, 'i'));
   }
   step('Chưa có Studio: plugin cài được, máy chủ báo không mở được, không tự tải gì');
 
@@ -84,7 +85,28 @@ try {
   if (claude) {
     const list = cc('mcp', 'list');
     writeFileSync(join(out, 'claude-mcp-list.txt'), list);
-    assert.match(list, new RegExp(`plugin:${NAME}:${NAME}.*(Connected|✓|√)`));
+    assert.match(list, new RegExp(`plugin:${NAME}:${SERVER}.*(Connected|✓|√)`));
+  }
+  if (agy) {
+    // Lệnh agy thật, chưa đăng nhập: kiểm nghiêm, cài vào hồ sơ thử, tắt, bật, gỡ. Nó không chứng minh ứng dụng Antigravity chạy plugin.
+    const folder = join(folders, 'antigravity', NAME);
+    p.report.agy = ag('--version').trim();
+    const said = JSON.parse(ag('plugin', 'validate', '--strict', '--json', folder));
+    assert.deepEqual([said.findings ?? [], said.components.mcpServers, said.components.skills], [[], 1, 1]);
+    const listed = () => JSON.parse(ag('plugin', 'list', '--json')).map((x) => [x.name, x.enabled, x.version, x.mcpServers, x.skills]);
+    ag('plugin', 'install', folder);
+    writeFileSync(join(out, 'agy-plugin-list.txt'), ag('plugin', 'list'));
+    assert.deepEqual(listed(), [[NAME, true, '0.1.0', [SERVER], ['lightdock-lamp']]]);
+    ag('plugin', 'disable', NAME);
+    assert.equal(listed()[0][1], false);
+    ag('plugin', 'enable', NAME);
+    assert.equal(listed()[0][1], true);
+    ag('plugin', 'uninstall', NAME);
+    assert.match(ag('plugin', 'list'), /No plugins installed/);
+    ag('plugin', 'install', folder);
+    assert.equal(listed().length, 1);
+    ag('plugin', 'uninstall', NAME);
+    step('Lệnh agy thật: kiểm nghiêm không cảnh báo, cài, liệt kê, tắt, bật, gỡ, cài lại', `agy ${p.report.agy}`);
   }
   const seen = {};
   for (const [host, client] of [['claude', 'claude-code'], ['antigravity', 'antigravity'], ['openai', 'codex']]) {
@@ -116,7 +138,7 @@ try {
     app.stdin.write('{"method":"initialized"}\n');
     const { result, error } = await ask(2, 'mcpServerStatus/list', {});
     assert.ok(result, JSON.stringify(error));
-    const mine = result.data.find((x) => x.name === NAME);
+    const mine = result.data.find((x) => x.name === SERVER);
     assert.ok(mine, JSON.stringify(result.data.map((x) => x.name)));
     assert.deepEqual([mine.toolsError, Object.keys(mine.tools).length, mine.pluginId], [null, 39, `${NAME}@hardware-ai-studio-local`]);
     app.stdin.end();
@@ -236,7 +258,7 @@ try {
     cc('plugin', 'uninstall', `${NAME}@hardware-ai-studio-local`);
     assert.doesNotMatch(cc('mcp', 'list'), /plugin:hardware/);
     cc('plugin', 'install', `${NAME}@hardware-ai-studio-local`);
-    assert.match(cc('mcp', 'list'), new RegExp(`plugin:${NAME}:${NAME}.*(Connected|✓|√)`));
+    assert.match(cc('mcp', 'list'), new RegExp(`plugin:${NAME}:${SERVER}.*(Connected|✓|√)`));
   }
   assert.deepEqual(storeHash(store), before);
   // Studio hỏng một tệp: dừng và nói lý do, không chạy bản bị đổi.

@@ -11,7 +11,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { NAME, all } from '../plugins/dung.mjs';
+import { NAME, SERVER, all } from '../plugins/dung.mjs';
 import { cases } from '../submissions/dung.mjs';
 import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
 import { launch } from './trinh-duyet.mjs';
@@ -24,7 +24,7 @@ assert.equal(spawnSync(node, [join(gift, 'bo-cai/apps/connect/installer/cai.mjs'
 const folders = all(join(out, 'plugin'));
 const calls = [];
 async function way(host, file, client) {
-  const { command, args } = JSON.parse(readFileSync(join(folders, host, NAME, file), 'utf8')).mcpServers[NAME];
+  const { command, args } = JSON.parse(readFileSync(join(folders, host, NAME, file), 'utf8')).mcpServers[SERVER];
   const child = spawn(command, args, { env, cwd: p.user, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const waiting = new Map();
   let n = 0;

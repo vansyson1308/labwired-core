@@ -13,6 +13,8 @@ import { COMMAND } from '../installer/lenh.mjs';
 const HERE = import.meta.dirname;
 const REPO = resolve(HERE, '../../..');
 export const NAME = 'hardware-ai-studio';
+/** Tên mục máy chủ. Trợ lý ghép tên plugin, tên này và tên công cụ, tối đa 64 ký tự; Antigravity bỏ hẳn công cụ có tên dài hơn. */
+export const SERVER = 'studio';
 export const VERSION = '0.1.0';
 export const LINE = 'Design a small device, run its firmware in simulation, and inspect how the result changes in 3D.';
 const KEYWORDS = ['cad', 'electronics', 'firmware', 'simulation', 'education', 'arduino'];
@@ -67,7 +69,7 @@ export function plugin(which, to, owner = null) {
   const h = HOSTS[which];
   const put = (path, text) => { const file = join(to, path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
   put(h.manifest, json(manifests[which](owner)));
-  put(h.servers, json({ mcpServers: { [NAME]: { command: COMMAND, args: ['--from', which] } } }));
+  put(h.servers, json({ mcpServers: { [SERVER]: { command: COMMAND, args: ['--from', which] } } }));
   put('skills/lightdock-lamp/SKILL.md', readFileSync(join(HERE, 'nguon/SKILL.md'), 'utf8'));
   for (const [lang, name] of [['en', 'README.md'], ['vi', 'README.vi.md']]) {
     const say = {

@@ -15,7 +15,7 @@ Sources, read 2026-12-30: [pre-submission checklist](https://claude.com/docs/plu
 | Server command not run through a shell, npm, npx or uvx | Met | One program name and two fixed arguments |
 | Command written in full from the plugin root when it is a file in the plugin | Not applicable, **reviewer may ask** | The program is not in the plugin; see [launcher](launcher.en.md) |
 | Every tool has a title and a read-only or destructive hint | Met | 39 of 39, checked against the live server |
-| Tool names at most 64 characters | Met | |
+| Tool names at most 64 characters | Met | 63 at most, counted with the `mcp__plugin_hardware-ai-studio_studio__` prefix |
 | Three examples that work | Met by automated client; **not** by a signed-in assistant | `shared/test-cases.en.md` |
 | Public Git repository with push access, Claude GitHub App | **Missing** | Owner creates it |
 | Paid plan and the role the plan needs | **Owner confirms** | |
@@ -37,7 +37,7 @@ claude plugin install hardware-ai-studio@hardware-ai-studio-local
 claude mcp list
 ```
 
-Expected in the last line: `plugin:hardware-ai-studio:hardware-ai-studio: hardware-ai-studio-mcp --from claude - ✔ Connected`.
+Expected in the last line: `plugin:hardware-ai-studio:studio: hardware-ai-studio-mcp --from claude - ✔ Connected`.
 
 ## If it is held or refused
 

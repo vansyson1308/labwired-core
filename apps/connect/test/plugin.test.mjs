@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import test from 'node:test';
-import { LINE, NAME, PROMPTS, all, ownerProblems } from '../plugins/dung.mjs';
+import { LINE, NAME, PROMPTS, SERVER, all, ownerProblems } from '../plugins/dung.mjs';
 
 const made = (t, owner) => { const d = mkdtempSync(join(tmpdir(), 'pl-')); t.after(() => rmSync(d, { recursive: true, force: true })); return all(join(d, 'ra'), owner); };
 const files = (d) => readdirSync(d, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(d, join(f.parentPath, f.name)).replaceAll('\\', '/')).sort();
@@ -18,7 +18,7 @@ test('mỗi plugin chỉ có mô tả, một mục máy chủ, một skill, hai 
   assert.deepEqual(files(join(d, 'openai', NAME)), ['.codex-plugin/plugin.json', '.mcp.json', ...common].sort());
   for (const [host, f] of [['claude', '.mcp.json'], ['antigravity', 'mcp_config.json'], ['openai', '.mcp.json']]) {
     const root = join(d, host, NAME);
-    assert.deepEqual(JSON.parse(readFileSync(join(root, f), 'utf8')), { mcpServers: { [NAME]: { command: 'hardware-ai-studio-mcp', args: ['--from', host] } } });
+    assert.deepEqual(JSON.parse(readFileSync(join(root, f), 'utf8')), { mcpServers: { [SERVER]: { command: 'hardware-ai-studio-mcp', args: ['--from', host] } } });
     assert.ok(statSync(join(root, 'icon.png')).size < 256 * 1024);
     for (const name of files(root).filter((n) => /\.(md|json)$/.test(n))) {
       const text = readFileSync(join(root, name), 'utf8');
@@ -28,6 +28,12 @@ test('mỗi plugin chỉ có mô tả, một mục máy chủ, một skill, hai 
     const said = readFileSync(join(root, 'README.md'), 'utf8');
     assert.ok(said.includes(LINE) && said.includes('Technical preview') && said.includes('no public download yet'));
   }
+});
+
+test('tên công cụ sau khi trợ lý ghép không quá 64 ký tự', () => {
+  const tools = [...readFileSync(new URL('../submissions/shared/permissions.en.md', import.meta.url), 'utf8').matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1]);
+  assert.equal(tools.length, 39);
+  for (const before of [`mcp_${NAME}_${SERVER}_`, `mcp__plugin_${NAME}_${SERVER}__`]) for (const t of tools) assert.ok(`${before}${t}`.length <= 64, `${before}${t}`);
 });
 
 test('mô tả đúng khuôn của từng hãng, theo trang tài liệu đọc ngày 2026-12-30', (t) => {

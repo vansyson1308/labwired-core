@@ -1,7 +1,7 @@
 # About the command in `.mcp.json`
 
 ```json
-{ "mcpServers": { "hardware-ai-studio": { "command": "hardware-ai-studio-mcp", "args": ["--from", "claude"] } } }
+{ "mcpServers": { "studio": { "command": "hardware-ai-studio-mcp", "args": ["--from", "claude"] } } }
 ```
 
 **What it is.** A native Windows program of about 300 lines of Rust, `hardware-ai-studio-mcp.exe`, that the Hardware AI Studio installer puts in `%LOCALAPPDATA%\HardwareStudioAI\bin`. It is not in the plugin.

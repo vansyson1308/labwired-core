@@ -5,7 +5,7 @@ Mọi thứ ở đây là **bản nháp**. Chưa nộp, chưa gửi, chưa liên
 | Kênh | Trạng thái | Thư mục |
 |---|---|---|
 | Claude Code và Cowork, dạng plugin | DRAFT, PORTAL_VALIDATION_NOT_RUN | `claude/` |
-| Antigravity, dạng plugin | DRAFT | `antigravity/` |
+| Antigravity, dạng plugin | DRAFT; lệnh `agy` kiểm và cài được, ứng dụng NOT_RUN | `antigravity/` |
 | ChatGPT và Codex | ELIGIBILITY_BLOCKED | `openai/` |
 | Phần dùng chung | DRAFT | `shared/` |
 

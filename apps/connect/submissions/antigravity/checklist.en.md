@@ -13,7 +13,10 @@ Sources, read 2026-12-30: [plugins](https://antigravity.google/docs/plugins), [m
 | Skill whose folder name matches its `name` | Met | `lightdock-lamp` |
 | At most three suggested prompts | Met | Three |
 | README | Met | English and Vietnamese |
-| `agy plugin validate`, `install`, `list`, `uninstall` | NOT_RUN: `agy` could not be downloaded in the build environment. Commands below | |
+| `agy plugin validate --strict` | Met | `agy` 1.6.6 on Linux, not signed in, Studio's command on Path: passed, no warnings |
+| `install`, `list`, `disable`, `enable`, `uninstall`, install again | Met | Same tool, clean test profile: one skill, one server |
+| Tool names at most 64 characters after Antigravity adds the plugin and server names | Met | `agy` warned that 4 of 39 tools would not load under the first server name. The server is now called `studio`; the longest name is 54 characters |
+| Server opened by Antigravity itself | NOT_RUN | `agy mcp list` prints the configuration and does not open servers; a session needs sign-in |
 | App on Windows, signed in | NOT_RUN | Test card below |
 
 ## Four different places
@@ -39,6 +42,8 @@ agy plugin install ./hardware-ai-studio
 agy plugin list
 agy plugin uninstall hardware-ai-studio
 ```
+
+Without Studio's command on Path, `--strict` reports one warning about the missing command. That is correct: install Studio first.
 
 ## Test card for a Windows computer
 

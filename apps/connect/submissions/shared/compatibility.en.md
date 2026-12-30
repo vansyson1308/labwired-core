@@ -12,6 +12,6 @@ Measured on 2026-12-30, build and hashes in the evidence folder of the handoff.
 | Claude plugin, Cowork | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
 | Codex, local MCP | MCP smoke; `codex` 0.180.0, not signed in | not run | MCP smoke on the CONNECT-02 build only | NOT_RUN |
 | Codex plugin folder, internal check | the app server of `codex` 0.180.0 opens it and lists 39 tools | not run | NOT_RUN | NOT_RUN |
-| Antigravity plugin | NOT_RUN: the `agy` command could not be downloaded in the build environment. An automated client opened the server from the plugin's `mcp_config.json`: MCP smoke | launcher only | NOT_RUN | NOT_RUN |
+| Antigravity plugin | MCP smoke by an automated client; the real `agy` command 1.6.6, not signed in, validates, installs, lists and removes it but does not open the server | launcher only | NOT_RUN | NOT_RUN |
 
 Not supported: macOS, Windows on Arm, Claude Chat through a plugin (Claude ignores local servers there), cloud sessions, WSL, phones and browsers.
