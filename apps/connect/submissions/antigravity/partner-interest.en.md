@@ -4,7 +4,7 @@
 
 **Product.** Hardware AI Studio.
 
-**What does it do?** Design a small device, run its firmware in simulation, and inspect how the result changes in 3D. A user describes a light-sensing lamp; Studio runs compiled ATmega328P firmware in a simulator, verifies every sample, and shows the lamp on a 3D enclosure. When the enclosure changes, a CAD kernel says which parts collide.
+**What does it do?** Design a device enclosure, simulate its firmware, and inspect the result in 3D. A user describes a light-sensing lamp; Studio runs compiled ATmega328P firmware in a simulator, verifies every sample, and shows the lamp on a 3D enclosure. When the enclosure changes, a CAD kernel says which parts collide.
 
 **How does it connect?** One local MCP server over stdio, 39 tools, all with titles and read-only hints. It ships as a plugin with one skill. The app itself is a separate per-user Windows installation.
 

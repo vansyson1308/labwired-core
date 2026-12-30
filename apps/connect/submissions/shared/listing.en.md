@@ -4,9 +4,9 @@
 
 **Name:** Hardware AI Studio
 
-**One line:** Design a small device, run its firmware in simulation, and inspect how the result changes in 3D.
+**One line:** Design a device enclosure, simulate its firmware, and inspect the result in 3D.
 
-**Short (30 characters, OpenAI):** Small devices, simulated
+**Short (30 characters, OpenAI):** CAD and firmware simulation
 
 **Long:**
 

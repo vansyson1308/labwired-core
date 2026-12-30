@@ -1,6 +1,6 @@
 # Hardware AI Studio cho {{HOST}}
 
-Thiết kế một thiết bị nhỏ, chạy firmware của nó trong mô phỏng và xem kết quả thay đổi thế nào trên mô hình 3D.
+Thiết kế vỏ thiết bị, chạy firmware của nó trong mô phỏng và xem kết quả trên mô hình 3D.
 
 Plugin này nối {{HOST}} với Hardware AI Studio, ứng dụng đã cài trên chính máy Windows của bạn. Plugin không chứa chương trình nào: chỉ có tệp mô tả, một mục máy chủ, một phần hướng dẫn cho trợ lý, trang này, giấy phép và biểu tượng.
 

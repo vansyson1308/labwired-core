@@ -16,10 +16,14 @@ export const NAME = 'hardware-ai-studio';
 /** Tên mục máy chủ. Trợ lý ghép tên plugin, tên này và tên công cụ, tối đa 64 ký tự; Antigravity bỏ hẳn công cụ có tên dài hơn. */
 export const SERVER = 'studio';
 export const VERSION = '0.1.0';
-export const LINE = 'Design a small device, run its firmware in simulation, and inspect how the result changes in 3D.';
+export const LINE = 'Design a device enclosure, simulate its firmware, and inspect the result in 3D.';
 const KEYWORDS = ['cad', 'electronics', 'firmware', 'simulation', 'prototyping', 'arduino'];
 const REPOSITORY = 'https://github.com/vansyson1308/labwired-core';
-export const PROMPTS = ['Is Hardware AI Studio connected on this computer?', 'Create a LightDock draft and run light levels 80, 51, 20, 51, 80 with thresholds 40/60.', 'Would the board still fit if the enclosure were 70 mm wide? Only propose it.'];
+export const PROMPTS = [
+  'Check which Hardware AI Studio tools are available without changing my projects.',
+  'Create a LightDock draft. Run light levels 80, 51, 20, 51, 80 with thresholds 40/60. Why do samples 2 and 4 differ?',
+  'Preview a 70 mm enclosure for my draft. Show where the board interferes, then preview moving it in by 5 mm.',
+];
 
 const FAKE = /example\.|\.test\b|\.invalid|localhost|127\.0\.0\.1|placeholder|todo|your-/i;
 const https = (v) => { try { const u = new URL(v); return u.protocol === 'https:' && !u.username && u.hostname.includes('.') && !FAKE.test(v); } catch { return false; } };
@@ -61,7 +65,7 @@ const json = (o) => `${JSON.stringify(o, null, 2)}\n`;
 const manifests = {
   claude: (o) => ({ name: NAME, displayName: 'Hardware AI Studio', version: VERSION, description: LINE, author: { name: o?.publisherName ?? 'vansyson1308' }, homepage: o?.websiteUrl ?? REPOSITORY, repository: REPOSITORY, license: 'MIT', keywords: KEYWORDS, icon: './icon.png', ...(o && { documentationUrl: o.downloadPageUrl, supportUrl: o.supportUrl, privacyPolicyUrl: o.privacyPolicyUrl, termsOfServiceUrl: o.termsOfServiceUrl }) }),
   antigravity: (o) => ({ $schema: 'https://antigravity.google/schemas/v1/plugin.json', name: NAME, displayName: 'Hardware AI Studio', description: LINE, version: VERSION, logo: 'icon.png', suggestedPrompts: PROMPTS, author: { name: o?.publisherName ?? 'vansyson1308' }, homepage: o?.websiteUrl ?? REPOSITORY, repository: REPOSITORY, license: 'MIT', keywords: KEYWORDS }),
-  openai: (o) => ({ name: NAME, version: VERSION, description: LINE, author: { name: o?.publisherName ?? 'vansyson1308' }, homepage: o?.websiteUrl ?? REPOSITORY, repository: REPOSITORY, license: 'MIT', keywords: KEYWORDS, skills: './skills/', mcpServers: './.mcp.json', interface: { displayName: 'Hardware AI Studio', shortDescription: 'Small devices, simulated', longDescription: LINE, developerName: o?.publisherName ?? 'vansyson1308', category: 'Productivity', capabilities: ['Read', 'Write'], defaultPrompt: PROMPTS, logo: './icon.png' } }),
+  openai: (o) => ({ name: NAME, version: VERSION, description: LINE, author: { name: o?.publisherName ?? 'vansyson1308' }, homepage: o?.websiteUrl ?? REPOSITORY, repository: REPOSITORY, license: 'MIT', keywords: KEYWORDS, skills: './skills/', mcpServers: './.mcp.json', interface: { displayName: 'Hardware AI Studio', shortDescription: 'CAD and firmware simulation', longDescription: LINE, developerName: o?.publisherName ?? 'vansyson1308', category: 'Productivity', capabilities: ['Read', 'Write'], defaultPrompt: PROMPTS, logo: './icon.png' } }),
 };
 
 /** Dựng một plugin vào `to`. `owner` null là bản nháp. */

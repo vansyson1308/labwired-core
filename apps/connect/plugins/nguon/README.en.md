@@ -1,6 +1,6 @@
 # Hardware AI Studio for {{HOST}}
 
-Design a small device, run its firmware in simulation, and inspect how the result changes in 3D.
+Design a device enclosure, simulate its firmware, and inspect the result in 3D.
 
 This plugin connects {{HOST}} to Hardware AI Studio, a desktop app that is already installed on your own Windows computer. The plugin contains no program: only a manifest, one server entry, one skill, this page, the licence and an icon.
 

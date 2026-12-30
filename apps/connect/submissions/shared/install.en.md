@@ -6,7 +6,7 @@
 
 1. Download `Hardware-AI-Studio-Setup-….exe` from the download page. Compare its SHA-256 with the value the project owner published in a second place.
 2. Open it. Windows shows the publisher's name if the file is signed. The internal build is not signed; use it only if the project owner gave it to you directly. Do not turn off Windows protection for it.
-3. Keep **For assistant plugins** selected if you will use the plugin. It adds `%LOCALAPPDATA%\HardwareStudioAI\bin` to the Path of your account only.
+3. Tick **For assistant plugins** if you will use the plugin; it is off by default. It adds `%LOCALAPPDATA%\HardwareStudioAI\bin` to the Path of your account only.
 4. Studio opens in your browser when it is done.
 5. Install the plugin in your assistant, close the assistant completely, and open it again.
 
