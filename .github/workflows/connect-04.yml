@@ -243,7 +243,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vansyson1308/cad3d
-          ref: 33b4f572acc1b2636b563a68963f6dee94b889af # chỉ phép kiểm; chương trình dựng từ package/cad-sha.txt
+          ref: 75a2e85ac0892d656531fff26a448d14e49c9039 # chỉ phép kiểm; chương trình dựng từ package/cad-sha.txt
           path: kiem
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
