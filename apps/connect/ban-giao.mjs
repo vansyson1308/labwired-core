@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Gom bộ bàn giao CONNECT-03 vào một thư mục mới:
+// Gom bộ bàn giao CONNECT-04 vào một thư mục mới:
 //   node ban-giao.mjs --out THƯ_MỤC --bang-chung THƯ_MỤC [--tien-ich TỆP.mcpb] [--b connect-handoff-v2.zip] [--kiem-cheo CÂU]
 // Bằng chứng nằm ngoài mọi gói đã đo. THƯ_MỤC bằng chứng được chép nguyên, chỉ nhận tệp chữ, ảnh và clip.
 // Chỉ gom thứ dựng được từ commit đang đứng. Không kèm gói cài nào: gói Windows phải dựng bằng installer/dung.mjs trên Windows.
@@ -15,8 +15,8 @@ import { all } from './plugins/dung.mjs';
 import { render } from './site/dung.mjs';
 
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, 'bang-chung': { type: 'string' }, 'tien-ich': { type: 'string' }, b: { type: 'string' }, 'kiem-cheo': { type: 'string' } } });
-const BASE = '9cd777cf728e2f63e26b4f1800b09289ab349e66'; // đã có trên GitHub, nhánh feature/connect-02-windows-pilot
-const BRANCH = 'feature/connect-03-directory';
+const BASE = '29cc9ba70408c34067c1c6f1c98c45b575fa8622'; // đã có trên GitHub, nhánh feature/connect-03-directory
+const BRANCH = 'feature/connect-04-directory-rc';
 const HERE = import.meta.dirname;
 const out = resolve(v.out ?? '');
 if (!v.out || (existsSync(out) && readdirSync(out).length)) throw new Error('--out phải là thư mục mới');
@@ -75,7 +75,7 @@ if (v['bang-chung']) {
 const REPO = resolve(HERE, '../..');
 for (const f of graph(join(HERE, 'test/lop-giua.mjs'))) { const to = join(out, 'adapter', relative(REPO, f)); mkdirSync(dirname(to), { recursive: true }); copyFileSync(f, to); }
 writeFileSync(join(out, 'adapter/adapter.json'), `${JSON.stringify({ command: 'node', args: ['<thư mục này>/apps/connect/test/lop-giua.mjs', '{cad}', '--data-dir', '{data}'], prefix: '' }, null, 2)}\n`);
-execFileSync('git', ['-C', HERE, 'bundle', 'create', join(out, 'connect-03.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
+execFileSync('git', ['-C', HERE, 'bundle', 'create', join(out, 'connect-04.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
 
 const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(out, join(f.parentPath, f.name)).replaceAll('\\', '/')).sort();
 const sha = (f) => createHash('sha256').update(readFileSync(join(out, f))).digest('hex');

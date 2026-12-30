@@ -72,7 +72,7 @@ try {
   await say('Sample 3: the level drops to 20. The compiled firmware switches the lamp on.', 5000);
   await show(4);
   assert.match(await page.locator('body').innerText(), /Mẫu 4\/5 • ánh sáng 51 • đèn BẬT/);
-  await Promise.all([say('Sample 4: 51 again, but now the lamp is ON. It stays on until the level reaches 60. Same input, different state.', 8000), still('1-same-level-lamp-on.png', pages[4])]);
+  await Promise.all([say('Sample 4: 51 again, but now the lamp is ON. It stays on until the level reaches 60. Same input, different state.', 6500), still('1-same-level-lamp-on.png', pages[4])]);
   // Cảnh 2
   const narrow = await a.call('cad_propose', { project: dock.project, version: dock.version, set: p4.narrow });
   const hit = narrow.evaluation.pairs.find((x) => x.a === 'base' && x.b === 'board');
