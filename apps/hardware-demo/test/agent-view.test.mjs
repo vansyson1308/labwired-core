@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PassThrough } from 'node:stream';
+import { ownerPrompt } from '../clients.mjs';
 import { AgentView, BEYOND, CONTRACT, edit, lines } from '../agent-view.mjs';
 
 const WIN = { workspace: 'C:\\Users\\Trần Thử Ẩn\\AppData\\Local\\HardwareStudioAI\\workspaces\\v1\\cad', app: 'D:\\Ứng dụng của Ẩn\\ban\\0.1.0' };
@@ -169,4 +170,13 @@ test('câu trả lời có ảnh lớn vẫn nhanh', () => {
   const began = performance.now();
   assert.equal(w.line(line, { name: 'cad_preview' }), line);
   assert.ok(performance.now() - began < 1500);
+});
+
+test('Câu nhắc để dán vào chat không bao giờ mang đường dẫn, chỉ mang mã kho', () => {
+  for (const path of ['C:\\Users\\Ân Bình\\AppData\\Local\\HardwareStudioAI\\workspaces\\v1\\cad', '/home/an/.local/share/hardware-studio-ai', 'D:kho', undefined, null]) {
+    const said = ownerPrompt(path);
+    assert.match(said, /đọc cho tôi workspace\.id/);
+    if (path) assert.ok(!said.includes(path));
+  }
+  assert.match(ownerPrompt('0123456789abcdef'), /xác nhận workspace\.id là 0123456789abcdef /);
 });

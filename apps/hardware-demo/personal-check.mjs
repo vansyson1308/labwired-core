@@ -20,6 +20,7 @@ const MASKS = [127, 63, 127, 125, 6, 111];
 const need = (ok, say) => { if (!ok) throw new Error(say); };
 const plain = (path) => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
 
+let store = null; // mã kho thật, để câu nhắc cuối không phải đưa đường dẫn
 const steps = [];
 async function step(name, work) {
   const from = performance.now();
@@ -129,7 +130,8 @@ async function real(port, logs) {
       for (const until = Date.now() + 15000; Date.now() < until && !isDeepStrictEqual(mine, list()); await new Promise((done) => { setTimeout(done, 300); })) app = await ask();
       const theirs = list();
       need(isDeepStrictEqual(mine, theirs), `MCP thấy ${mine.length} dự án, giao diện thấy ${theirs.length}. Có thể vừa có người thêm; kiểm lại.`);
-      return `${say}; mã kho ${can.workspace.id}`;
+      store = can.workspace.id;
+      return `${say}; mã kho ${store}`;
     });
   } finally { page.abort(); await stop(...open); }
   await step('Kiểm xong, kho thật không đổi tệp nào', () => {
@@ -147,5 +149,5 @@ else if (what === 'thu' || what === 'kho') {
   try {
     if (what === 'thu') await trial(logs); else await real(Number(rest[0]), logs);
   } catch (error) { steps.push({ name: 'Phép kiểm dừng giữa chừng', ok: false, say: error.message, ms: 0 }); }
-  console.log(JSON.stringify({ ok: steps.length > 0 && steps.every((s) => s.ok), steps }));
+  console.log(JSON.stringify({ ok: steps.length > 0 && steps.every((s) => s.ok), steps, store }));
 } else { console.error('Cần một trong: lenh, thu, kho'); process.exitCode = 2; }

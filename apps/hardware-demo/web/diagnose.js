@@ -20,6 +20,6 @@ export function show(state, view) {
     h('h2', { textContent: 'Kiểm bằng client thật' }),
     h('p', { textContent: 'Ứng dụng tự gọi MCP được không có nghĩa là client của bạn đã nạp nó. Trong một cuộc trò chuyện mới của client, dán câu này. Nó chỉ gọi bốn công cụ đọc, không tạo gì.' }),
     copyable('Câu kiểm chỉ đọc', connect.prompt),
-    h('p', { className: 'hint', textContent: 'Câu này có đường dẫn kho của bạn để client đối chiếu. Nó không nằm trong báo cáo ở trên.' }),
+    h('p', { className: 'hint', textContent: 'Câu này có mã kho để client đối chiếu, không có đường dẫn.' }),
   ]);
 }

@@ -158,7 +158,7 @@ async function connect(name, root, data, client) {
   return todo.length > 0;
 }
 
-function next(name, data) {
+function next(name) {
   say('');
   say('BƯỚC CUỐI, cần một phiên mới để nạp MCP:');
   if (name === 'desktop') {
@@ -166,7 +166,8 @@ function next(name, data) {
     say('  Mở lại, tạo cuộc trò chuyện mới. Nếu không thấy hai máy chủ, chạy Verify: nó nói mục còn hay đã mất.');
   } else if (clientOf(name).byFile) say('  Thoát hẳn Codex rồi mở lại, tạo phiên mới ở môi trường Local trên chính máy này.');
   else say(`  Mở lại ${LABEL[name]} tại: ${place.state.scopes?.[name] ?? (hasRepo ? REPO : 'một thư mục bất kỳ')}`);
-  say(`  Rồi dán: ${ownerPrompt(join(data, 'workspaces', 'v1', 'cad'))}`);
+  say(`  Rồi dán: ${ownerPrompt(storeId)}`);
+  if (!storeId) say('  Rồi so mã trợ lý đọc ra với mã kho ở trang Kết nối trong Studio.');
 }
 
 // ------------------------------------------------------------------ đổi bản đang dùng
@@ -242,11 +243,13 @@ async function openApp(v, data) {
   return app;
 }
 
+let storeId = null; // có sau khi so kho; trước đó câu nhắc bảo trợ lý đọc mã ra
 async function verify(v, data, app) {
   const notes = notesOf(data);
   const dir = mkdtempSync(join(tmpdir(), 'hardware-studio-kiem-'));
   const said = await stage('So kho thật với giao diện, chỉ đọc', () => check(v.root, ['kho', String(app.port), dir], data));
   showSteps(said.steps);
+  storeId = said.store ?? null;
   notes.put({ test: { ok: said.ok, at: new Date().toISOString(), build: v.sums } });
   if (!said.ok) lastError(notes, 'setup', 'test');
   layers.MCP_SMOKE = said.ok ? 'PASS. SDK gọi được bốn công cụ, cùng kho với giao diện, kho không đổi' : 'FAIL';
@@ -328,7 +331,7 @@ async function setup(name, asked, scope) {
       await verify(v, data, app);
       describe(v);
       say(`  Dữ liệu: ${data}`);
-      next(name, data);
+      next(name);
       if (!wrote) say('  Cấu hình không đổi: phiên đang có sẵn hai MCP này thì dùng tiếp được.');
     } catch (error) { await back(); throw error; }
   } finally { free(); }
@@ -437,7 +440,7 @@ async function rollback() {
       for (const name of Object.keys(place.state.clients)) await connect(name, v.root, data);
       await verify(v, data, await openApp(v, data));
       describe(v);
-      for (const name of Object.keys(place.state.clients)) next(name, data);
+      for (const name of Object.keys(place.state.clients)) next(name);
     } catch (error) { await back(); throw error; }
   } finally { free(); }
 }
@@ -587,7 +590,7 @@ async function main() {
     const v = await stage('Kiểm bản đang dùng', () => current(root));
     const data = place.data();
     if (action === 'Start') { await openApp(v, data); describe(v); }
-    if (action === 'Connect') { if (await connect(client, v.root, data, await needClient(client, scopeOf(client, scope)))) next(client, data); }
+    if (action === 'Connect') { if (await connect(client, v.root, data, await needClient(client, scopeOf(client, scope)))) next(client); }
     if (action === 'Verify') {
       const app = await openApp(v, data);
       await verify(v, data, app);
@@ -597,7 +600,7 @@ async function main() {
       layers.CLIENT_CONFIG = `PASS. ${rightConfig(client)}`;
       describe(v);
       await report(client, data, { root: v.root, v, app });
-      next(client, data);
+      next(client);
     }
   }
   say(`\nTổng thời gian: ${seconds(performance.now() - from)}`);
