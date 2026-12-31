@@ -5,13 +5,16 @@ import * as z from 'zod/v4';
 import { sha256 } from '../tools/lab-files.mjs';
 import { INTEGRATION_SCHEMA, TARGET_SCHEMA, anglesOf, integration, poseTable, readTarget, report } from '../truc/bao-cao.js';
 import { COLUMNS, LIMITS, RUN_SCHEMA, RUN_VERSION, audit } from '../truc/drive-trace.js';
-import { TRACE_SCHEMA, driveTrace } from '../truc/hsa-trace.js';
+import { TRACE_SCHEMA, driveTrace, named } from '../truc/hsa-trace.js';
+import { TIMED } from '../truc/theo-gio.js';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 import { EnginePool } from './pool.mjs';
 
 const KEEP = 8; // số lần chạy giữ lại trong bộ nhớ
 const PAGE = 400;
 const TIMEOUT_S = 55;
+/** Mức của chính sách thời gian, nói cho AI trước khi nó thiết kế. */
+export const TIMED_TEXT = `XY lệch nhiều nhất ${TIMED.xyMax} mm, trung bình bình phương ${TIMED.xyRms}, Z ${TIMED.zMax}, Z khi vẽ ${TIMED.zDrawing}, XY khi nhấc hạ ${TIMED.xyLifting}, khép vòng ${TIMED.closing}, đi ngang trên cao ít nhất ${TIMED.zClear} mm tính từ mặt vẽ, ít nhất ${TIMED.turns} vòng`;
 export const AXIS_TOOLS = ['lab_run_axis', 'lab_read_axis_run', 'lab_report_axis_run', 'lab_verify_axis_run'];
 const STATUS = 'Mô phỏng: firmware ATmega328P thật chạy trong engine LabWired, trục và công tắc gốc là mô hình số. Không cổng COM, không động cơ, không phép đo thật.';
 
@@ -79,7 +82,7 @@ export function axisTools(tool, lab) {
     };
   });
 
-  tool('lab_read_axis_run', `Đọc một phần của lần chạy đã có, tối đa ${PAGE} hàng mỗi lần. what: steps là mỗi xung một hàng; events là từng sườn chân; angles là các góc trong một vòng để hỏi CAD bằng cad_motion_solve, mỗi góc một lần.`, {
+  tool('lab_read_axis_run', `Đọc một phần của lần chạy đã có, tối đa ${PAGE} hàng mỗi lần. what: steps là mỗi xung một hàng; events là từng sườn chân; angles là các góc trong một vòng để hỏi CAD: cad_path_check với grid cho cả vòng trong một lần gọi, hoặc cad_motion_solve cho vài góc.`, {
     run: hash, what: z.enum(['steps', 'events', 'angles']), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(PAGE).default(100), every: z.number().int().min(1).max(6400).default(1).describe('Lấy thưa: mỗi chừng này hàng một hàng'),
   }, { run: hash, what: z.string(), columns: z.array(z.string()), rows: z.array(z.array(z.union([num, z.string()]).nullable())), total: num, next: maybe }, async ({ run, what, offset, limit, every }) => {
     const { trace: t } = find(run);
@@ -92,14 +95,14 @@ export function axisTools(tool, lab) {
     return { run, what, columns: [...columns], rows, total: thin.length, next: offset + rows.length < thin.length ? offset + rows.length : null };
   });
 
-  tool('lab_report_axis_run', `Báo cáo từng tầng của một lần chạy trên một cơ cấu. Tư thế đầu công tác do CAD giải ở đúng các góc mà lab_read_axis_run what=angles trả về, gửi tối đa ${PAGE} góc mỗi lần; gửi dần với cùng run và contentHash thì được cộng dồn. Thiếu góc nào thì báo cáo nói thiếu, không nội suy.`, {
+  tool('lab_report_axis_run', `Báo cáo từng tầng của một lần chạy trên một cơ cấu. Tư thế đầu công tác do CAD giải ở đúng các góc mà lab_read_axis_run what=angles trả về, gửi tối đa ${PAGE} góc mỗi lần; gửi dần với cùng run và contentHash thì được cộng dồn. Thiếu góc nào thì báo cáo nói thiếu, không nội suy. Chấm theo thời gian cần đúng một lượt turn liền từ 0°, ít nhất ba vòng. Đi ngang trên cao phải từ ${TIMED.zClear} mm trở lên tính từ mặt vẽ, dù đề khai thấp hơn.`, {
     run: hash, mechanism: z.strictObject({ contentHash: hash, targetSha256: hash.nullable().default(null), proofSha256: hash.nullable().default(null), packageSha256: hash.nullable().default(null), revision: z.string().max(20).nullable().default(null) }).describe('Mã của đúng bản cơ cấu đã giải, lấy từ câu trả lời của CAD'),
     poses: z.array(z.array(num).length(4)).max(PAGE).default([]).describe('Mỗi góc một hàng [độ, x, y, z] của đầu công tác, mm, trong trục tọa độ của khung'),
     target: z.record(z.string(), z.unknown()).nullable().default(null).describe(`Đường mục tiêu ${TARGET_SCHEMA}, nguyên văn`),
-    proof: z.strictObject({ status: z.enum(['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED']), xyMmPerDeg: num.nonnegative().nullable().default(null).describe('fastest.xyMmPerDeg') }).nullable().default(null).describe('Phần kết luận của hsa.path-proof/v1. Mạch Lab chép lại, không tự kiểm'),
+    proof: z.strictObject({ status: z.enum(['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED']), xyMmPerDeg: num.nonnegative().nullable().default(null).describe('proof.fastest.xyMmPerDeg của cad_path_check; brief thì không có') }).nullable().default(null).describe('Phần kết luận của hsa.path-proof/v1. Mạch Lab chép lại, không tự kiểm'),
     programs: z.strictObject({ cad3dCommit: z.string().max(80), labCommit: z.string().max(80), contractSha256: hash }).nullable().default(null).describe(`Có đủ mã của bằng chứng và mục này thì câu trả lời mang thêm ${INTEGRATION_SCHEMA}`),
   }, {
-    run: hash, overall: z.enum(['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED']), layers: z.record(z.string(), z.unknown()), wider: z.array(z.string()).describe('Ngưỡng mà đường mục tiêu nới rộng hơn mặc định'), angles: z.strictObject({ asked: num, missing: num }), missing: z.array(num).describe('Vài góc đầu còn thiếu'), schedule: z.boolean(), physicallyMeasured: z.literal(false),
+    run: hash, overall: z.enum(['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED']), layers: z.record(z.string(), z.unknown()), wider: z.array(z.string()).describe('Ngưỡng mà đường mục tiêu khai rộng hơn chính sách. Vẫn chấm theo chính sách, không theo số đó'), angles: z.strictObject({ asked: num, missing: num }), missing: z.array(num).describe('Vài góc đầu còn thiếu'), schedule: z.boolean(), physicallyMeasured: z.literal(false),
     trace: z.strictObject({ schema: z.literal(TRACE_SCHEMA), id: z.string(), sha256: hash, bytes: num, events: num, configSha256: hash }).nullable().describe('Trace trao đổi với CAD; null là cơ cấu này không có đường mục tiêu hoặc lần chạy không về gốc được'), traceProblem: z.string().nullable(),
     integration: z.record(z.string(), z.unknown()).nullable(),
   }, async ({ run, mechanism, poses, target, proof, programs }) => {
@@ -118,7 +121,7 @@ export function axisTools(tool, lab) {
     const whole = programs && made && proofSha256 && packageSha256 && revision;
     return {
       run, overall: told.overall, layers: told.layers, wider: told.wider, angles: told.angles, missing: anglesOf(t).filter((g) => !poseOf(g)).slice(0, 10), schedule: told.schedule, physicallyMeasured: false, trace: names, traceProblem,
-      integration: whole ? integration(told, { proof: { sha256: proofSha256, packageSha256, contentHash, targetSha256, revision }, programs, traces: [{ file: `${made.trace.id}.json`, sha256: names.sha256 }] }).doc : null,
+      integration: whole ? integration(told, { proof: { sha256: proofSha256, packageSha256, contentHash, targetSha256, revision }, programs, traces: [named(made.trace, `${made.trace.id}.json`, names.sha256)] }).doc : null,
     };
   });
 
@@ -131,6 +134,6 @@ export function axisTools(tool, lab) {
   return {
     dispose: () => pool.dispose(),
     about: { status: STATUS, contract: RUN_SCHEMA, exchange: [TRACE_SCHEMA, INTEGRATION_SCHEMA], stepsPerTurn: [...LIMITS.stepsPerTurn], maxStepsPerSecond: 5000, maxSimulatedSeconds: LIMITS.simulatedSeconds, timeoutSeconds: TIMEOUT_S, keptRuns: KEEP, elfSha256: axisLab.release.elfSha256, boardSha256: axisLab.release.boardSha256 },
-    contracts: [{ schema: RUN_SCHEMA, version: RUN_VERSION, produces: true }, { schema: TRACE_SCHEMA, version: 1, produces: true }, { schema: TARGET_SCHEMA, version: 1, produces: false }, { schema: INTEGRATION_SCHEMA, version: 1, produces: true }],
+    contracts: [{ schema: RUN_SCHEMA, version: RUN_VERSION, produces: true }, { schema: TRACE_SCHEMA, version: 1, produces: true }, { schema: TARGET_SCHEMA, version: 1, produces: false }, { schema: INTEGRATION_SCHEMA, version: 2, produces: true }],
   };
 }

@@ -37,6 +37,36 @@ export function target(de, title = de.ten) {
   };
 }
 
+/**
+ * Ai cho từng chỗ của đề, như một chương trình làm thật phải khai: người cho điểm và nét, chương trình chia
+ * góc, tự thêm nhấc, hạ, chuyển và đoạn quay về. Góc của nét đầu là người cho, để có đủ mọi cách trộn.
+ * @returns {sources: tham số của công cụ, khai: {chỗ: ai}} chỗ ghi không có "target." như trong gói
+ */
+export function givers(t, seed) {
+  const user = (evidence) => ({ by: 'user', evidence });
+  const agent = (evidence) => ({ by: 'agent', evidence });
+  const of = (p) => p.startsWith('d') ? `segments.${p}` : p;
+  const said = { 'start.xy': user(`đề ${seed}: điểm đầu`), 'start.angle': agent('chọn gốc góc ở điểm đầu'), 'start.z': agent('chọn mức nhấc') };
+  const first = t.segments.find((s) => s.kind === 'draw');
+  for (const s of t.segments) {
+    const last = s === t.segments.at(-1);
+    said[`${s.id}.kind`] = s.kind === 'draw' ? user(`đề ${seed}: một nét`) : agent('tự thêm giữa các nét và để quay về');
+    if (!last) said[`${s.id}.to`] = s === first ? user(`đề ${seed}: nét đầu xong ở ${s.to} độ`) : agent('tự chia góc');
+    if (s.kind === 'draw') said[`${s.id}.xy`] = user(`đề ${seed}: điểm cuối nét`);
+    if (s.kind === 'travel' && !last) {
+      const home = s.at[0] === t.start.at[0] && s.at[1] === t.start.at[1];
+      said[`${s.id}.xy`] = home ? { by: 'derived', from: ['target.start.xy'], evidence: 'quay về điểm đầu' } : user(`đề ${seed}: đầu nét sau`);
+    }
+    if (s.kind === 'lift') said[`${s.id}.z`] = agent('chọn mức nhấc');
+  }
+  const sources = Object.fromEntries(Object.entries(said).map(([p, s]) => [`target.${of(p)}`, s]));
+  return { sources, khai: Object.fromEntries(Object.entries(said).map(([p, s]) => [of(p), s.by])) };
+}
+/** Nguồn của từng chỗ như cad_open trả: {chỗ: ai}. */
+export const toldGivers = (o) => Object.fromEntries((o.targetSources ?? []).flatMap((g) => g.places.map((p) => [p, g.by])));
+/** Chỗ nào nói khác điều đã khai. */
+export const gaveWrong = (khai, told) => Object.entries(khai).filter(([p, by]) => told[p] !== by).map(([p, by]) => `${p}: đã khai ${by}, thấy ${told[p]}`);
+
 /** Đầu công tác trong trục tọa độ của khung, ở từng tư thế; tư thế nào không giải được thì null. */
 export const tips = (a) => a.poses.map((p) => [p.angle, ...(p.solved === true ? p.probes?.find((x) => x.id === 'dau')?.at ?? [null, null, null] : [null, null, null])]);
 
@@ -72,4 +102,17 @@ export function askedWrong({ asked, atAngles }) {
   const off = atAngles.map(({ reached, wanted }) => reached.map((v, i) => v - wanted[i]));
   const far = { farthestXyMm: Math.max(...off.map(([x, y]) => Math.hypot(x, y))), farthestZMm: Math.max(...off.map(([, , z]) => Math.abs(z))) };
   return Object.entries(far).filter(([k, mm]) => !(Math.abs(asked[k] - mm) < 1e-9)).map(([k, mm]) => `${k}: nói ${asked[k]}, tính lại ${mm}`);
+}
+
+/**
+ * TEST ONLY: bản sao của một hsa.drive-trace/v1, chỉ dời giờ cụm xung quanh bước `at` của vòng đầu, nhiều nhất
+ * `us` micro giây. Số bước, thứ tự và góc còn nguyên. Nguồn ghi "schedule", không có mã firmware.
+ */
+export function lateBunch(trace, { at = 133, wide = 30, us = 3000 } = {}) {
+  const t = structuredClone(trace);
+  let last = 0;
+  for (const e of t.events) { e.tUs = Math.max(last, e.tUs + Math.round(us * Math.max(0, 1 - Math.abs(e.steps - at) / wide))); last = e.tUs; }
+  t.id = `${t.id}_test`;
+  Object.assign(t.source, { commands: 'schedule', firmwareSha256: null, simulator: 'TEST ONLY: giờ phát xung do phép thử dời' });
+  return t;
 }

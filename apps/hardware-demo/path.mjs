@@ -5,6 +5,7 @@
 import { inflateRawSync } from 'node:zlib';
 import { TARGET_SCHEMA, readTarget } from '../machlab/truc/bao-cao.js';
 import { Problem } from './problem.mjs';
+import { targetOfAnswer } from './sources.mjs';
 
 export const PROOF = 'hsa.path-proof/v1';
 export const PATH_TOOL = { synthesize: 'cad_path_synthesize', check: 'cad_path_check' };
@@ -28,7 +29,7 @@ export function readPathAbility(can) {
 export function readWanted(o) {
   const raw = o?.draft?.model?.target;
   if (!raw || typeof raw !== 'object') return null;
-  try { const { segments, wider, frame, tool } = readTarget(raw); return { ok: true, raw, frame, tool, wider, segments }; } catch (error) { return { ok: false, raw, why: error.message }; }
+  try { const { segments, wider, frame, tool } = readTarget(raw); return { ok: true, raw, frame, tool, wider, segments, sources: targetOfAnswer(o, raw) }; } catch (error) { return { ok: false, raw, why: error.message }; }
 }
 
 /** Trường đầu tiên của bằng chứng sai dạng, thiếu, hoặc nói khác những phần nó dựa vào; null là không thấy. */

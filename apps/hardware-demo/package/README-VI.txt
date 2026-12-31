@@ -50,6 +50,20 @@ THIẾT KẾ TỪ BẢN VẼ
 Mở lại sau: "Dự án", chọn theo tên hoặc ID.
 
 
+CƠ CẤU MỘT TRỤC VẼ THEO ĐƯỜNG
+
+Cần một trong ba client AI để dựng. Bạn nói đường muốn vẽ, AI dựng cam và khai chỗ
+nào bạn cho, chỗ nào nó tự chọn.
+
+1. Trên trang của mô hình, đọc bảng "Đường mục tiêu và ai cho từng đoạn" rồi mới duyệt.
+   "Người dùng" là lời AI khai, chưa ai xác minh.
+2. Lưu mốc, bấm "Chạy với trục và firmware mô phỏng".
+3. Đọc bảng điều kiện. Chỉ đạt khi mọi mục đều đạt. "CHƯA KẾT LUẬN" và "BỊ CHẶN" không phải là đạt.
+
+Duyệt bản vẽ, hình đúng, chạy đúng giờ và cảm biến là bốn chuyện khác nhau. Tất cả là
+mô phỏng, chưa đo trên vật thật.
+
+
 TRÌNH DIỄN MỘT PHÚT, BÀI CHỮ SỐ LẬT
 
  0:00  Mở ứng dụng. Mời người xem đọc một dãy số bất kỳ, ví dụ 8 0 8 6 1 9.

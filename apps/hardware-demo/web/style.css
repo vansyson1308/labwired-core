@@ -107,6 +107,7 @@ h2 { font-size: 1.15rem; } h3 { font-size: 1rem; margin: 0; }
 .notice { padding: 0.6rem 0.8rem; background: var(--lamp-pale); border-radius: 8px; }
 b.notice { padding: 0 0.35rem; }
 .wide { overflow-x: auto; }
+#pm-target { grid-column: 1 / -1; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 th { color: var(--ink-2); font-weight: 400; }

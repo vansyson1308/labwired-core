@@ -181,6 +181,8 @@ Setup dựng bản mới cạnh bản cũ, thử nó trong một kho tạm, sao 
 
 **Lên bản vòng 10, bản nháp có tham số đã duyệt từ trước sẽ được hỏi duyệt lại một lần.** Lời duyệt nay đi kèm nguồn của từng số và các giả định, mà lời duyệt cũ chưa có hai thứ đó. Mốc đã lưu vẫn là đã duyệt và xuất ra đúng từng byte như cũ. Trước lần ghi đầu ở dạng mới, tệp dự án cũ được chép nguyên vào `backup/models` trong kho CAD3D.
 
+**Từ vòng 10 lên 10.1, không phải duyệt lại gì.** Cơ cấu dựng từ đường vẽ ở vòng 10 chỉ có một lời nguồn cho cả đường; trang ghi như vậy cho tới khi có người khai từng đoạn, và khai thêm thì phải duyệt lại. Báo cáo chạy trục của vòng 10 không được đọc là đạt nữa: chạy lại để có bảng điều kiện đầy đủ.
+
 **Rollback mở lại bản cũ cùng kho đã sao lưu lúc cập nhật**, không cho phần mềm cũ mở kho mà bản mới đã ghi. Việc làm sau lần cập nhật không mất: kho đó được đổi tên thành `workspaces-<giờ>`, và chạy Rollback lần nữa là quay về nó. Chạy Rollback bằng `personal.ps1` của commit mới, đừng checkout commit cũ rồi mới chạy. Đóng hẳn Claude và Codex trước: Windows không cho đổi tên kho đang mở.
 
 ## Bản đang chạy

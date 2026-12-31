@@ -65,6 +65,7 @@ const HOWS = { direct: 'stated', expression: 'derived' };
 /** Ai cho một số: chỉ theo lời CAD3D giữ kèm chứng cứ. Không có chứng cứ thì chưa rõ, không đoán từ trị hay tên client. */
 function giver(said) {
   const { by, evidence: e } = said?.source ?? {};
+  if (by === 'default' && e?.kind === 'usual') return { by, kind: e.kind, words: null };
   if (!['user', 'agent'].includes(by) || !['page', 'told'].includes(e?.kind)) return null;
   return e.kind === 'told' && !text(e.words) ? null : { by, kind: e.kind, words: text(e.words) };
 }

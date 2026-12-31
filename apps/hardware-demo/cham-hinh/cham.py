@@ -257,7 +257,7 @@ def main(argv):
     try:
         import doc_step
     except ImportError as e:
-        print(f"CHƯA CHẤM: không có Open CASCADE ({e}). pip install cadquery-ocp==8.0.1.1.0", file=sys.stderr)
+        print(f"CHƯA CHẤM: không dùng được Open CASCADE ({e}). Cần Python 3.13 và đúng các bản trong cham-hinh/requirements.txt", file=sys.stderr)
         return 2
     if a.viec == "bai":
         try:
@@ -291,4 +291,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for x in (sys.stdout, sys.stderr):  # python -I bỏ qua PYTHONIOENCODING; Windows mặc định không có chữ Việt
+        x.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

@@ -6,10 +6,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { RIGID, LIMITS_MM, anglesOf, integration, poseTable, readTarget, report, targetAt } from '../truc/bao-cao.js';
+import { TIMED } from '../truc/theo-gio.js';
+import { SLOW_MS } from './cham.mjs';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 
 const lab = readAxisLab();
-const engines = [0, 1, 2].map(() => axisEngine({ lab, watchdogMs: 60000 }));
+const engines = [0, 1, 2].map(() => axisEngine({ lab, watchdogMs: SLOW_MS }));
 after(() => { for (const e of engines) e.dispose(); });
 const HOME = { do: 'home' };
 const run = async (i, config) => (await runAxis(engines[i], { stepsPerTurn: 800, speedDegPerS: 360, ...config })).trace;
@@ -29,8 +31,9 @@ const PROOF = { status: 'PASS', fastest: { xyMmPerDeg: (Math.sqrt(20) * 1.875) /
 test('ngưỡng ở đây đúng bằng tiêu chí đã chốt của bài vẽ', { skip: !existsSync(join(import.meta.dirname, '../../hardware-demo/ve-duong/tieu-chi.json')) && 'không có ứng dụng cạnh bên' }, () => {
   const t = JSON.parse(readFileSync(join(import.meta.dirname, '../../hardware-demo/ve-duong/tieu-chi.json'), 'utf8'));
   const timed = t.chay_theo_thoi_gian;
-  assert.deepEqual(LIMITS_MM, { xyMax: t.xy_max_mm, xyRms: t.xy_rms_mm, zDraw: t.z_ve_mm, zTravel: t.z_chuyen_it_nhat_mm, zSchedule: t.z_theo_lich_mm, xyLift: t.xy_khi_nhac_ha_mm, lostStep: timed.mat_buoc_xy_mm, gridUs: timed.luoi_us });
-  assert.deepEqual([timed.xy_max_mm, timed.xy_rms_mm, timed.z_chuyen_it_nhat_mm], [t.xy_max_mm, t.xy_rms_mm, t.z_chuyen_it_nhat_mm], 'chạy theo thời gian không được ngưỡng rộng hơn');
+  assert.deepEqual(LIMITS_MM, { xyMax: t.xy_max_mm, xyRms: t.xy_rms_mm, zDraw: t.z_ve_mm, zTravel: t.z_chuyen_it_nhat_mm, zSchedule: t.z_theo_lich_mm, xyLift: t.xy_khi_nhac_ha_mm, closing: t.khep_kin_mm, lostStep: timed.mat_buoc_xy_mm });
+  assert.deepEqual(TIMED, { xyMax: timed.xy_max_mm, xyRms: timed.xy_rms_mm, zMax: timed.z_theo_lich_mm, zDrawing: timed.z_ve_mm, zClear: timed.z_chuyen_it_nhat_mm, xyLifting: timed.xy_khi_nhac_ha_mm, closing: timed.khep_kin_mm, turns: timed.so_vong });
+  for (const k of ['xy_max_mm', 'xy_rms_mm', 'z_ve_mm', 'z_chuyen_it_nhat_mm', 'z_theo_lich_mm', 'xy_khi_nhac_ha_mm', 'khep_kin_mm', 'so_vong']) assert.equal(timed[k], t[k], `${k}: chạy theo thời gian không được khác ngưỡng hình học`);
 });
 
 test('lịch mục tiêu: đúng ở mốc, giữa đoạn và khi qua vòng', () => {
@@ -38,10 +41,10 @@ test('lịch mục tiêu: đúng ở mốc, giữa đoạn và khi qua vòng', (
   assert.deepEqual([onTarget(45), targetAt(GOAL, 135).kind, targetAt(GOAL, 45).kind, targetAt(GOAL, 350).kind, targetAt(GOAL, 60).id], [[-3, 0, 0], 'travel', 'draw', 'dwell', 's3']);
 });
 
-test('đề không đọc được cho chắc thì từ chối; ngưỡng rộng hơn được nêu tên', () => {
+test('đề không đọc được cho chắc thì từ chối; ngưỡng rộng hơn không được dùng và được nêu tên', () => {
   for (const wrong of [{ schema: 'hsa.path-target/v2' }, { law: 'line' }, { units: { length: 'in', angle: 'deg' } }, { segments: TARGET.segments.slice(0, -1) }]) assert.throws(() => readTarget({ ...TARGET, ...wrong }), { code: 'bad-target' });
   const loose = readTarget({ ...TARGET, tolerance: { xyMax: 0.2, xyRms: 0.02 }, levels: { clear: 1 } });
-  assert.deepEqual([loose.limits.xyMax, loose.limits.xyRms, loose.wider], [0.2, 0.02, ['xyMax', 'zTravel', 'lostStep']]);
+  assert.deepEqual([loose.limits.xyMax, loose.limits.xyRms, loose.wider], [0.1, 0.02, ['xyMax', 'zTravel', 'lostStep']]);
 });
 
 describe('tách sai số', { concurrency: 3 }, () => {
@@ -72,10 +75,10 @@ describe('tách sai số', { concurrency: 3 }, () => {
   });
 
   test('bài 10B, đầu công tác trùng mục tiêu: 800 bước vẫn quá ngưỡng theo thời gian, 3200 bước thì đạt', async () => {
-    const program = [HOME, { do: 'turn', degrees: 360 }];
+    const program = [HOME, { do: 'turn', degrees: 1080 }];
     const [coarse, fine] = await Promise.all([800, 3200].map((stepsPerTurn, i) => run(i, { stepsPerTurn, program })));
     const [a, b] = [coarse, fine].map((t) => report(t, { poseOf: onTarget, target: TARGET, proof: PROOF }));
-    for (const r of [a, b]) assert.deepEqual([r.layers.geometry.state, r.layers.geometry.worst.mm, r.layers.geometry.zTravelLowest.mm], ['PASS', 0, 2.5]);
+    for (const r of [a, b]) { assert.deepEqual([r.layers.geometry.state, r.layers.geometry.zTravelLowest.mm], ['PASS', 2.5]); assert.ok(r.layers.geometry.worst.mm < 1e-9); }
     // Tính tay: tốc độ lớn nhất của s là 15/8 mỗi đoạn; đoạn EA dài √73 trong 90°, AB dài √20 trong 30°.
     const lag = (n) => Math.max(...[[Math.sqrt(20), 30], [Math.sqrt(73), 90]].map(([len, d]) => (len * 1.875 * (360 / n)) / d));
     for (const [r, n] of [[a, 800], [b, 3200]]) {
@@ -87,7 +90,7 @@ describe('tách sai số', { concurrency: 3 }, () => {
     // Bằng chứng cơ khí thiếu hoặc chưa đạt thì không tầng nào của Mạch Lab bù được.
     assert.equal(report(fine, { poseOf: onTarget, target: TARGET }).overall, 'BLOCKED');
     assert.equal(report(fine, { poseOf: onTarget, target: TARGET, proof: { ...PROOF, status: 'INCONCLUSIVE' } }).overall, 'INCONCLUSIVE');
-    const names = { proof: { revision: 'R1' }, programs: {}, traces: [{ file: 'a.json', sha256: '0'.repeat(64) }] };
+    const names = { proof: { revision: 'R1' }, programs: {}, traces: [{ file: 'a.json', sha256: '0'.repeat(64), commands: 'firmware_simulated', firmwareSha256: '1'.repeat(64), configSha256: '2'.repeat(64) }] };
     assert.deepEqual([integration(b, names).doc.overall, integration(b, { ...names, traces: [] }).doc.overall, integration(a, names).doc.layers.timing.status], ['PASS', 'BLOCKED', 'FAIL']);
   });
 
