@@ -11,11 +11,10 @@ name: hardware-studio-personal
 
 on:
   push:
-    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10, claude/hardware-studio-r10-1]
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10, claude/hardware-studio-r10-1, claude/hardware-studio-r11]
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json"
-      - "PERSONAL-SETUP.md" # một bước chạy đúng các lệnh in trong đó
       - "docs/round7.2-results.md" # để commit bàn giao cũng có lượt chạy của chính nó
       - "docs/round8-results.md"
       - "docs/round9-results.md"
@@ -27,7 +26,15 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
-      - ".github/workflows/hardware-studio-personal.yml"
+      # Tài liệu cũng thuộc ứng viên: bằng chứng phải là của đúng commit cuối, kể cả khi chỉ chữ đổi.
+      - "README.md"
+      - "PERSONAL-SETUP.md"
+      - "CHANGELOG.md"
+      - "docs/round11-results.md"
+      - "docs/freeze-checklist.md"
+      - "docs/truc-mo-phong.md"
+      - "docs/tu-duong-ve.md"
+      - ".github/workflows/hardware-studio-*.yml"
   workflow_dispatch:
 
 permissions:
@@ -211,7 +218,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cu: ["7.1", "7.2", "8", "9", "10"]
+        cu: ["7.1", "7.2", "8", "9", "10", "10.1"]
     env:
       CU: ${{ matrix.cu }}
       KHOA_POWERSHELL: "1"

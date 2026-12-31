@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { testSchedule } from './angle-source.mjs';
+import { HOMING } from '../machlab/truc/pham-vi.js';
 import { axisConfig, axisCsv, runAxis } from './axis.mjs';
 import { NEEDED, readApproval, readContract, readOrigins, readSource } from './contract.mjs';
 import { Drawings } from './drawings.mjs';
@@ -16,7 +17,7 @@ import { Evidence, conclude, levels, sampleStores, verdict } from './evidence.mj
 import { ask } from './old-data.mjs';
 import { KIND as PARAMETRIC, NEEDED as NEEDED_PARAMETRIC, readAbility, readDifference, readModel } from './parametric.mjs';
 import { BATCH, NEEDED as NEEDED_MOTION, TOOL, anglesOf, csvOf, pathOf, readMotion, readMotionAbility, readPoses, readSeenOf, readSweep } from './motion.mjs';
-import { NEEDED as NEEDED_PATH, PATH_TOOL, readPathAbility, readProof, readWanted, zipEntry } from './path.mjs';
+import { NEEDED as NEEDED_PATH, PATH_TOOL, readPathAbility, readProof, readScopeOf, readWanted, zipEntry } from './path.mjs';
 import { Problem } from './problem.mjs';
 
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
@@ -67,6 +68,7 @@ export class Workshop extends EventEmitter {
     return {
       folder: this.place.cad, exportsFolder: this.exports, url: this.url, line: this.line, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
       parametric: this.parametric && { ...this.parametric, say: this.parametric.missing.map((k) => NEEDED_PARAMETRIC[k]) },
+      homing: HOMING,
       motion: this.motion && { ...this.motion, say: this.motion.missing.map((k) => NEEDED_MOTION[k]) },
       way: this.wayAbility && { ...this.wayAbility, say: this.wayAbility.missing.map((k) => NEEDED_PATH[k]) },
       projects: this.projects.map((p) => ({ ...p, exports: p.exports?.map((e) => ({ ...e, check: this.#shownCheck(this.evidence.get(e.packageSha256)) })) })),
@@ -413,8 +415,10 @@ export class Workshop extends EventEmitter {
       };
       // Chỉ đầu công tác mà đường mục tiêu nói tới mới được đem so với nó.
       const target = wanted?.ok && wanted.tool === probe ? wanted.raw : null;
-      const proof = target && this.wayAbility?.ok ? readProof((await this.#solve(PATH_TOOL.check, project, contentHash, {})).proof, { model: contentHash, target }) : null;
-      const result = { ...await runAxis({ lab: (tool, args) => this.studio.call('lab', tool, args), solve }, { config: axisConfig(asked), driver: motion.driver, probe, known, model: contentHash, target, proof, pack: this.#packs.get(contentHash) ?? null, programs: this.programs }), model: contentHash, proof };
+      const checked = target && this.wayAbility?.ok ? await this.#solve(PATH_TOOL.check, project, contentHash, {}) : null;
+      const proof = checked && readProof(checked.proof, { model: contentHash, target });
+      const scope = checked && readScopeOf(checked, { contentHash, wanted });
+      const result = { ...await runAxis({ lab: (tool, args) => this.studio.call('lab', tool, args), solve }, { config: axisConfig(asked), driver: motion.driver, probe, known, model: contentHash, target, proof, scope, pack: this.#packs.get(contentHash) ?? null, programs: this.programs }), model: contentHash, proof };
       this.#moving(project, contentHash);
       this.#tips.set(id, known);
       if (this.#tips.size > 4) this.#tips.delete(this.#tips.keys().next().value);

@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { RIGID, LIMITS_MM, anglesOf, integration, poseTable, readTarget, report, targetAt } from '../truc/bao-cao.js';
-import { TIMED } from '../truc/theo-gio.js';
+import { CLOCK_US, POLICY, POLICY_SHA256, TIMED } from '../truc/theo-gio.js';
 import { SLOW_MS } from './cham.mjs';
 import { axisEngine, readAxisLab, runAxis } from '../truc/files.mjs';
 
@@ -32,7 +32,8 @@ test('ngưỡng ở đây đúng bằng tiêu chí đã chốt của bài vẽ',
   const t = JSON.parse(readFileSync(join(import.meta.dirname, '../../hardware-demo/ve-duong/tieu-chi.json'), 'utf8'));
   const timed = t.chay_theo_thoi_gian;
   assert.deepEqual(LIMITS_MM, { xyMax: t.xy_max_mm, xyRms: t.xy_rms_mm, zDraw: t.z_ve_mm, zTravel: t.z_chuyen_it_nhat_mm, zSchedule: t.z_theo_lich_mm, xyLift: t.xy_khi_nhac_ha_mm, closing: t.khep_kin_mm, lostStep: timed.mat_buoc_xy_mm });
-  assert.deepEqual(TIMED, { xyMax: timed.xy_max_mm, xyRms: timed.xy_rms_mm, zMax: timed.z_theo_lich_mm, zDrawing: timed.z_ve_mm, zClear: timed.z_chuyen_it_nhat_mm, xyLifting: timed.xy_khi_nhac_ha_mm, closing: timed.khep_kin_mm, turns: timed.so_vong });
+  assert.deepEqual(TIMED, { xyMax: timed.xy_max_mm, xyRms: timed.xy_rms_mm, zMax: timed.z_theo_lich_mm, zDrawing: timed.z_ve_mm, zClear: timed.z_chuyen_it_nhat_mm, xyLifting: timed.xy_khi_nhac_ha_mm, closing: timed.khep_kin_mm, turns: timed.so_vong, phase: timed.lech_pha_buoc });
+  assert.deepEqual([CLOCK_US, POLICY, POLICY_SHA256], [timed.dong_ho_us, t.chinh_sach_theo_gio.id, t.chinh_sach_theo_gio.sha256]);
   for (const k of ['xy_max_mm', 'xy_rms_mm', 'z_ve_mm', 'z_chuyen_it_nhat_mm', 'z_theo_lich_mm', 'xy_khi_nhac_ha_mm', 'khep_kin_mm', 'so_vong']) assert.equal(timed[k], t[k], `${k}: chạy theo thời gian không được khác ngưỡng hình học`);
 });
 
@@ -90,7 +91,7 @@ describe('tách sai số', { concurrency: 3 }, () => {
     // Bằng chứng cơ khí thiếu hoặc chưa đạt thì không tầng nào của Mạch Lab bù được.
     assert.equal(report(fine, { poseOf: onTarget, target: TARGET }).overall, 'BLOCKED');
     assert.equal(report(fine, { poseOf: onTarget, target: TARGET, proof: { ...PROOF, status: 'INCONCLUSIVE' } }).overall, 'INCONCLUSIVE');
-    const names = { proof: { revision: 'R1' }, programs: {}, traces: [{ file: 'a.json', sha256: '0'.repeat(64), commands: 'firmware_simulated', firmwareSha256: '1'.repeat(64), configSha256: '2'.repeat(64) }] };
+    const names = { proof: { revision: 'R1' }, programs: {}, scope: { tool: 'dau', frame: 'khung', notJudged: [], unverifiedJoints: [], machine: 'NOT_JUDGED' }, traces: [{ file: 'a.json', sha256: '0'.repeat(64), commands: 'firmware_simulated', firmwareSha256: '1'.repeat(64), configSha256: '2'.repeat(64) }] };
     assert.deepEqual([integration(b, names).doc.overall, integration(b, { ...names, traces: [] }).doc.overall, integration(a, names).doc.layers.timing.status], ['PASS', 'BLOCKED', 'FAIL']);
   });
 

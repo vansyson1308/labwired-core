@@ -40,7 +40,7 @@ const judge = (run, { target = TARGET, bend = (p) => p, proof = PROOF, forget = 
   return { ...told, checks: told.layers.total.checks };
 };
 const states = (checks) => Object.fromEntries(Object.entries(checks).filter(([, c]) => c.status !== 'PASS').map(([k, c]) => [k, c.status]));
-const NAMES = ['order', 'xyMax', 'xyRms', 'zMax', 'zDrawing', 'zClear', 'xyLifting', 'closing', 'turns'];
+const NAMES = ['order', 'xyMax', 'xyRms', 'zMax', 'zDrawing', 'zClear', 'xyLifting', 'closing', 'turns', 'phase', 'deadline'];
 /** Cụm xung quanh bước 133 của vòng đầu tới trễ, đúng công thức của QC: lúc đó bút đang hạ. */
 export const QC = (k) => Math.round(3000 * Math.max(0, 1 - Math.abs(k - 133) / 30));
 
@@ -64,7 +64,8 @@ test('bảng điều kiện: đủ mục, mỗi mục có đơn vị, số, ngư
     assert.equal(c.status, 'PASS', name);
     if (name !== 'order') assert.ok(Number.isFinite(c.value) && Number.isFinite(c.limit), name);
   }
-  assert.deepEqual([checks.xyMax.limit, checks.xyRms.limit, checks.zMax.limit, checks.zDrawing.limit, checks.zClear.limit, checks.xyLifting.limit, checks.closing.limit, checks.turns.limit], [0.1, 0.05, 0.1, 0.05, 2, 0.05, 0.01, 3]);
+  assert.deepEqual([checks.xyMax.limit, checks.xyRms.limit, checks.zMax.limit, checks.zDrawing.limit, checks.zClear.limit, checks.xyLifting.limit, checks.closing.limit, checks.turns.limit, checks.phase.limit, checks.deadline.limit], [0.1, 0.05, 0.1, 0.05, 2, 0.05, 0.01, 3, 0, 313.5]);
+  assert.deepEqual([checks.phase.unit, checks.deadline.unit], ['step', 'us']);
   assert.deepEqual([checks.turns.value, checks.xyMax.side, checks.zClear.bound, checks.xyMax.bound], [3, 'before', 'least', 'most']);
 });
 
@@ -118,9 +119,10 @@ test('XY quá ngưỡng ở một chỗ thì trượt cực đại; lệch nhỏ
 test('khép vòng đo ở đúng lúc hết vòng, theo góc thật của mô hình; sai một vòng rồi tự bù vẫn trượt', () => {
   // Vòng đầu hụt n bước ngay trước lúc hết vòng, rồi bù lại ngay sau. Chỗ đó đầu bút đi rất chậm nên mọi điều kiện khác vẫn đạt.
   const slip = (n) => (k) => (k > 3180 && k < 3220 ? n : 0);
-  assert.deepEqual(states(judge(fake({ off: slip(5) }), { target: NO_REST }).checks), {});
+  // Hụt 5 bước thì chỗ khép vẫn trong ngưỡng, và chỉ còn phép đếm bước ở cuối vòng nói trục đã mất đồng bộ.
+  assert.deepEqual(states(judge(fake({ off: slip(5) }), { target: NO_REST }).checks), { phase: 'FAIL' });
   const bad = judge(fake({ off: slip(60) }), { target: NO_REST });
-  assert.deepEqual(states(bad.checks), { closing: 'FAIL' });
+  assert.deepEqual(states(bad.checks), { closing: 'FAIL', phase: 'FAIL' });
   assert.ok(Math.abs(bad.checks.closing.atUs - 1100000) < 1, bad.checks.closing.atUs);
   // Mô hình quay thừa trọn một vòng: tư thế trùng, nhưng số vòng thật thì không.
   const extra = judge(fake({ off: (k) => (k >= 9000 ? -3200 : 0) }));
@@ -140,7 +142,9 @@ test('chỉ được bảo quay một vòng: chưa kết luận; dừng sớm ha
 
 test('thiếu dữ liệu không thành đạt, và cũng không thành phản ví dụ', () => {
   const hole = judge(fake(), { forget: 200.25 });
-  assert.equal(hole.overall, 'INCONCLUSIVE');
+  // Tầng hình học bị chặn và nêu đúng góc thiếu (hợp đồng vòng 11, layers.of.geometry); từng điều kiện thì đã xem mà chưa rõ.
+  assert.deepEqual([hole.overall, hole.layers.geometry.state, hole.layers.total.state], ['BLOCKED', 'BLOCKED', 'INCONCLUSIVE']);
+  assert.match(hole.layers.geometry.why.join(), /200,25/);
   assert.equal(hole.checks.zMax.status, 'INCONCLUSIVE');
   const both = judge(fake({ late: QC }), { forget: 200.25 });
   assert.deepEqual([both.checks.zMax.status, both.checks.xyMax.status, both.overall], ['FAIL', 'INCONCLUSIVE', 'FAIL'], 'thiếu một góc không che được phản ví dụ');
@@ -173,4 +177,54 @@ test('không phải một lượt quay đều chiều dương từ 0° thì khô
   run.rows.push([run.rows.at(-1)[0] + 25, 9601, 1080.1125, 0.1125, 1080.1125, 0.1125, 0, 0]);
   const r = judge(run);
   assert.deepEqual([r.schedule, r.layers.total.state], [false, 'BLOCKED']);
+});
+
+// Ở khoảng dừng cuối vòng, đầu công tác đứng yên. Trễ hay hụt ở đó thì XY, Z và khép XYZ đều không đổi một chút nào.
+test('xung cuối trễ cả giây: chỉ hạn từng vòng thấy, và cả chuỗi KHÔNG ĐẠT', () => {
+  const [good, bad] = [judge(fake()), judge(fake({ late: (k) => (k === 9600 ? 1e6 : 0) }))];
+  assert.deepEqual([good.overall, bad.overall, states(bad.checks)], ['PASS', 'FAIL', { deadline: 'FAIL' }]);
+  assert.deepEqual(['xyMax', 'zMax', 'closing'].map((n) => bad.checks[n].value), ['xyMax', 'zMax', 'closing'].map((n) => good.checks[n].value));
+  assert.match(bad.layers.total.why.join(' '), /Xung cuối của vòng 3 lệch hạn 999999,5 µs, quá 313,5/);
+});
+
+test('hạn từng vòng: sát hai phía, ở mọi nhịp firmware phát được, và không vòng nào bù cho vòng khác', () => {
+  for (const [spt, cycleUs] of [[200, 1e6], [800, 1e6], [3200, 1e6], [3200, 2e6], [6400, 2e6], [1600, 400000]]) {
+    const beat = cycleUs / spt;
+    const run = (byUs, v) => {
+      const r = fake({ spt });
+      r.config.ticks = beat * 2;
+      for (const row of r.rows) row[0] = 100000 + row[1] * beat; // giờ thật, không làm tròn
+      r.rows[v * spt - 1][0] += byUs;
+      r.results[1].toUs = Math.max(r.rows.at(-1)[0], r.rows[v * spt - 1][0]) + 10;
+      return judge(r).checks.deadline;
+    };
+    const most = beat + 1;
+    const [at, over] = [run(most, 3), run(most + 0.01, 3)];
+    assert.deepEqual([at.status, at.limit, over.status], ['PASS', most, 'FAIL'], `${spt} bước, vòng ${cycleUs} µs`);
+    assert.ok(Math.abs(over.value - most - 0.01) < 1e-6, 'số ghi ra chưa làm tròn');
+    assert.equal(run(-beat / 2, 3).status, 'PASS', 'sớm một chút không phải trễ');
+  }
+  // Trễ hết vòng 1 rồi đuổi kịp: vòng 2 và 3 đúng giờ không xóa được vòng 1.
+  const caught = judge(fake({ late: (k) => ({ 3200: 400, 3201: 200 }[k] ?? 0) }));
+  assert.deepEqual([caught.checks.deadline.status, Math.round(caught.checks.deadline.angleDeg)], ['FAIL', 360]);
+  assert.equal(states(caught.checks).order, undefined);
+});
+
+test('mô hình hụt một bước ở khoảng dừng: đầu công tác khép đúng chỗ, trục thì không còn đúng pha', () => {
+  const { overall, checks } = judge(fake({ off: (k) => (k >= 9500 ? 1 : 0) }));
+  assert.deepEqual([overall, states(checks), checks.phase.value, checks.closing.value], ['FAIL', { phase: 'FAIL' }, 1, 0]);
+  // Hụt rồi bù lại trước khi hết vòng thì pha cuối vòng đúng; phần lệch ở giữa do XY và Z chấm.
+  assert.deepEqual(states(judge(fake({ off: (k) => (k > 9500 && k < 9590 ? 1 : 0) })).checks), {});
+  const whole = judge(fake({ off: (k) => (k >= 5000 ? 3200 : 0) })).checks;
+  assert.deepEqual([whole.phase.status, whole.phase.value], ['FAIL', 3200], 'hụt trọn một vòng: mọi góc trong vòng vẫn khớp');
+  // Lệch sẵn lúc vừa về gốc không phải mất đồng bộ: nó nằm nguyên trong XY và Z.
+  const skewed = fake({ off: () => 1 });
+  skewed.config.startDeg = mod(-360 / 3200);
+  assert.equal(judge(skewed).checks.phase.status, 'PASS');
+});
+
+test('không có xung cuối vòng thì hạn và pha trượt mà không bịa số', () => {
+  const { checks } = judge(fake({ stopAt: 9599 }));
+  assert.deepEqual(['deadline', 'phase', 'order'].map((n) => [checks[n].status, checks[n].value]), [['FAIL', null], ['FAIL', null], ['FAIL', null]]);
+  assert.match(checks.deadline.why, /9600/);
 });

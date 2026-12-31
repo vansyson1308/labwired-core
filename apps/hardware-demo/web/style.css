@@ -107,7 +107,7 @@ h2 { font-size: 1.15rem; } h3 { font-size: 1rem; margin: 0; }
 .notice { padding: 0.6rem 0.8rem; background: var(--lamp-pale); border-radius: 8px; }
 b.notice { padding: 0 0.35rem; }
 .wide { overflow-x: auto; }
-#pm-target { grid-column: 1 / -1; }
+
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 th { color: var(--ink-2); font-weight: 400; }
@@ -162,5 +162,5 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 .dr-goal { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 2 3; } .dr-goal:not(.dr-up) { stroke-width: 3; stroke-dasharray: none; opacity: 0.6; }
 .dr-want { --c: var(--ink-2); }
 .cv-line.dr-lift { stroke-width: 1; stroke-dasharray: 2 5; opacity: 0.8; }
-#dr-assume ul { padding-left: 1.2rem; }
+:is(#dr-assume, #pm-outside, #dr-outside-before, #dr-outside) ul:not(.log) { padding-left: 1.2rem; }
 .dr-pulse { stroke: var(--axis-0); stroke-width: 2; } .dr-gone { stroke: var(--bad); stroke-dasharray: 4 3; } .dr-scale { stroke: var(--ink-2); stroke-width: 2; }

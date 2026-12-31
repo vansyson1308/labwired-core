@@ -22,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readContract } from '../contract.mjs';
 import { SCHEMA, changed } from './audit.mjs';
+import { missing } from './du-tep.mjs';
 import { importsOf, needsInstall } from './pe.mjs';
 import { cadRust } from './rust-flags.mjs';
 import { crates, sbom } from './sbom.mjs';
@@ -95,15 +96,15 @@ const FILES = [
   'apps/machlab/tools/lab-files.mjs', 'apps/machlab/tools/node-engine.mjs', 'apps/machlab/tools/node-worker.mjs',
   'apps/machlab/firmware/prebuilt', 'apps/machlab/firmware/bo_dieu_khien_nguong.c',
   'apps/machlab/morph-one/digit-bench.js', 'apps/machlab/morph-one/segment-trace.js', 'apps/machlab/morph-one/worker.mjs', 'apps/machlab/morph-one/files.mjs', 'apps/machlab/morph-one/firmware/prebuilt', 'apps/machlab/morph-one/firmware/chu_so_bay_doan.c',
-  'apps/machlab/truc/truc-bench.js', 'apps/machlab/truc/drive-trace.js', 'apps/machlab/truc/bao-cao.js', 'apps/machlab/truc/theo-gio.js', 'apps/machlab/truc/hsa-trace.js', 'apps/machlab/truc/worker.mjs', 'apps/machlab/truc/files.mjs', 'apps/machlab/truc/bo-truc.yaml', 'apps/machlab/truc/firmware/prebuilt', 'apps/machlab/truc/firmware/truc_co_goc.c',
+  'apps/machlab/truc/worker.mjs', 'apps/machlab/truc/files.mjs', 'apps/machlab/truc/bo-truc.yaml', 'apps/machlab/truc/firmware/prebuilt', 'apps/machlab/truc/firmware/truc_co_goc.c',
   'apps/machlab/mcp/server.mjs', 'apps/machlab/mcp/pool.mjs', 'apps/machlab/mcp/truc.mjs', 'apps/machlab/mcp/package.json', 'apps/machlab/mcp/integration/session.mjs',
   'apps/hardware-demo/package.json', 'apps/hardware-demo/web', 'apps/hardware-demo/ho-so-mau',
 ];
 const tracked = (...paths) => run('git', ['-C', REPO, 'ls-files', '-z', '--', ...paths]).split('\0').filter(Boolean);
 const files = tracked(...FILES);
 for (const path of FILES) if (!files.some((t) => t === path || t.startsWith(`${path}/`))) throw new Error(`Không có trong repo: ${path}`);
-// Mã của ứng dụng: mọi tệp .mjs nằm ngay trong apps/hardware-demo.
-for (const path of [...files, ...tracked(':(glob)apps/hardware-demo/*.mjs')]) fromLab(path, join(lab, path));
+// Mã của ứng dụng: mọi tệp .mjs nằm ngay trong apps/hardware-demo, và mọi tệp .js của trục.
+for (const path of [...files, ...tracked(':(glob)apps/hardware-demo/*.mjs', ':(glob)apps/machlab/truc/*.js')]) fromLab(path, join(lab, path));
 for (const name of ['engine.json', 'labwired_wasm.js', 'labwired_wasm_bg.wasm']) put(join(REPO, 'apps/machlab/engine', name), join(lab, 'apps/machlab/engine', name), { from: 'engine', at: name });
 const HERE = 'apps/hardware-demo/package';
 fromLab('LICENSE', join(root, 'LICENSES/labwired-core.txt'));
@@ -149,6 +150,9 @@ const npm = [];
 writeFileSync(join(root, 'LICENSES/npm.txt'), `${npm.map((p) => `${p.name} ${p.version}\t${p.license}`).join('\n')}\n\n${npm.map((p) => `${'='.repeat(78)}\n${p.name} ${p.version}\n${'-'.repeat(78)}\n${p.text}\n`).join('\n')}`);
 made(join(root, 'LICENSES/npm.txt'));
 rmSync(install, { recursive: true });
+// Danh sách tệp ở trên viết tay. Quên một tệp thì ứng dụng không mở được, nên hỏi chính các chương trình trong gói cần gì.
+const lost = missing(['apps/hardware-demo/start.mjs', 'apps/hardware-demo/personal-check.mjs', 'apps/machlab/mcp/server.mjs', 'apps/machlab/truc/worker.mjs', 'apps/machlab/morph-one/worker.mjs', 'apps/machlab/tools/node-worker.mjs'].map((p) => join(lab, p)));
+if (lost.length) throw new Error(`Gói thiếu tệp mà chính nó nạp:\n${lost.join('\n')}`);
 
 // ------------------------------------------------------------------- Node
 const nodeDir = join(root, 'app/node');
@@ -203,7 +207,7 @@ let designContract;
 try { await session.open(); designContract = readContract(await session.call('cad_capabilities')); } finally { await session.close(); }
 rmSync(probe, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 
-const pathContract = join(cad, 'docs/round10-contract.json');
+const pathContract = join(cad, 'docs/round11-contract.json');
 const manifest = {
   schema: 'hardware-studio.release-manifest', version: VERSION, platform: `${process.platform}-${process.arch}`,
   kind: values.personal ? 'PERSONAL_BUILD' : 'INTERNAL_PREVIEW',
@@ -222,7 +226,7 @@ const manifest = {
   engineCommit: engine.commit,
   designContract,
   // Hợp đồng đường mục tiêu của đúng commit CAD3D này; null là commit đó chưa có.
-  pathContract: existsSync(pathContract) ? { file: 'docs/round10-contract.json', sha256: sha256(pathContract) } : null,
+  pathContract: existsSync(pathContract) ? { file: 'docs/round11-contract.json', sha256: sha256(pathContract) } : null,
   dlls,
   components: { npm: npm.length, licenses: 'LICENSES/' },
   beforePublicRelease: 'LICENSES/CAN-XEM-LAI.txt',

@@ -17,6 +17,7 @@ import { gone, log, manifest, newHome, openBrowser, openPage, out, program, repo
 import { approve, calls, connect, one, post, save, shown } from './khach.mjs';
 import { retold } from './mo-hinh.mjs';
 import * as duong from './noi-duong.mjs';
+import { againstPackage } from './phan-vi-du.mjs';
 import { readZip } from '../package/audit-zip.mjs';
 
 const from = process.argv[4];
@@ -141,7 +142,8 @@ await trial(async () => {
       for (const what of ['trace', 'config', 'integration']) {
         const g = await fetch(`http://127.0.0.1:${app.port}/truc/${axis.run}.${what}`);
         assert.equal(g.status, 200, `${what}: ${axis.withoutIntegration}`);
-        tep[what] = put(`truc-${stepsPerTurn}-${ten}.${what}.json`, await g.text());
+        // Lưu đúng tên mà ứng dụng đặt: báo cáo tích hợp gọi trace bằng tên đó.
+        tep[what] = put(/filename="([\w.-]+)"/.exec(g.headers.get('content-disposition'))[1], await g.text());
       }
       const bao = put(`truc-${stepsPerTurn}-${ten}.bao.json`, axis.report);
       bai.truc.push({ ten: `${stepsPerTurn} bước, ${ten}`, buoc: stepsPerTurn, loi: fault, lenh: axis.commandSha256, tang: Object.fromEntries(Object.entries(axis.report.layers).map(([n, l]) => [n, l.state])), chung: axis.report.overall, tep, bao });
@@ -153,20 +155,34 @@ await trial(async () => {
   // đọc trace đó và phải thấy Z lệch lịch. Đây là NGUỒN THỬ, dựng ngoài ứng dụng; ứng dụng không có chỗ nào nhận nó.
   {
     const lab = (name) => import(pathToFileURL(join(root, 'app/lab/apps/machlab/truc', name)));
-    const [{ integration, poseTable, report: judge }, { named, runOf }] = [await lab('bao-cao.js'), await lab('hsa-trace.js')];
+    const [{ integration, poseTable, report: judge }, { named, runOf }, { sheetWrong }] = [await lab('bao-cao.js'), await lab('hsa-trace.js'), await lab('doi-chieu.js')];
     const spt = truc.buoc_moi_vong.at(-1);
-    const [trace, config, sheet] = ['trace', 'config', 'integration'].map((w) => readFileSync(join(folder, `truc-${spt}-sach.${w}.json`), 'utf8'));
+    const [trace, config, sheet] = ['trace', 'config', 'integration'].map((w) => readFileSync(join(folder, bai.truc.find((t) => t.ten === `${spt} bước, sach`).tep[w]), 'utf8'));
     const late = duong.lateBunch(JSON.parse(trace));
     const text = `${JSON.stringify(late)}\n`;
     const poseOf = poseTable(sound.rows.flatMap((r, i) => (r[2] !== null && sound.tip.command[i] ? [[r[3], ...sound.tip.command[i]]] : [])));
     const told = judge(runOf(late, config, sha256), { poseOf, target: duong.target(load('chuan.json')), proof: sound.proof });
     const was = JSON.parse(sheet);
     const name = `truc-${spt}-tre-133`;
-    const made = integration(told, { proof: was.proof, programs: was.programs, traces: [named(late, `${name}.trace.json`, sha256(text))] });
+    const made = integration(told, { proof: was.proof, programs: was.programs, scope: was.scope, traces: [named(late, `${name}.trace.json`, sha256(text))] });
     const tep = { trace: put(`${name}.trace.json`, text), config: put(`${name}.config.json`, config), integration: put(`${name}.integration.json`, made.text) };
     bai.truc.push({ ten: `${spt} bước, TEST dời cụm xung quanh bước 133`, buoc: spt, loi: null, nguon: 'schedule', tang: Object.fromEntries(Object.entries(told.layers).map(([n, l]) => [n, l.state])), chung: told.overall, tep, bao: put(`${name}.bao.json`, told) });
     assert.deepEqual([made.doc.overall, Object.entries(made.doc.checks).filter(([, c]) => c.status !== 'PASS').map(([n]) => n)], ['FAIL', ['zMax']], 'Dời giờ lúc hạ bút mà mã trong gói không bắt đúng vì Z');
-    assert.equal(JSON.parse(sheet).overall, 'PASS', 'đối chứng cùng cấu hình phải đạt');
+    assert.equal(was.overall, 'PASS', 'đối chứng cùng cấu hình phải đạt');
+    // Chín ca sửa một chỗ rồi băm lại, chấm bằng mã trong gói. Mã để đối lấy từ gói hồ sơ và release-manifest, không từ báo cáo.
+    const inside = (n) => sha256(readZip(readFileSync(join(folder, first.goi))).entries.find((e) => e.name === n).data);
+    const known = {
+      proof: { sha256: inside('path-proof.json'), packageSha256: first.goi_sha256, contentHash: first.contentHash, targetSha256: inside('target.json'), revision: first.revision },
+      programs: { cad3dCommit: manifest.cad3d.sha, labCommit: manifest.labwired.sha, contractSha256: manifest.pathContract.sha256 }, scope: was.scope,
+    };
+    const again = (t, c) => { const told2 = judge(runOf(t, c, sha256), { poseOf, target: duong.target(load('chuan.json')), proof: sound.proof }); return integration(told2, { proof: was.proof, programs: was.programs, scope: was.scope, traces: [named(t, was.traces[0].file, sha256(trace))] }); };
+    const cases = againstPackage({ trace, config, sheet, known, judge: again, sheetWrong, sha256 });
+    put('phan-vi-du.json', { schema: 'hardware-studio.phan-vi-du/v1', about: 'Mỗi ca sửa một chỗ của lần chạy 3200 bước sạch rồi băm lại, chấm bằng mã JS trong gói. Lỗi tiêm vào để thử.', physicallyMeasured: false, cases });
+    const [control, ...bad] = cases;
+    assert.deepEqual([control.blocked, control.says, control.fields], [false, 'PASS', []], 'Đối chứng phải đạt và không có chỗ sai');
+    for (const c of bad) assert.ok(c.blocked && (!c.want || c.fields.some((f) => f.field === c.want)), `Mã trong gói để lọt: ${JSON.stringify(c).slice(0, 600)}`);
+    assert.deepEqual([bad.find((c) => c.want === 'checks.deadline.status').failing, bad.find((c) => c.want === 'checks.phase.status').failing], [['deadline'], ['phase']]);
+    step(`Mã trong gói chặn cả ${bad.length} phản ví dụ, đối chứng đạt`, cases.map((c) => ({ name: c.name, refused: c.refused, fields: c.fields.map((f) => f.field).slice(0, 3) })));
   }
   const run = (ten) => bai.truc.find((t) => t.ten === `${truc.buoc_moi_vong[0]} bước, ${ten}`);
   // Mất bước chỉ nằm trong mô hình. Mọi xung trước lần qua gốc đầu tiên phải trùng từng micro giây; sau đó công
@@ -187,7 +203,7 @@ await trial(async () => {
   assert.match(await page.locator('#dr-layer-list [data-layer=mechanical]').innerText(), /chưa kiểm then, chốt hay lực kẹp/, 'Trang gọi cơ khí là đạt mà không nói phần chưa kiểm');
   // Người đọc phải thấy từng điều kiện, không chỉ một chữ đạt: bước mịn đạt cả bảng, bước thô trượt đúng ở XY.
   const missed = () => page.locator('#dr-checks tbody tr').evaluateAll((rows) => rows.filter((r) => r.dataset.state !== 'PASS').map((r) => r.dataset.check));
-  assert.deepEqual([await page.locator('#dr-checks tbody tr').count(), await missed()], [9, []], 'Trang không nói đạt đủ chín điều kiện ở bước mịn');
+  assert.deepEqual([await page.locator('#dr-checks tbody tr').count(), await missed()], [11, []], 'Trang không nói đạt đủ mười một điều kiện ở bước mịn');
   await page.screenshot({ path: join(out, 'truc-bai-ve.png'), fullPage: true });
   await page.fill('#dr-spt', String(oneTurn));
   await page.click('#dr-run');

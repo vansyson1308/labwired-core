@@ -1,7 +1,7 @@
 {
   "schema": "hardware-studio.tieu-chi-ve-duong",
-  "version": 2,
-  "phien_ban": "2 (vòng 10.1): phần chạy theo thời gian có đủ mọi điều kiện của đề, trước đó thiếu lệch Z, Z khi vẽ, XY khi nhấc hạ và khép từng vòng. Không ngưỡng nào đổi số. Kết luận ĐẠT của bản 1 không phải ĐẠT của bản 2: phải chấm lại.",
+  "version": 3,
+  "phien_ban": "3 (vòng 11): thêm hai dòng ở phần chạy theo thời gian: xung cuối từng vòng phải đúng hạn, và hết từng vòng trục phải đúng pha. Không ngưỡng cũ nào đổi số. Kết luận ĐẠT của bản 2 không phải ĐẠT của bản 3. Bản 2 (vòng 10.1): phần chạy theo thời gian có đủ mọi điều kiện của đề, trước đó thiếu lệch Z, Z khi vẽ, XY khi nhấc hạ và khép từng vòng. Không ngưỡng nào đổi số. Kết luận ĐẠT của bản 1 không phải ĐẠT của bản 2: phải chấm lại.",
   "chot": "Viết và đẩy lên nhánh trước khi Lab thấy cơ cấu hay kết quả vòng 10 nào của CAD3D. Không nới theo kết quả.",
   "nguon": "đề vòng 10, mục 10B",
   "luoi_do": 0.1,
@@ -18,6 +18,7 @@
   "goc_trung_nhau_do": 1e-9,
   "step_so_replay_mm": 0.01,
   "truc_quay_do": 1e-6,
+  "chinh_sach_theo_gio": {"id": "hsa.timed-policy/v2", "sha256": "b1a6a5620d0a658f2a2bb3090c4e50f957b4ceac2130cf766c278693d80dd33e"},
   "chay_theo_thoi_gian": {
     "chot": "Thêm khi chưa có hợp đồng, cơ cấu hay kết quả vòng 10 nào của CAD3D. Ngưỡng bằng đúng ngưỡng hình học, không cộng thêm phần của bước.",
     "do_moi_giay": 360,
@@ -34,6 +35,9 @@
     "z_chuyen_it_nhat_mm": 2.0,
     "xy_khi_nhac_ha_mm": 0.05,
     "khep_kin_mm": 0.01,
-    "mat_buoc_xy_mm": 0.10
+    "mat_buoc_xy_mm": 0.10,
+    "han_tung_vong": "xung thứ v × số bước không muộn hơn đầu + v × chu kỳ quá một nhịp danh nghĩa cộng dong_ho_us",
+    "dong_ho_us": 1,
+    "lech_pha_buoc": 0
   }
 }

@@ -4,6 +4,7 @@
 // bằng chứng chỉ được chép khi mọi phần bên trong cũng nói vậy; mâu thuẫn thì bỏ cả câu trả lời.
 import { inflateRawSync } from 'node:zlib';
 import { TARGET_SCHEMA, readTarget } from '../machlab/truc/bao-cao.js';
+import { movingOf, probesOf, readScope, scopeOf } from '../machlab/truc/pham-vi.js';
 import { Problem } from './problem.mjs';
 import { targetOfAnswer } from './sources.mjs';
 
@@ -29,7 +30,29 @@ export function readPathAbility(can) {
 export function readWanted(o) {
   const raw = o?.draft?.model?.target;
   if (!raw || typeof raw !== 'object') return null;
-  try { const { segments, wider, frame, tool } = readTarget(raw); return { ok: true, raw, frame, tool, wider, segments, sources: targetOfAnswer(o, raw) }; } catch (error) { return { ok: false, raw, why: error.message }; }
+  try { const { segments, wider, frame, tool } = readTarget(raw); return { ok: true, raw, frame, tool, wider, segments, sources: targetOfAnswer(o, raw), scope: scopeOfDraft(o, raw) }; } catch (error) { return { ok: false, raw, why: error.message }; }
+}
+
+/** Phần nào của máy không được chấm, tính từ chính mô hình nên có trước mọi lần chạy. null là mô hình chưa có khớp đủ để tính. */
+function scopeOfDraft(o, target) {
+  const { model } = o.draft;
+  let own;
+  try { own = { sheet: scopeOf(model, target), moving: movingOf(model), probes: probesOf(model) }; } catch { return null; }
+  let { sheet } = own;
+  let doubt = null;
+  // CAD3D biết chặt hơn chi tiết nào thật sự đưa đầu công tác đi, nên lấy danh sách của họ khi nó không giấu gì.
+  if (o.scope) try { sheet = readScope(o.scope, { contentHash: o.contentHash, tool: target.tool, frame: target.frame, own: own.sheet, moving: own.moving, probes: own.probes }).sheet; } catch (error) { doubt = error.message; }
+  const title = (x, id) => (typeof x?.title === 'string' ? x.title.slice(0, 120) : id);
+  const on = (part) => Object.entries(model.motion.probes).filter(([, p]) => p.on === part).map(([id, p]) => title(p, id));
+  const moves = [...own.moving, model.motion.joints[model.motion.driver.joint].moving.on];
+  const watched = own.probes.filter((p) => p.probe !== target.tool && moves.includes(p.part) && !sheet.notJudged.includes(p.part)).map((p) => ({ ...p, name: title(model.motion.probes[p.probe], p.probe), on: title(model.occurrences?.[p.part], p.part) }));
+  return { sheet, own, doubt, watched, outputs: sheet.notJudged.map((part) => ({ part, name: title(model.occurrences?.[part], part), probes: on(part) })) };
+}
+
+/** hsa.scope/v1 của CAD3D, đã đối với phạm vi tính lại từ mô hình. Bản cũ không trả thì null; trả mà sai thì bỏ câu trả lời. */
+export function readScopeOf(answer, { contentHash, wanted }) {
+  if (!answer?.scope) return null;
+  try { return readScope(answer.scope, { contentHash, tool: wanted.tool, frame: wanted.frame, own: wanted.scope?.own.sheet, moving: wanted.scope?.own.moving, probes: wanted.scope?.own.probes }); } catch (error) { throw new Problem('contract', `${error.message}. Đã bỏ câu trả lời đó.`); }
 }
 
 /** Trường đầu tiên của bằng chứng sai dạng, thiếu, hoặc nói khác những phần nó dựa vào; null là không thấy. */

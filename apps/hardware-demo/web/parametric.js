@@ -3,6 +3,7 @@
 // hình đều của nó. Duyệt chỉ có trên trang CAD3D; ở đây chỉ dẫn tới đó rồi đọc lại.
 import { $, copyable, h, number, paint, send, short, when } from './dom.js';
 import { APPROVAL, CLIENTS, cadLink, consent, homeOf, link } from './design.js';
+import { beforeApproval, outside } from './pham-vi.js';
 import { WAY, wayVerdict } from './way.js';
 
 let state;
@@ -97,8 +98,9 @@ const placed = (c, say) => h('td', { data: { place: spot(c.place), by: c.by, evi
 const at2 = (c) => placed(c, `(${c.value.map(mm).join('; ')})`);
 
 /** Đường mục tiêu trước khi duyệt: điểm, độ cao, góc và loại của từng đoạn, mỗi thứ kèm ai cho. */
-function goal({ sources: s, tool, frame }) {
-  const head = [h('h2', { textContent: 'Đường mục tiêu và ai cho từng đoạn' }), h('p', { textContent: `Đường của ${tool} trong trục tọa độ của ${frame}. Đọc từng dòng trước khi duyệt: AI được phép tự thêm đoạn nhấc, hạ và quay về, nhưng phải khai.` })];
+function goal(wanted) {
+  const { sources: s, tool, frame } = wanted;
+  const head = [h('h2', { textContent: 'Đường mục tiêu và ai cho từng đoạn' }), h('p', { textContent: `Đường của ${tool} trong trục tọa độ của ${frame}. Đọc từng dòng trước khi duyệt: AI được phép tự thêm đoạn nhấc, hạ và quay về, nhưng phải khai.` }), outside(wanted, 'pm-outside')];
   if (s.detail !== 'places') return [...head, h('p', { id: 'pm-target-whole', className: s.detail === 'broken' ? 'bad' : 'notice', data: { detail: s.detail }, textContent: s.detail === 'broken' ? 'CAD3D trả nguồn của các đoạn không khớp đường mục tiêu, nên trang không hiện nguồn nào.'
     : `Mô hình này lưu từ bản cũ: ${s.whole ? `chỉ có một lời cho cả đường (${s.whole.by === 'user' ? 'AI khai là do người dùng đưa' : 'AI khai là tự chọn'})` : 'không ghi nguồn của đường'}, không có chi tiết từng đoạn. Không biết điểm, góc hay đoạn nào do ai cho.` })];
   const cells = s.rows.flatMap((r) => [r.angle, r.kind, r.to, r.xy, r.z].filter(Boolean)).concat(s.rest);
@@ -204,6 +206,7 @@ function one(id) {
     return h('section', { className: 'card' }, h('div', { className: 'row' }, h('h2', { textContent: p.name }), cadLink(p), p.motion && link(`#/chuyen-dong/${p.id}`, 'Chuyển động', { id: 'pm-motion' }), h('button', { type: 'button', textContent: 'Đọc lại', onclick: () => send('/api/refresh') })),
       h('p', { className: tone, id: 'pm-approval', data: { approval: p.approval.status, why: p.approval.why ?? '' }, textContent: say }),
       shop().parametric.ok && p.parametric.status === 'ready' && p.approval.status !== 'approved' && h('div', { className: 'row' }, link(p.approval.page ?? p.page, 'Mở trang duyệt trong CAD3D', { id: 'pm-review', target: `cad-${p.id}`, rel: 'opener', className: 'button primary' }), h('span', { className: 'hint', textContent: 'Duyệt xong, trang này tự cập nhật.' })),
+      p.wanted?.ok && beforeApproval(p.wanted),
       h('dl', { className: 'facts' }, ...[['ID', p.id], ['Phiên bản', String(p.version)], ['Mã nội dung', p.contentHash], ['Kho', shop().folder]].flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { data: { fact: k } }, h('code', { textContent: v }))])));
   });
   if (!p) return;

@@ -16,7 +16,7 @@ name: hardware-studio-demo
 
 on:
   push:
-    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10, claude/hardware-studio-r10-1]
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10, claude/hardware-studio-r10-1, claude/hardware-studio-r11]
     paths:
       - "apps/hardware-demo/**"
       - "!apps/hardware-demo/package/phan-phoi.json" # đổi bằng chứng không phải là đổi gói
@@ -27,7 +27,15 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
-      - ".github/workflows/hardware-studio-demo.yml"
+      # Tài liệu cũng thuộc ứng viên: bằng chứng phải là của đúng commit cuối, kể cả khi chỉ chữ đổi.
+      - "README.md"
+      - "PERSONAL-SETUP.md"
+      - "CHANGELOG.md"
+      - "docs/round11-results.md"
+      - "docs/freeze-checklist.md"
+      - "docs/truc-mo-phong.md"
+      - "docs/tu-duong-ve.md"
+      - ".github/workflows/hardware-studio-*.yml"
   workflow_dispatch:
     inputs:
       cad_sha:
@@ -91,7 +99,7 @@ jobs:
           if git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round10-contract.json" 2>/dev/null; then
             mkdir "$RUNNER_TEMP/cad3d-nguon" && git -C "$RUNNER_TEMP/cad3d.git" archive "$sha" | tar x -C "$RUNNER_TEMP/cad3d-nguon"
             echo "CAD3D_SRC=$RUNNER_TEMP/cad3d-nguon" >> "$GITHUB_ENV"
-            sha256sum "$RUNNER_TEMP/cad3d-nguon/docs/round10-contract.json"
+            (cd "$RUNNER_TEMP/cad3d-nguon/docs" && sha256sum round1[01]-contract.json timed-policy.*.json)
           fi
           ket_luan="$(git -C "$RUNNER_TEMP/cad3d.git" show "$sha:docs/round10-contract.json" 2>/dev/null | jq 'has("conclusion")' 2>/dev/null || true)"; [ "$ket_luan" = true ] || ket_luan=false
           # Hợp đồng nói trước công cụ, nên phải thấy công cụ trong mã nguồn Rust của commit thì mới có phép thử bài vẽ.
@@ -104,7 +112,7 @@ jobs:
             + if $co then [{phep: "tham-so", phong: "Phòng Ân'"'"'s 8"}] else [] end
             + if $dong then [{phep: "chuyen-dong", phong: "Phòng Ân'"'"'s 8"}, {phep: "truc", phong: "Phòng Ân'"'"'s 8"}] else [] end
             + if $ket then [{phep: "ket-luan", phong: "Phòng Ân'"'"'s 8"}] else [] end
-            + if $ve then [{phep: "duong", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
+            + if $ve then [{phep: "duong", phong: "Phòng Ân'"'"'s 8"}, {phep: "dau-phu", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
           echo "Thiết kế tham số trong commit này: $tham_so. Chuyển động: $dong_hoc. Kết luận riêng: $ket_luan. Cơ cấu từ đường: $ve_duong"
           { echo "sha=$sha"; echo "tham_so=$tham_so"; echo "dong_hoc=$dong_hoc"; echo "ve_duong=$ve_duong"; echo "phep=$phep"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -122,9 +130,9 @@ jobs:
         run: node tools/engine-dung-san.mjs so
       - run: npm ci
         working-directory: apps/machlab/mcp
-      - name: "Hồi quy engine: 155 câu trả lời của firmware không đổi"
+      - name: "Máy chủ MCP của Mạch Lab, gồm cả 155 câu trả lời của firmware không đổi"
         working-directory: apps/machlab/mcp
-        run: node --test test/hoi-quy.test.mjs
+        run: npm test
       - name: "Trục mô phỏng: firmware, mô hình, báo cáo và hợp đồng của cad3d"
         run: node --test test/truc*.test.mjs
       - name: "Firmware một trục của phép thử: dịch lại từ nguồn ra đúng từng byte"
@@ -159,7 +167,7 @@ jobs:
           cp -r mcp/node_modules "$driver/apps/machlab/mcp/node_modules"
           cp -r node_modules/playwright-core "$driver/node_modules/"
           # Bộ thử sang máy Windows không có repo: thiếu một tệp thì phải lộ ở đây, không phải sau nửa giờ.
-          node ../hardware-demo/package/du-tep.mjs "$driver"/apps/hardware-demo/e2e/{driver,design,ho-so,doi-chu,cold,clients,tham-so,chuyen-dong,truc,ket-luan,duong}.mjs
+          node ../hardware-demo/package/du-tep.mjs "$driver"/apps/hardware-demo/e2e/{driver,design,ho-so,doi-chu,cold,clients,tham-so,chuyen-dong,truc,ket-luan,duong,dau-phu}.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tu-linux
@@ -578,10 +586,23 @@ jobs:
         run: |
           gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bai-ve-chua-cham -D "$RUNNER_TEMP/duong"
           gh run download ${{ github.run_id }} -R ${{ github.repository }} -n kiem-thu-duong -D "$RUNNER_TEMP/kq/giao-dien" || echo "Không có ảnh giao diện và nhật ký"
-      - name: Từng hồ sơ, từng cách phá và từng lần chạy trục
+      - name: "Hợp đồng và ngưỡng: byte gốc của commit cad3d đã ghim, không lấy từ báo cáo hay từ máy chạy ứng dụng"
+        env:
+          CAD_SHA: ${{ needs.engine.outputs.cad_sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/kq"
-          "$RUNNER_TEMP/occ/bin/python" -I bai.py "$RUNNER_TEMP/duong" --ghi "$RUNNER_TEMP/kq/cham-bai-ve.json" | tee "$RUNNER_TEMP/kq/cham-bai-ve.txt"
+          git clone -q --bare --filter=tree:0 https://github.com/vansyson1308/cad3d.git "$RUNNER_TEMP/cad3d.git"
+          python3 -I ghim.py "$RUNNER_TEMP/cad3d.git" "$CAD_SHA" "$RUNNER_TEMP/kq/ghim"
+      - name: Từng hồ sơ, từng cách phá và từng lần chạy trục
+        env:
+          CAD_SHA: ${{ needs.engine.outputs.cad_sha }}
+        run: |
+          "$RUNNER_TEMP/occ/bin/python" -I bai.py "$RUNNER_TEMP/duong" --ghim "$RUNNER_TEMP/kq/ghim" --cad-sha "$CAD_SHA" --lab-sha "$GITHUB_SHA" --ghi "$RUNNER_TEMP/kq/cham-bai-ve.json" | tee "$RUNNER_TEMP/kq/cham-bai-ve.txt"
+      - name: "Phản ví dụ của QC trên chính dữ liệu này: đối chứng đạt, mỗi chỗ sửa bị chặn đúng tên trường"
+        env:
+          CAD_SHA: ${{ needs.engine.outputs.cad_sha }}
+        run: |
+          "$RUNNER_TEMP/occ/bin/python" -I tai_hien_r11.py "$RUNNER_TEMP/duong" --ghim "$RUNNER_TEMP/kq/ghim" --cad-sha "$CAD_SHA" --lab-sha "$GITHUB_SHA" | tee "$RUNNER_TEMP/kq/phan-vi-du-qc.txt"
       - name: Gom bằng chứng kèm chương trình chấm lại, không có ứng dụng
         if: ${{ !cancelled() }}
         run: |
@@ -636,7 +657,7 @@ jobs:
           Set-Location bang-chung
           $block = [regex]::Match([IO.File]::ReadAllText("$PWD\HUONG-DAN.md"), '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
           $lines = $block -split '\r?\n' | Where-Object { $_ }
-          if ($lines.Count -ne 3) { throw "Hướng dẫn có $($lines.Count) lệnh, chờ 3" }
+          if ($lines.Count -ne 4) { throw "Hướng dẫn có $($lines.Count) lệnh, chờ 4" }
           foreach ($line in $lines) { Write-Host "> $line"; & ([scriptblock]::Create($line)); if ($LASTEXITCODE) { throw "Mã thoát $LASTEXITCODE" } }
           if ((Get-Content ket-qua.json -Raw -Encoding utf8 | ConvertFrom-Json).ket_luan -ne 'PASS') { throw 'Không ra PASS' }
 

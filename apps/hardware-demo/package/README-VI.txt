@@ -57,7 +57,10 @@ nào bạn cho, chỗ nào nó tự chọn.
 
 1. Trên trang của mô hình, đọc bảng "Đường mục tiêu và ai cho từng đoạn" rồi mới duyệt.
    "Người dùng" là lời AI khai, chưa ai xác minh.
+   Đọc cả phần "Điều chưa ai chấm": lời đạt chỉ nói về một đầu công tác, không nói cả máy.
 2. Lưu mốc, bấm "Chạy với trục và firmware mô phỏng".
+   Trước mỗi lượt chạy trục đều về gốc, và kéo đầu công tác đi theo. Trên máy thật phải
+   nhấc đầu công tác hoặc bỏ phôi ra trước.
 3. Đọc bảng điều kiện. Chỉ đạt khi mọi mục đều đạt. "CHƯA KẾT LUẬN" và "BỊ CHẶN" không phải là đạt.
 
 Duyệt bản vẽ, hình đúng, chạy đúng giờ và cảm biến là bốn chuyện khác nhau. Tất cả là

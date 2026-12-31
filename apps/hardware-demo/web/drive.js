@@ -5,6 +5,7 @@
 import { $, h, number, paint, send, short } from './dom.js';
 import { cadLink } from './design.js';
 import { ticks } from './curve.js';
+import { outside } from './pham-vi.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, attributes = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attributes)) n.setAttribute(k, v); n.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false)); return n; };
@@ -16,8 +17,10 @@ const LAYER = {
 const CHECK = {
   order: 'Xung nối tiếp, giờ luôn tăng', xyMax: 'XY lệch lịch, lớn nhất', xyRms: 'XY lệch lịch, RMS theo thời gian', zMax: 'Z lệch lịch, kể cả lúc nhấc hạ', zDrawing: 'Z lệch mặt vẽ, lúc vẽ',
   zClear: 'Z thấp nhất, lúc chuyển', xyLifting: 'XY lệch, lúc nhấc hạ', closing: 'Hết mỗi vòng, cách chỗ xuất phát (XYZ)', turns: 'Số vòng liền đã chạy trọn',
+  deadline: 'Xung cuối mỗi vòng lệch giờ hẹn, sớm hay muộn', phase: 'Hết mỗi vòng, trục lệch số bước đã phát',
 };
-const UNIT = { mm: 'mm', turn: 'vòng' };
+const UNIT = { mm: 'mm', turn: 'vòng', us: 'µs', step: 'bước' };
+const VERDICT = { onPath: 'Đầu công tác ở đúng chỗ', onTime: 'Chương trình xong đủ và đúng hẹn, trục không mất bước' };
 /** Số đứng cạnh ngưỡng: thêm chữ số cho tới khi đọc lên thấy khác nhau, để không có dòng "0,1, tối đa 0,1, KHÔNG ĐẠT". */
 const beside = (v, limit) => { for (let n = 4; n < 12; n += 1) { const [a, b] = [v, limit].map((x) => x.toLocaleString('vi-VN', { maximumFractionDigits: n })); if (a !== b || v === limit) return a; } return String(v); };
 const checkRow = ([id, c]) => h('tr', { data: { check: id, state: c.status, value: String(c.value) } }, h('td', { textContent: CHECK[id] }),
@@ -56,7 +59,8 @@ function form() {
       h('div', { className: 'row' }, h('button', { type: 'button', id: 'dr-run', className: 'primary', disabled: busy || !live, textContent: busy ? 'Đang chạy firmware và hỏi CAD3D' : 'Chạy', onclick: run }),
         shown && h('a', { id: 'dr-csv', className: 'button', href: `/truc/${shown.run}.csv`, textContent: 'Tải bảng từng xung' })),
       !live && h('p', { className: 'bad', textContent: 'Mạch Lab chưa sẵn sàng.' }),
-      h('p', { className: 'hint', textContent: 'Trục luôn về gốc trước rồi mới quay. Một lần chạy thường mất từ vài giây tới nửa phút.' })];
+      h('p', { className: 'hint', textContent: 'Trục luôn về gốc trước rồi mới quay. Một lần chạy thường mất từ vài giây tới nửa phút, và cả chương trình không quá 8 giây mô phỏng.' }),
+      h('p', { id: 'dr-homing', className: 'notice', textContent: `Trước khi coi đây là của máy thật: ${state.workshop.homing}.` })];
   });
 }
 
@@ -92,6 +96,8 @@ function layers() {
     const c = audit.controller;
     return [h('h2', { textContent: 'Kết quả' }),
       h('p', { id: 'dr-overall', data: { state: r.overall }, className: STATE[r.overall][0], textContent: `Cả chuỗi mô phỏng: ${STATE[r.overall][1]}` }),
+      r.layers.total.verdicts && h('ul', { id: 'dr-verdicts', className: 'log' }, ...Object.entries(r.layers.total.verdicts).map(([id, v]) => h('li', { data: { verdict: id, state: v } }, `${VERDICT[id]}: `, h('b', { className: STATE[v][0], textContent: STATE[v][1] })))),
+      card.wanted?.ok && h('p', { id: 'dr-outside', data: { told: String(Boolean(shown.scope)) }, className: 'notice', textContent: `${(shown.scope?.says ?? ['Cả máy chưa được chấm, và CAD3D không cho biết phần nào nằm ngoài lời này']).join('. ')}.` }),
       h('div', { className: 'wide' }, h('table', { id: 'dr-layer-list' }, h('tbody', {}, ...Object.entries(r.layers).map(([id, l]) => h('tr', { data: { layer: id, state: l.state } }, h('td', { textContent: LAYER[id] }), h('td', {}, h('b', { className: STATE[l.state][0], textContent: STATE[l.state][1] }), l.why.length > 0 && `: ${l.why.join('; ')}`, l.worst && h('div', { className: 'hint', textContent: `${l.worst.bound ? 'Nhiều nhất, cận cho mọi góc' : l.of === 'zClear' ? 'Z thấp nhất' : 'Lệch nhiều nhất'} ${number(l.worst.mm)} mm${l.limitMm === null ? '' : `, ngưỡng ${number(l.limitMm)} mm`}${Number.isFinite(l.worst.tUs) ? `, ${l.worst.before ? 'ngay trước' : 'ở'} ${ms(l.worst.tUs)}` : ''}${Number.isFinite(l.worst.commandDeg) ? `, góc ${deg(l.worst.commandDeg)}` : ''}${Number.isFinite(l.rmsMm) ? `; RMS ${number(l.rmsMm)} mm` : ''}` }))))))),
       r.layers.total.checks && shown.goal && h('div', { className: 'wide' }, h('table', { id: 'dr-checks' }, h('caption', { textContent: 'Theo thời gian, từng điều kiện' }), h('thead', {}, h('tr', {}, ...['Điều kiện', 'Đo được', 'Ngưỡng', 'Chỗ xấu nhất', 'Kết quả'].map((t) => h('th', { scope: 'col', textContent: t })))), h('tbody', {}, ...Object.entries(r.layers.total.checks).map(checkRow)))),
       shown.proof && h('p', { id: 'dr-proof', className: 'hint', data: { state: shown.proof.status }, textContent: `Bằng chứng cơ khí gồm: ${Object.entries(shown.proof.layers).map(([k, v]) => `${MECH[k]} ${STATE[v][1].toLowerCase()}`).join(', ')}${shown.proof.unproved.degrees ? `; còn ${number(shown.proof.unproved.degrees)}° chưa chứng minh` : ''}.` }),
@@ -262,7 +268,7 @@ export function show(now, view, id) {
     const w = p.wanted;
     if (!w) return [h('p', { className: 'hint', textContent: 'Mô hình này không có đường mục tiêu. Vẫn chạy được trục và xem đầu công tác lệch bao nhiêu, nhưng không có gì để nói nó đi đúng đường.' })];
     if (!w.ok) return [h('p', { className: 'bad', textContent: w.why })];
-    return [h('p', { textContent: `Đường mục tiêu có ${w.segments.length} đoạn, cho đầu công tác ${w.tool} trong trục tọa độ của ${w.frame}.` }), !now.workshop.way?.ok && h('p', { className: 'bad', textContent: `Bản CAD3D đi kèm chưa chứng minh được đường${now.workshop.way?.say?.length ? `, thiếu ${now.workshop.way.say.join(', ')}` : ''}. Tầng cơ khí sẽ ghi là bị chặn.` })];
+    return [h('p', { textContent: `Đường mục tiêu có ${w.segments.length} đoạn, cho đầu công tác ${w.tool} trong trục tọa độ của ${w.frame}.` }), outside(w, 'dr-outside-before'), !now.workshop.way?.ok && h('p', { className: 'bad', textContent: `Bản CAD3D đi kèm chưa chứng minh được đường${now.workshop.way?.say?.length ? `, thiếu ${now.workshop.way.say.join(', ')}` : ''}. Tầng cơ khí sẽ ghi là bị chặn.` })];
   });
   draw();
 }
