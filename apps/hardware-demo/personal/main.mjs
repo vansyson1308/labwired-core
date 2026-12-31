@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { atWork } from '../at-work.mjs';
-import { NAMES, ownerPrompt } from '../clients.mjs';
+import { bare, NAMES, ownerPrompt } from '../clients.mjs';
 import { Notes, configOf, installed, lastError, reportText, traceCheck } from '../diagnose.mjs';
 import { storeHash, workspace } from '../layout.mjs';
 import { cadOf, check, inspect, LAUNCHER, needWritable, open, runsFrom, running, quit, smoke } from './app.mjs';
@@ -145,6 +145,7 @@ async function connect(name, root, data, client) {
     if (Object.values(now).some((s) => s.status !== 'same')) throw new Stop(`${LABEL[name]} đọc lại cấu hình khác với điều vừa ghi.${kept ? ` Bản cũ ở ${kept}.` : ''}`, 'FAIL');
     if (before && await client.others() !== before) throw new Stop(`Các mục MCP khác của ${LABEL[name]} đã đổi trong lúc ghi.${kept ? ` So với bản cũ ở ${kept}.` : ''}`, 'FAIL');
   }
+  if (Object.values(servers).some(bare)) say(`  CHÚ Ý: bản này có từ trước lớp che đường dẫn. Câu trả lời nó gửi cho ${LABEL[name]} còn mang đường dẫn thư mục của máy này.`);
   const old = place.state.scopes?.[name] ?? null;
   if (name === 'claude' && old !== client.folder && (!old || existsSync(old))) {
     const wide = clientOf(name, old);
@@ -360,7 +361,7 @@ async function install(folder, replace) {
         await verify(now, data, await openApp(now, data));
         return;
       }
-    } else if (now && !replace) throw new Stop(`Máy đang dùng bản khác: labwired-core ${now.lab}, cad3d ${now.cad}. Chưa đổi gì. Chỉ muốn nối thêm client thì dùng Connect. Muốn đổi sang bản trong gói này thì chạy lại kèm --doi-ban; kho được sao lưu và Rollback quay lại được.`);
+    } else if (now && !replace) throw new Stop(`Máy đang dùng bản khác: labwired-core ${now.lab}, cad3d ${now.cad}. Chưa đổi gì. Chỉ muốn nối thêm client thì dùng Connect. Muốn đổi sang bản trong gói này thì chạy lại kèm --doi-ban; kho được sao lưu, Rollback quay lại được${Object.keys(place.state.clients).length ? `, và hai mục của ứng dụng trong ${Object.keys(place.state.clients).map((c) => LABEL[c]).join(', ')} được đổi theo bản mới sau khi sao lưu cấu hình` : ''}.`);
     let id = gift.id;
     for (let turn = 2; existsSync(join(place.versions, id)); turn += 1) {
       if (await inspect(join(place.versions, id), receipts).catch(() => null)) break;
@@ -596,7 +597,7 @@ async function main() {
       await verify(v, data, app);
       const c = await needClient(client);
       const seen = await c.look(await serversOf(v.root, data), owned(place.state, client));
-      if (Object.values(seen).some((s) => s.status !== 'same')) { layers.CLIENT_CONFIG = 'FAIL'; throw new Stop(`${LABEL[client]} chưa có đủ hai mục đúng (${Object.entries(seen).map(([k, s]) => `${NAMES[k]}: ${s.status}`).join(', ')}). Chạy Connect.`, 'FAIL'); }
+      if (Object.values(seen).some((s) => s.status !== 'same')) { layers.CLIENT_CONFIG = 'FAIL'; throw new Stop(`${LABEL[client]} chưa có đủ hai mục đúng (${Object.entries(seen).map(([k, s]) => `${NAMES[k]}: ${s.status}`).join(', ')}).${Object.values(seen).some((s) => s.bare) ? ' Có mục do bản cũ thêm: câu trả lời gửi cho trợ lý còn mang đường dẫn thư mục của máy này. Chưa đổi gì; bạn đồng ý đổi thì chạy Connect, cấu hình cũ được sao lưu trước.' : ' Chạy Connect.'}`, 'FAIL'); }
       layers.CLIENT_CONFIG = `PASS. ${rightConfig(client)}`;
       describe(v);
       await report(client, data, { root: v.root, v, app });

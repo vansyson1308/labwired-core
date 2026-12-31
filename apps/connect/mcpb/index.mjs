@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, uti
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { AgentView, CONTRACT, lines } from '../../hardware-demo/agent-view.mjs';
-import { NAMES } from '../../hardware-demo/clients.mjs';
+import { NAMES, bare } from '../../hardware-demo/clients.mjs';
 import { DESKTOP_FILE, desktopEntry, desktopFiles, readDesktop } from '../../hardware-demo/desktop.mjs';
 import { check, inspect } from '../../hardware-demo/personal/app.mjs';
 import { Place } from '../../hardware-demo/personal/place.mjs';
@@ -32,6 +32,7 @@ export const SOURCE = 'hardware-studio/server';
 /** Các cửa plugin, và trợ lý mà bộ cài có thể đã nối thẳng. null là tiện ích .mcpb của Claude Desktop. */
 const ROUTES = { claude: 'claude', antigravity: null, openai: 'codex' };
 const MAX_STARTS = 3;
+const LEAVE_MS = 8000; // cad3d-mcp có thể cần tới 5 giây để ghi xong việc dở sau khi đầu vào đóng
 const LABEL = { cad: 'CAD3D', lab: 'Mạch Lab' };
 /** Trước khi biết bản đã cài thì chỉ che được đường dẫn nói chung. Ứng dụng AI hay lưu stderr vào nhật ký của nó. */
 let view = new AgentView({});
@@ -68,7 +69,7 @@ class Server {
       this.#child = null;
       this.#opening = null;
       note(`${this.key}: ${why}`);
-      for (const { failed } of this.#waiting.values()) failed(new Error(`${LABEL[this.key]} dừng giữa chừng (${why}). Lời gọi này chưa có kết quả; gọi lại sẽ mở máy chủ mới.`));
+      for (const { failed } of this.#waiting.values()) failed(Object.assign(new Error(`${LABEL[this.key]} dừng giữa chừng (${why}). Lời gọi này chưa có kết quả; gọi lại sẽ mở máy chủ mới.`), { cut: true }));
       this.#waiting.clear();
     };
     child.on('error', (error) => gone(error.code ?? 'không mở được'));
@@ -114,9 +115,8 @@ class Server {
     });
   }
 
-  /** Người dùng đã hủy: báo máy chủ và không đợi nữa. */
+  /** Người dùng đã hủy: báo máy chủ đúng một lần. Vẫn nghe câu trả lời tới muộn, vì lệnh ghi có thể đã xong trước khi lệnh hủy tới. */
   cancel(id, reason) {
-    this.#waiting.delete(id);
     this.send({ method: 'notifications/cancelled', params: { requestId: id, ...(reason && { reason }) } });
   }
 
@@ -126,7 +126,7 @@ class Server {
     if (!child) return;
     const ended = new Promise((done) => { child.once('exit', done); });
     child.stdin.end();
-    const late = setTimeout(() => child.kill(), 3000);
+    const late = setTimeout(() => child.kill(), LEAVE_MS);
     await ended;
     clearTimeout(late);
   }
@@ -146,13 +146,17 @@ async function findStudio(env = process.env) {
   return { v, data, servers, folder };
 }
 
+/** Hai mục do bản trước hsa.agent-view.v1 thêm. Chỉ nói ra: đổi cấu hình là việc người dùng đồng ý trong Studio. */
+const OLD_ENTRIES = ' These entries were added by an older version and still send folder paths of this computer to the assistant. Nothing was changed. The user can replace them in Studio, Connections, or with Cai-dat.cmd, choice 2. / Hai mục đó do bản cũ thêm và còn gửi đường dẫn thư mục của máy này cho trợ lý. Chưa đổi gì; người dùng đồng ý thì bấm Nối trong Studio, màn Kết nối.';
+
 /** Các mục Personal Connect đang có trong Claude Desktop. Tệp không đọc được thì coi như không biết, và nói ra. */
 function already(env = process.env) {
   const found = [];
+  let old = false;
   for (const file of desktopFiles(env)) {
-    try { const all = readDesktop(file); found.push(...Object.values(NAMES).filter((n) => desktopEntry(all, n))); } catch { note(`không đọc được ${DESKTOP_FILE}`); }
+    try { const all = readDesktop(file); const mine = Object.values(NAMES).filter((n) => desktopEntry(all, n)); found.push(...mine); old ||= mine.some((n) => bare(desktopEntry(all, n))); } catch { note(`không đọc được ${DESKTOP_FILE}`); }
   }
-  return [...new Set(found)];
+  return { names: [...new Set(found)], old };
 }
 
 /**
@@ -162,13 +166,14 @@ function already(env = process.env) {
 function direct(route, env = process.env) {
   const client = ROUTES[route];
   let state;
-  try { ({ state } = new Place(env)); } catch { return []; }
-  if (!client || !state.clients?.[client]) return [];
+  const none = { names: [], old: false };
+  try { ({ state } = new Place(env)); } catch { return none; }
+  if (!client || !state.clients?.[client]) return none;
   const folder = state.scopes?.[client];
   // Claude Code cho plugin biết thư mục dự án; host khác thì dùng thư mục đang đứng.
   const from = folder && relative(folder, env.CLAUDE_PROJECT_DIR || process.cwd());
-  if (folder && (from === '..' || /^\.\.[\\/]/.test(from) || isAbsolute(from))) return [];
-  return Object.values(NAMES);
+  if (folder && (from === '..' || /^\.\.[\\/]/.test(from) || isAbsolute(from))) return none;
+  return { names: Object.values(NAMES), old: Object.values(state.clients[client]).some(bare) };
 }
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
@@ -205,11 +210,20 @@ class Slip {
   drop() { clearInterval(this.timer); this.timer = undefined; rmSync(this.file, { force: true }); }
 }
 
+const MAX_UNSETTLED = 10;
+/** Lời cho trợ lý về một lệnh ghi không có câu trả lời chắc chắn. Không bao giờ nói là chưa có gì đổi. */
+const UNSETTLED = {
+  unknown: 'It is not known whether this was carried out. Do not repeat it. First read the project list (cad_list_projects) or the project itself (cad_open), compare version and contentHash, then tell the user what is there. / Chưa rõ lệnh này đã ghi hay chưa. Đừng gọi lại ngay: đọc lại danh sách hoặc dự án rồi nói cho người dùng.',
+  completed: 'This was carried out before the cancellation arrived. The result stands. Tell the user; do not say that nothing changed. / Lệnh này đã ghi xong trước khi lệnh hủy tới. Kết quả còn nguyên trong kho.',
+};
+
 export class Gateway {
   servers = {};
   state = { status: 'connecting' };
   #owner = new Map(); // tên công cụ -> máy chủ
-  #running = new Map(); // id của client -> { server, id }
+  #running = new Map(); // id của client -> { params, cancelled, server, id }
+  #writes = new Set(); // tên công cụ không tự khai là chỉ đọc
+  #unsettled = []; // lệnh ghi bị hủy hoặc đứt mà client chưa nhận được kết quả
   #tools = [];
   #connecting = null;
 
@@ -221,13 +235,13 @@ export class Gateway {
   connect() { return (this.#connecting ??= this.#connect().finally(() => { this.#connecting = null; })); }
 
   async #connect() {
-    const twice = this.given ? [] : this.route ? direct(this.route, this.env) : already(this.env);
+    const { names: twice, old } = this.given ? { names: [] } : this.route ? direct(this.route, this.env) : already(this.env);
     if (twice.length && this.route) {
-      this.state = { status: 'already-connected', say: `Studio's installer already connected this assistant directly (${twice.join(', ')}). The plugin does not open a second copy of the same tools: use those entries. To use the plugin instead, run Cai-dat.cmd disconnect ${ROUTES[this.route]}, then restart the assistant. / Bộ cài đã nối thẳng trợ lý này; plugin không mở lần thứ hai.` };
+      this.state = { status: 'already-connected', say: `Studio's installer already connected this assistant directly (${twice.join(', ')}). The plugin does not open a second copy of the same tools: use those entries. To use the plugin instead, run Cai-dat.cmd disconnect ${ROUTES[this.route]}, then restart the assistant. / Bộ cài đã nối thẳng trợ lý này; plugin không mở lần thứ hai.${old ? OLD_ENTRIES : ''}`, ...(old && { oldEntries: true }) };
       return;
     }
     if (twice.length) {
-      this.state = { status: 'already-connected', say: `Claude Desktop đã có mục ${twice.join(', ')} do bộ cài thêm. Tiện ích không mở lần thứ hai. Muốn dùng tiện ích thay cho hai mục đó thì chạy Cai-dat.cmd, chọn 5, Claude Desktop, rồi mở lại Claude Desktop.` };
+      this.state = { status: 'already-connected', say: `Claude Desktop đã có mục ${twice.join(', ')} do bộ cài thêm. Tiện ích không mở lần thứ hai. Muốn dùng tiện ích thay cho hai mục đó thì chạy Cai-dat.cmd, chọn 5, Claude Desktop, rồi mở lại Claude Desktop.${old ? OLD_ENTRIES : ''}`, ...(old && { oldEntries: true }) };
       return;
     }
     let studio;
@@ -245,6 +259,7 @@ export class Gateway {
     view = new AgentView({ workspace: studio.folder, app: [studio.v.root, ...(this.given ? [] : [new Place(this.env).home])] });
     const env = childEnv(studio.data);
     this.#owner.clear();
+    this.#writes.clear();
     this.#tools = [];
     const bad = [];
     const keys = ['cad', 'lab'].filter((k) => studio.servers[k]);
@@ -260,6 +275,7 @@ export class Gateway {
       for (const tool of value.tools) {
         if (tool.name === STATUS || this.#owner.has(tool.name)) { bad.push(`Hai máy chủ cùng có công cụ ${tool.name}; chỉ giữ của máy chủ đầu.`); continue; }
         this.#owner.set(tool.name, k);
+        if (tool.annotations?.readOnlyHint !== true) this.#writes.add(tool.name);
         const said = this.route && k === 'lab' ? LAB_EN[tool.name] : null;
         this.#tools.push({ ...tool, ...(said && { title: said.title, description: said.description, annotations: { ...tool.annotations, title: said.title } }), _meta: { ...tool._meta, [SOURCE]: NAMES[k] } });
       }
@@ -285,18 +301,41 @@ export class Gateway {
     const before = this.#tools.length;
     if (!['ready', 'partial'].includes(this.state.status)) await this.connect();
     if (this.#tools.length !== before) this.send({ method: 'notifications/tools/list_changed' });
-    const said = { extension: this.version, route: this.route ?? 'mcpb', view: CONTRACT.profile, ...this.state };
+    const said = { extension: this.version, route: this.route ?? 'mcpb', view: CONTRACT.profile, ...this.state, ...(this.#unsettled.length && { unsettledWrites: this.#unsettled.map((u) => ({ ...u, say: UNSETTLED[u.outcome] })) }) };
     return { content: [{ type: 'text', text: JSON.stringify(said) }], isError: false };
   }
 
+  /** Ghi lại một lệnh ghi mà client không có câu trả lời. Chỉ tên công cụ, giờ và danh tính dự án; không có nội dung lệnh. */
+  #unsure(name, why) {
+    if (!this.#writes.has(name)) return null;
+    const row = { tool: name, at: new Date().toISOString(), why, outcome: 'unknown' };
+    this.#unsettled.push(row);
+    if (this.#unsettled.length > MAX_UNSETTLED) this.#unsettled.shift();
+    return row;
+  }
+
+  /** Không bao giờ tự gọi lại: một lệnh của client đi tới máy chủ nhiều nhất một lần. */
   async #call(id, params) {
     if (params?.name === STATUS) return this.#status();
     const key = this.#owner.get(params?.name);
     if (!key) throw Object.assign(new Error(), { rpc: { code: -32602, message: `Không có công cụ ${params?.name}. Gọi ${STATUS} để xem tình trạng kết nối.` } });
     const server = this.servers[key];
+    const it = { cancelled: false };
+    this.#running.set(id, it);
     if (!server.alive) await server.open();
-    const result = await server.ask('tools/call', params, (inner) => this.#running.set(id, { server, id: inner }));
-    return { ...result, _meta: { ...result._meta, [SOURCE]: NAMES[key] } };
+    if (it.cancelled) return null; // hủy trong lúc máy chủ đang mở lại: lệnh chưa rời cửa này
+    try {
+      const result = await server.ask('tools/call', params, (inner) => Object.assign(it, { server, id: inner, tool: params.name }));
+      // Trả lời tới sau lệnh hủy: client không nhận nữa, nhưng việc đã xong thật.
+      if (it.row && !result.isError) {
+        const said = result.structuredContent ?? {};
+        Object.assign(it.row, { outcome: 'completed', ...Object.fromEntries(['project', 'version', 'contentHash'].filter((k) => ['string', 'number'].includes(typeof said[k])).map((k) => [k, said[k]])) });
+      }
+      return { ...result, _meta: { ...result._meta, [SOURCE]: NAMES[key] } };
+    } catch (error) {
+      if (!error.cut || it.cancelled || !this.#unsure(params.name, 'server-stopped')) throw error;
+      throw Object.assign(error, { rpc: { code: -32000, message: `${LABEL[key]} dừng giữa chừng. ${UNSETTLED.unknown}` } });
+    }
   }
 
   async read(m) {
@@ -304,8 +343,11 @@ export class Gateway {
     if (m.id === undefined) {
       if (m.method === 'notifications/cancelled') {
         const it = this.#running.get(m.params?.requestId);
-        this.#running.delete(m.params?.requestId);
-        it?.server.cancel(it.id, m.params.reason);
+        if (!it || it.cancelled) return;
+        it.cancelled = true;
+        if (!it.server) return;
+        it.row = this.#unsure(it.tool, 'cancelled');
+        it.server.cancel(it.id, m.params.reason);
       }
       return;
     }
@@ -321,10 +363,9 @@ export class Gateway {
       if (m.method === 'tools/call') return this.#call(m.id, m.params);
       throw Object.assign(new Error(), { rpc: { code: -32601, message: `Không hỗ trợ ${m.method}` } });
     };
-    try {
-      const result = await answer();
-      this.send({ id: m.id, result });
-    } catch (error) { this.send({ id: m.id, error: error.rpc ?? { code: -32000, message: saidBy(error) } }); } finally { this.#running.delete(m.id); }
+    // Lời gọi đã hủy thì không trả lời nữa, dù kết quả có tới.
+    const reply = (said) => { if (!this.#running.get(m.id)?.cancelled) this.send({ id: m.id, ...said }); };
+    try { reply({ result: await answer() }); } catch (error) { reply({ error: error.rpc ?? { code: -32000, message: saidBy(error) } }); } finally { this.#running.delete(m.id); }
   }
 
   close() { this.slip?.drop(); return Promise.all(Object.values(this.servers).map((s) => s.close())); }

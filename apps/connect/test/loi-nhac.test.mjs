@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { CLIENTS, CONNECT_PAGE, KINDS, openLink, prompt } from '../../hardware-demo/web/loi-nhac.js';
 
 const release = JSON.parse(readFileSync(new URL('../release.json', import.meta.url), 'utf8'));
-const ready = { ...release, installer: { ...release.installer, sha256: 'ab'.repeat(32), url: 'https://phat-hanh.test/a%20b.zip?x=1&y=2#z' } };
+const open = { lab: { ...release.lab, public: true }, cad: { ...release.cad, public: true } };
+const ready = { ...release, ...open, installer: { ...release.installer, sha256: 'ab'.repeat(32), url: 'https://phat-hanh.test/a%20b.zip?x=1&y=2#z' } };
 const all = ['vi', 'en'].flatMap((lang) => KINDS.flatMap((kind) => Object.keys(CLIENTS).map((client) => [lang, kind, client, prompt(kind, { lang, client, release: ready })])));
 
 test('liên kết mã hóa đúng một lần, đọc lại đúng nguyên văn', () => {
@@ -31,6 +32,7 @@ test('lời nhắc cài ghim đúng gói, đúng bản; dựng từ nguồn ghim
     assert.ok(text.length < 5000);
   }
   assert.equal(prompt('install', { client: 'codex', release }), null, 'Chưa có mã băm của gói thì không được sinh lời nhắc cài');
+  for (const k of ['lab', 'cad']) assert.equal(prompt('source', { client: 'codex', release: { ...ready, [k]: { ...ready[k], public: false } } }), null, 'Commit chưa công khai thì không được bảo ai clone');
 });
 
 test('không lời nhắc nào xin khóa, bỏ qua bảo vệ hay chạy mã tải về qua ống', () => {

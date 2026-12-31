@@ -24,14 +24,16 @@ export function target(args, env = process.env) {
 export function relay([command, args, folder], { input = process.stdin, output = process.stdout, errors = process.stderr } = {}) {
   const view = new AgentView({ workspace: folder, app: [packageRoot, installHome()] });
   const say = (text) => errors.write(`${view.log(text)}\n`);
-  const calls = new Map(); // id -> params của lời gọi công cụ chưa có trả lời
+  // id -> params của lời gọi công cụ chưa có trả lời. Lệnh hủy đi qua nguyên vẹn và không xóa mục nào ở đây: lệnh ghi có thể
+  // đã xong trước khi lệnh hủy tới, và câu trả lời muộn vẫn phải được che đúng theo công cụ của nó.
+  const calls = new Map();
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
   const child = spawn(command, args, { cwd: tmpdir(), env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.on('error', () => {}); // máy chủ đã dừng: 'close' lo phần còn lại
   output.on('error', () => child.stdin.end());
   lines(input, (line) => {
-    try { const m = JSON.parse(line); if (m?.method === 'tools/call') calls.set(m.id, m.params); else if (m?.method === 'notifications/cancelled') calls.delete(m.params?.requestId); } catch { /* máy chủ trả lời dòng hỏng theo cách của nó */ }
+    try { const m = JSON.parse(line); if (m?.method === 'tools/call') calls.set(m.id, m.params); } catch { /* máy chủ trả lời dòng hỏng theo cách của nó */ }
     child.stdin.write(`${line}\n`);
   });
   input.on('end', () => child.stdin.end());

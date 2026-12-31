@@ -123,7 +123,7 @@ export class Trial extends EventEmitter {
     do { samples = [...SERIES, randomInt(61, 100), randomInt(61, 100)]; } while (had.some((t) => isDeepStrictEqual(t.samples, samples)));
     const file = await this.#call('lab_export_trace', { preset: preset.id, samples });
     const check = await this.#call('lab_verify_trace', { trace: file.trace });
-    if (!check.ok || !isDeepStrictEqual(file.trace.samples, samples) || file.trace.outputs.length !== samples.length) throw new Problem('trace', `Firmware chạy lại không khớp chính nó: ${check.message}`);
+    if (check.status !== 'match' || !isDeepStrictEqual(file.trace.samples, samples) || file.trace.outputs.length !== samples.length) throw new Problem('trace', `Firmware chạy lại không khớp chính nó: ${check.message}`);
 
     const old = this.all[client];
     let project = old && await this.#open(old.project);

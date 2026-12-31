@@ -75,6 +75,9 @@ function ask(command, args, cwd) {
   });
 }
 
+/** Mục mở thẳng máy chủ, không qua relay.mjs: bản trước CONNECT-04 thêm như vậy, và câu trả lời của nó còn đường dẫn của máy. */
+export const bare = ({ args = '' }) => !/(?:^|[\\/])relay\.mjs["']? (?:cad|lab)(?: |$)/.test(Array.isArray(args) ? args.join(' ') : args); // đọc từ client thì args là một chuỗi
+
 const described = (seen, server) => (sameServer(seen, server) ? { status: 'same' } : { status: 'other', command: seen.command, args: seen.args, enabled: seen.enabled });
 
 /** Claude Desktop không có lệnh để hỏi, nên đọc tệp cấu hình của nó. Không chứng minh nó đã nạp. */

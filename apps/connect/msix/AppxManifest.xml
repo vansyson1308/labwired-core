@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bản kê THỬ, chỉ cho QA cô lập. Name và Publisher thật do Partner Center cấp sau khi xác minh danh tính; không điền trước. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop rescap">
+  <Identity Name="QA.HardwareAIStudio.ChuaCap" Publisher="CN=QA chua cap" Version="@VERSION@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Hardware AI Studio (QA)</DisplayName>
+    <PublisherDisplayName>QA chua cap</PublisherDisplayName>
+    <Logo>hinh\icon.png</Logo>
+  </Properties>
+  <Resources><Resource Language="vi-VN" /><Resource Language="en-US" /></Resources>
+  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+  <Applications>
+    <!-- Lệnh mà Claude và Codex gọi từ ngoài gói. Bí danh do người dùng tắt được trong Settings > App execution aliases. -->
+    <Application Id="Mcp" Executable="bin\hardware-ai-studio-mcp.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Hardware AI Studio MCP (QA)" Description="MCP launcher" BackgroundColor="transparent" Square150x150Logo="hinh\icon.png" Square44x44Logo="hinh\icon.png" AppListEntry="none" />
+      <Extensions>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="bin\hardware-ai-studio-mcp.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="hardware-ai-studio-mcp.exe" /></uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

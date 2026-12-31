@@ -51,6 +51,9 @@ const mb = (bytes) => `${(bytes / 1e6).toLocaleString(lang, { maximumFractionDig
 const outside = (url, text) => h('a', { href: url, rel: 'noreferrer', textContent: text });
 const file = (f) => [h('code', { textContent: f.name }), f.sha256 && [h('br'), 'SHA-256 ', h('code', { textContent: f.sha256 }), `, ${f.signature ? t.signed : t.unsigned}`], f.url && [h('br'), KIND === 'fixture' ? h('span', { textContent: f.url }) : outside(f.url, t.download)]];
 
+/** Commit chưa có trên GitHub thì chỉ dẫn tới kho. */
+const tree = (r) => (r.public === false ? r.repo : `${r.repo}/tree/${r.sha}`);
+
 function facts() {
   const { client, task, way } = at;
   const making = task === 'new';
@@ -58,7 +61,7 @@ function facts() {
   const main = exe ? RELEASE.setup : RELEASE.installer;
   const rows = [[t.facts.status, t.status[RELEASE.clients[client].status]]];
   rows.push([t.facts.need, making ? `${source ? t.needSource : t.needNew}${source && client.startsWith('codex') ? ` ${t.needSourceCodex}` : ''}` : t.needHave]);
-  if (source) rows.push([t.facts.from, [outside(`${RELEASE.lab.repo}/tree/${RELEASE.lab.sha}`, 'Mạch Lab'), ' ', h('code', { textContent: RELEASE.lab.sha }), h('br'), outside(`${RELEASE.cad.repo}/tree/${RELEASE.cad.sha}`, 'CAD3D'), ' ', h('code', { textContent: RELEASE.cad.sha })]], [t.facts.size, t.sizeSource]);
+  if (source) rows.push([t.facts.from, [outside(tree(RELEASE.lab), 'Mạch Lab'), ' ', h('code', { textContent: RELEASE.lab.sha }), h('br'), outside(tree(RELEASE.cad), 'CAD3D'), ' ', h('code', { textContent: RELEASE.cad.sha })]], [t.facts.size, t.sizeSource]);
   else if (making) rows.push(...(exe ? [[t.setupFile, file(RELEASE.setup)]] : []), [t.installerFile, file(RELEASE.installer)], [t.facts.size, main.bytes ? mb(main.bytes) : t.sizeNone], [t.facts.publisher, main.signature?.subject ?? t.publisherNone]);
   if (making && client === 'claude-chat') rows.push([t.extension, RELEASE.extension.url ? file(RELEASE.extension) : [file(RELEASE.extension), h('br'), t.extensionNone]]);
   rows.push([t.facts.version, RELEASE.id], [t.facts.permission, making ? (source ? t.permNew : t.permPackage) : task === 'check' ? t.permCheck : t.permHave], ...(making ? [[t.facts.cost, t.cost]] : []), [t.facts.client, outside(RELEASE.official[client.endsWith('cli') ? client : client.split('-')[0]].url, t.official)]);
@@ -85,7 +88,7 @@ const bodies = {
     const left = way === 'package'
       ? [get.url && KIND !== 'fixture' ? h('div', { className: 'row' }, h('a', { className: 'button primary', href: get.url, rel: 'noreferrer', textContent: `${t.download} ${get.name}` })) : h('p', { className: 'notice', textContent: t.noPackage }),
         steps(short(client, true)), ofChat(), text && more(t.helpInstall, filled('prompt', text, { copyName: t.copyPrompt }), steps(t.steps[client]))]
-      : [filled('prompt', text, { copyName: t.copyPrompt }), h('h3', { className: 'small', textContent: t.after }), steps(t.steps[client])];
+      : !text ? [h('p', { className: 'notice', textContent: t.noSource })] : [filled('prompt', text, { copyName: t.copyPrompt }), h('h3', { className: 'small', textContent: t.after }), steps(t.steps[client])];
     return [client !== 'claude-chat' && pick(t.sourcesAria, t.sources, way, (k) => { at.way = k; draw(); }, 'way'), h('div', { className: 'work' }, h('div', {}, left), facts())];
   },
   have: () => [h('div', { className: 'work' }, h('div', {}, steps(short(at.client, false)), ofChat(), at.client !== 'claude-chat' && more(t.helpConnect, filled('prompt', prompt('connect', { lang, client: at.client, release: RELEASE })), steps(t.steps[at.client]))), facts())],

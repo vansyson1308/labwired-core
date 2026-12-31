@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
-import { NAMES, TRIED, readGet, sameServer } from '../clients.mjs';
+import { NAMES, TRIED, bare, readGet, sameServer } from '../clients.mjs';
 import { DESKTOP_FILE, desktopEntry, desktopFiles, desktopPackages, readDesktop } from '../desktop.mjs';
 import { Stop, onlyMe, windows } from './place.mjs';
 
@@ -39,9 +39,6 @@ function run(program, args, cwd) {
     execFile(file, list, { cwd, timeout: 90000, windowsHide: true, windowsVerbatimArguments: batch, encoding: 'utf8', maxBuffer: 1 << 24 }, (error, stdout, stderr) => done({ code: error ? (error.code ?? 'dừng') : 0, stdout, stderr }));
   });
 }
-
-/** Mục mở thẳng máy chủ, không qua relay.mjs: bản trước CONNECT-04 thêm như vậy, và câu trả lời của nó còn đường dẫn của máy. */
-export const bare = (seen) => !/(?:^|[\\/])relay\.mjs$/.test(seen.args?.[0] ?? '');
 
 /** Mục đang có so với mục cần có. `owned` là các thư mục và lệnh đã biết là của ứng dụng. */
 export function compare(k, seen, servers, owned) {
