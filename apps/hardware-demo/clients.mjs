@@ -45,8 +45,8 @@ export function commands(servers, { windows = process.platform === 'win32', mcpF
   };
 }
 
-/** Câu để client thật tự chứng minh nó đã nạp hai MCP: bốn công cụ chỉ đọc. */
-export const ownerPrompt = (folder) => `Chỉ đọc, không tạo gì: gọi cad_capabilities và cad_list_projects của ${NAMES.cad}, lab_capabilities và lab_list_presets của ${NAMES.lab}; xác nhận dataFolder là ${folder} rồi báo OWNER_CONNECTED. Công cụ nào không gọi được thì nói đúng tên nó và không báo OWNER_CONNECTED.`;
+/** Câu để client thật tự chứng minh nó đã nạp hai MCP: bốn công cụ chỉ đọc. `store` là mã kho; người dùng dán câu này vào chat nên không bao giờ là đường dẫn. */
+export const ownerPrompt = (store) => `Chỉ đọc, không tạo gì: gọi cad_capabilities và cad_list_projects của ${NAMES.cad}, lab_capabilities và lab_list_presets của ${NAMES.lab}; ${/^[\w-]+$/.test(store ?? '') ? `xác nhận workspace.id là ${store}` : 'đọc cho tôi workspace.id'} rồi báo OWNER_CONNECTED. Không cần hỏi đường dẫn thư mục. Công cụ nào không gọi được thì nói đúng tên nó và không báo OWNER_CONNECTED.`;
 
 /** Nội dung tệp cho `claude --mcp-config`, dùng một phiên mà không đổi cấu hình. */
 export const mcpConfig = (servers, typed = true) => `${JSON.stringify({ mcpServers: Object.fromEntries(['cad', 'lab'].map((k) => [NAMES[k], { ...(typed && { type: 'stdio' }), ...servers[k] }])) }, null, 2)}\n`;

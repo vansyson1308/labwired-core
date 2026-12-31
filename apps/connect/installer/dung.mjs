@@ -14,7 +14,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { REPO, build, git } from '../../hardware-demo/personal/source.mjs';
+import { cadRust } from '../../hardware-demo/package/rust-flags.mjs';
+import { REPO, build, git, long, rust } from '../../hardware-demo/personal/source.mjs';
+import { readConfig, sign } from '../../hardware-demo/package/sign.mjs';
 import { zipFolder } from './zip.mjs';
 
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, 'cho-dung': { type: 'string' }, key: { type: 'string' }, lab: { type: 'string' }, 'cad-tu': { type: 'string' }, 'ky-exe': { type: 'string' } } });
@@ -38,7 +40,18 @@ const stage = async (name, work) => { const at = Date.now(); console.log(`${name
 
 const made = await build({ home, lab, cad, stage, log, personal: false, cadFrom: v['cad-tu'] && resolve(v['cad-tu']), signing: v['ky-exe'] && resolve(v['ky-exe']) });
 const run = (file, ...args) => execFileSync(process.execPath, [join(import.meta.dirname, file), ...args], { encoding: 'utf8', maxBuffer: 1 << 24 }).trim().split('\n').at(-1);
-const folder = await stage('Đóng bộ cài', () => run('dong-goi.mjs', '--app', made.root, '--out', out, ...(v.key ? ['--key', resolve(v.key)] : []), ...(v['cad-tu'] ? ['--cad-chua-cong-khai'] : [])));
+// Lệnh gốc cho plugin: mã Rust ở ../native, không thư viện ngoài, dịch bằng đúng bộ Rust mà CAD ghim. Ký cùng lúc với hai tệp của CAD.
+const launcher = await stage('Dịch lệnh mở cửa nối', async () => {
+  const native = join(import.meta.dirname, '../native');
+  const channel = made.channel;
+  const { env } = await rust(home, channel, log);
+  const how = cadRust(native, { ...env, RUSTUP_TOOLCHAIN: env.RUSTUP_TOOLCHAIN ?? channel, CARGO_TARGET_DIR: join(home, 'target-native') });
+  await long('cargo', ['build', '--release', '--locked', '--manifest-path', join(native, 'Cargo.toml')], { env: how.env, log });
+  const file = join(home, 'target-native/release', `hardware-ai-studio-mcp${process.platform === 'win32' ? '.exe' : ''}`);
+  if (v['ky-exe']) sign([file], readConfig(resolve(v['ky-exe'])));
+  return file;
+});
+const folder = await stage('Đóng bộ cài', () => run('dong-goi.mjs', '--app', made.root, '--lenh', launcher, '--out', out, ...(v.key ? ['--key', resolve(v.key)] : []), ...(v['cad-tu'] ? ['--cad-chua-cong-khai'] : [])));
 await stage('Đóng tiện ích Claude Desktop', () => run('../mcpb/dong-goi.mjs', out));
 const zip = `${folder}.zip`;
 await stage('Nén', () => zipFolder(folder, zip, { under: basename(folder) }));
@@ -48,7 +61,7 @@ const of = (path) => ({ name: basename(path), bytes: statSync(path).size, sha256
 const inside = JSON.parse(readFileSync(join(folder, 'phat-hanh.json'), 'utf8'));
 const pinned = lab === release.lab.sha;
 const said = {
-  schema: 'hardware-studio.built', version: 1, id: inside.id, pinned, channel: inside.channel, platform: inside.platform, lab, cad, cadPublic: !v['cad-tu'],
+  schema: 'hardware-studio.built', version: 1, id: inside.id, build: inside.build, pinned, channel: inside.channel, platform: inside.platform, lab, cad, cadPublic: !v['cad-tu'],
   recipe: { sha: git(REPO, 'rev-parse', 'HEAD'), dirty: Boolean(git(REPO, 'status', '--porcelain', '--', 'apps')) },
   installer: { ...of(zip), signed: Boolean(v.key), authenticode: inside.authenticode }, programs: inside.programs, extension: of(join(out, 'Hardware-AI-Studio.mcpb')), seconds: times,
   note: `${pinned ? 'Đúng cặp đã ghim.' : 'Commit Lab chưa ghim, chỉ để thử.'} Byte có thể khác khi dựng ở máy khác; so theo SHA-256 của chính lần dựng này.`,

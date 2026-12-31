@@ -1,29 +1,34 @@
-# Tiến độ CONNECT-02
+# Tiến độ CONNECT-04
 
-Tệp trạng thái để làm tiếp sau khi đổi phiên. Nhánh `feature/connect-02-windows-pilot`, tách từ `243ba83aa7e8c4da9841735f6947998ab24c866f` của `feature/connect-01`. Cả hai nhánh đã push theo phép của chủ dự án ngày 2026-12-29; không PR, không merge, không tag.
+Tệp trạng thái để làm tiếp sau khi đổi phiên. Nhánh `feature/connect-04-directory-rc`, tách từ `29cc9ba70408c34067c1c6f1c98c45b575fa8622`. Đã push cùng nhánh 03 theo quyền của chủ dự án, **chỉ mã nguồn và phép thử**. Không mở PR, không merge.
 
 ## Đã xong
 
-- Kiểm cùng kho bằng nháp thử và phiên bàn làm việc, không dựa vào `workspace.id`; ca âm có phép thử.
-- Nối, kiểm, ngắt và chạy thử ngay trong Studio; năm mức riêng; đường tay khi client không hỗ trợ.
-- Đèn 40/60: ba dãy bảy và năm mẫu, so số lượng trước khi so từng phần tử, đi hết từ firmware tới từng khung CAD.
-- Gói dựng từ cặp ghim có màn Kết nối; bộ kiểm độc lập; đối chứng âm bằng gói R11; nâng cấp từ R11, client thứ hai, quay lại, gỡ.
-- Bảng quyền phân phối sinh từ gói; đường ký và kiểm SignTool viết sẵn, chưa có chứng thư.
-- Tổng kiểm một lệnh cho Windows, nhận ZIP của agent CAD, adapter và gói bản trước.
-- Ghim runtime CAD v2 `de5f00f5`; tổng kiểm đọc hợp đồng v1 và v2, chạy phép kiểm v2 qua đúng tiện ích và gói.
-- Tổng kiểm Windows Server 2025 bằng tài khoản thường: 18 PASS, 0 FAIL, 2 BLOCKED (chữ ký, ZIP của agent CAD), 5 NOT_RUN (client thật). Lượt 52568526021, commit `feb3eb32`.
-- Codex theo tài liệu mới của ứng dụng ChatGPT; Gemini CLI thử nghiệm; nháp CONNECT-03.
+- Chốt 03: chạy v3 trên gói A, push, đọc CI Windows theo mã ca, gửi B cách mở từng đường nối và nơi đặt tiêu đề công cụ.
+- `hsa.agent-view.v1` cho plugin, `.mcpb` và mục nối thẳng do bản 04 ghi; bảng quy tắc do agent CAD giữ.
+- Lệnh cho plugin kiểm biên nhận trước khi mở; bộ cài báo chương trình trùng tên; gỡ trả Path đúng từng chữ.
+- So hai cách plugin tìm Studio: [SO-SANH-PLUGIN](SO-SANH-PLUGIN.md).
+- Bảng công cụ của từng đường nối trong từng tổ hợp.
+- Hồ sơ ba kênh đã điền, giữ **ngoài git** vì có tên người.
+
+Số đo, mã ca và lượt hỏng: [KET-QUA-04](KET-QUA-04.md).
 
 ## Làm tiếp, theo thứ tự
 
-1. Nhận `connect-handoff-v2.zip` của agent CAD (họ báo 1.658.653 byte, SHA-256 `9b8501387970ffe979d65f87517d6b0dfb30dedcd0de532c8dc83443f070d11b`), chạy `Tong-kiem.cmd` với nó trên đúng gói đã ghim. Không ghim commit phép kiểm của họ thay cho commit chương trình.
-2. [Thẻ 10 phút](THE-10-PHUT.md) trên Windows thật, ghi `status`, `version`, `evidence` vào `release.json`.
-3. [Quyết định của chủ dự án](QUYET-DINH.md): chữ ký, dạng bộ cài, nơi để gói.
-4. [Thử kín](THU-KIN.md), rồi [CONNECT-03](CONNECT-03.md).
+1. Chạy buổi thử trên Windows 11 thật: `Dung-tu-nguon.cmd`, `Bat-dau.cmd`, `The-thu-tay.md`.
+2. Việc chỉ chủ dự án làm được: `OWNER-REVIEW.vi.md` trong gói hồ sơ.
+3. Khi có chứng thư: ký theo [KY-SO](../phat-hanh/KY-SO.md), rồi đo lại mọi thứ trên tệp đã ký.
 
 ## Lưu ý cho người làm tiếp
 
 - Hai phép thử mở `cad3d-mcp` không được chạy cùng lúc: bộ cài nhìn tiến trình của cả máy.
-- Đổi mã chạy trong gói thì phải commit, ghim lại `release.json`, rồi dựng. Cây `apps/` còn sửa dở thì gói tự ghi là bẩn và bị bộ kiểm từ chối.
-- Chỉ mã băm của đúng tệp phát đi mới mang được bằng chứng. Dựng lại hay ký lại thì chạy lại.
+- Đổi mã chạy trong gói thì phải commit, ghim lại `release.json`, rồi dựng. Bộ cài, plugin và phép thử lấy từ HEAD, không cần ghim.
+- ZIP bộ cài mang giờ dựng bên trong, nên mỗi lần dựng ra một mã khác. `.mcpb` và ba plugin thì dựng ở đâu cũng ra cùng mã, miễn là git không đổi xuống dòng.
+- Chạy phép thử trong vùng cô lập tiến trình (`unshare -p`) thì tiến trình số 1 phải là `bash`, để có người dọn tiến trình đã thoát.
+- Phép C21 và B04 của agent CAD cần bản cũ có `cad3d-mcp` **khác byte**. 03 và 04 dùng chung một `cad3d-mcp`, nên bản cũ cho tổng kiểm là R11; nâng cấp từ 03 có phép riêng, `e2e-launcher.mjs --cu`.
+- Lượt push mới hủy lượt CI đang chạy của cùng nhánh. Đợi lượt đang chạy xong rồi mới push tài liệu.
+- LightDock lưu mốc được mà không cần người duyệt; chỉ tấm khoan và thiết kế tham số mới đòi. Đừng viết ngược lại trong hồ sơ.
+- Studio không có công cụ xóa dự án.
+- Bảng `agent-view` là của agent CAD. Đổi quy tắc thì đổi ở cad3d trước, chép nguyên byte sang, sửa `NGUON.json`.
 - Không dùng artifact `cach-ly-chua-duyet` của CI, và không lấy artifact CI làm đường dẫn tải.
+- Đã rà lịch sử nhánh trước khi push. Còn một đường dẫn mẫu tự đặt trong phép thử Rust ở commit `2ffb818f` của 03 (`C:\Users\Sơn\…`): đó là chuỗi thử dấu tiếng Việt, không phải đường dẫn của máy nào. Giữ nguyên, vì không được viết lại lịch sử.

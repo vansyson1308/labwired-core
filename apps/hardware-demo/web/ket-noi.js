@@ -20,6 +20,7 @@ const KEEP = {
 };
 const holds = (t) => t?.phase === 'done' && ['now', 'earlier'].includes(t.standing);
 
+const OLD = 'do bản cũ thêm, câu trả lời gửi cho trợ lý còn mang đường dẫn của máy này; bấm Nối để đổi, không bấm thì giữ nguyên';
 /** Năm mức của một trợ lý: [tên, tông, câu]. Hàm thuần, chỉ đọc trạng thái ứng dụng đưa. */
 export function levels(name, { clients, test, trials }) {
   const seen = clients[name];
@@ -31,7 +32,7 @@ export function levels(name, { clients, test, trials }) {
   else if (seen) {
     const all = Object.values(seen.servers).map((s) => s.status);
     const every = (s) => all.every((x) => x === s);
-    configured = [every('same') ? 'good' : every('none') ? '' : 'bad', `${Object.entries(seen.servers).map(([k, s]) => `${PART[k]}: ${words[s.status]}`).join('; ')}.${seen.say ? ` ${seen.say}` : ''}${seen.folder ? ` Chỉ dùng được khi mở client trong ${seen.folder}.` : ''}${name === 'desktop' && every('none') ? ' Nối bằng tiện ích .mcpb thì không hiện ở đây; xem hai mức cuối.' : ''}`];
+    configured = [every('same') ? 'good' : every('none') ? '' : 'bad', `${Object.entries(seen.servers).map(([k, s]) => `${PART[k]}: ${s.bare ? OLD : words[s.status]}`).join('; ')}.${seen.say ? ` ${seen.say}` : ''}${seen.folder ? ` Chỉ dùng được khi mở client trong ${seen.folder}.` : ''}${name === 'desktop' && every('none') ? ' Nối bằng tiện ích .mcpb thì không hiện ở đây; xem hai mức cuối.' : ''}`];
   }
   const answers = !test || test.ok === null ? ['', 'Chưa kiểm.'] : test.ok ? ['good', `Ứng dụng tự gọi được cả hai lúc ${when(test.at)}. Chưa nói gì về trợ lý.`] : ['bad', test.steps.find((s) => !s.ok)?.say ?? 'Chưa đạt.'];
   let store = ['', 'Chưa xác minh. Chỉ bản nháp thử mới xác minh được.'];

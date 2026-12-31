@@ -26,7 +26,7 @@ const SEVERITY = { error: ['bad', 'Lỗi'], warning: ['bad', 'Cảnh báo'], cau
 const mm = (v) => { const said = number(v); return said === '-0' ? '0' : said; };
 
 /** Lời nhờ cho AI, chép được. Nó tự tìm công cụ: ứng dụng không chép tên hay tham số công cụ vào đây. */
-const ask = (what) => `Dùng MCP hardware-studio-cad của Hardware Studio AI. Gọi cad_capabilities trước và xem phần mô hình tham số; dataFolder phải là ${shop().folder}, nếu khác thì dừng lại và báo tôi.
+const ask = (what) => `Dùng MCP hardware-studio-cad của Hardware Studio AI. Gọi cad_capabilities trước và xem phần mô hình tham số; workspace.id phải là ${shop().storeId}${shop().run ? ` và workbench.run phải là ${shop().run}` : ''}, nếu khác thì dừng lại và báo tôi.
 
 ${what}
 

@@ -47,12 +47,20 @@ export function long(command, args, { log, ...options }) {
   });
 }
 
-export async function download(url, to, want) {
+/** Tải một tệp rồi so mã. Mạng hoặc máy chủ trục trặc thì thử lại vài lần; sai mã thì dừng ngay, không thử lại. */
+export async function download(url, to, want, waits = [5, 15, 30]) {
   if (existsSync(to) && sha256(to) === want) return;
-  let answer;
-  try { answer = await fetch(url); } catch (error) { throw new Stop(`Không tải được ${url}: ${error.cause?.code ?? error.message}. Kiểm tra mạng hoặc proxy.`); }
-  if (!answer.ok) throw new Stop(`Không tải được ${url}: máy chủ trả ${answer.status}`);
-  const bytes = Buffer.from(await answer.arrayBuffer());
+  let bytes;
+  for (let turn = 0; !bytes; turn++) {
+    let why;
+    try {
+      const answer = await fetch(url);
+      if (answer.ok) bytes = Buffer.from(await answer.arrayBuffer());
+      else why = { say: `máy chủ trả ${answer.status}`, again: answer.status >= 500 || answer.status === 429 };
+    } catch (error) { why = { say: `${error.cause?.code ?? error.message}. Kiểm tra mạng hoặc proxy.`, again: true }; }
+    if (why && (!why.again || turn >= waits.length)) throw new Stop(`Không tải được ${url}: ${why.say}`);
+    if (why) await new Promise((done) => setTimeout(done, waits[turn] * 1000));
+  }
   const got = createHash('sha256').update(bytes).digest('hex');
   if (got !== want) throw new Stop(`${url} có mã ${got}, không phải ${want}. Không chạy tệp này.`, 'FAIL');
   writeFileSync(to, bytes);
@@ -153,5 +161,5 @@ async function make({ home, lab, cad, stage, log, personal = true, cadFrom, sign
     join(labDir, 'apps/hardware-demo/package/build.mjs'), ...(personal ? ['--personal'] : []), '--lab-sha', lab, '--cad-sha', cad, '--cad-checkout', cadDir, '--out', out,
     ...(signing ? ['--sign', signing] : []), '--wasm-licenses', join(lists, 'rust-labwired-wasm.txt'), '--wasm-crates', join(lists, 'rust-labwired-wasm.json'), ...(windows && existsSync(zip) ? ['--node-zip', zip] : []),
   ], { env: { ...env, PATH: path, CARGO_TARGET_DIR: join(home, 'target') }, log }));
-  return { root: join(out, 'Hardware-Studio-AI'), engine, clean: () => { rmSync(out, { recursive: true, force: true, maxRetries: 5 }); dropLab(home, lab); } };
+  return { root: join(out, 'Hardware-Studio-AI'), engine, channel, clean: () => { rmSync(out, { recursive: true, force: true, maxRetries: 5 }); dropLab(home, lab); } };
 }

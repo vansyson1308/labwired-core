@@ -82,7 +82,7 @@ test('chuẩn bị lượt: kho riêng, thư mục của AI chỉ có một ản
     const [id] = readdirSync(out);
     assert.deepEqual(readdirSync(join(out, id, 'cho-ai')), ['HS-07.png']);
     const about = readJson(join(out, id, 'luot.json'));
-    assert.ok(about.servers.cad.args[1].startsWith(join(out, id, 'kho')));
+    assert.ok(about.servers.cad.args[about.servers.cad.args.indexOf('--data-dir') + 1].startsWith(join(out, id, 'kho')));
     assert.doesNotMatch(stdout, /mcp add|danger/);
     // PowerShell 5.1 làm rơi nháy kép khi gọi claude.ps1 hay codex.ps1.
     assert.doesNotMatch(stdout.split('\n').find((l) => l.trim().startsWith(`${client} `)), /"/);

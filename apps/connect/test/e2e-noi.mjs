@@ -187,7 +187,7 @@ try {
   await card.locator('[data-agree="trial"]').click();
   const d = await wait('câu nhờ cho Claude Desktop', async () => { const x = (await api()).connect.trials.desktop; return x?.phase === 'waiting' && x; });
   assert.notEqual(d.project, t.project);
-  const other = await open('song-sinh', { command: connect.servers.cad.command, args: ['--data-dir', twin] }, 'claude-ai');
+  const other = await open('song-sinh', { command: connect.servers.cad.command, args: [...connect.servers.cad.args.slice(0, -1), twin] }, 'claude-ai');
   const mine = await open('that', connect.servers.cad, 'claude-ai');
   opened.push(other, mine);
   assert.equal(await other.refusal('cad_open', { project: d.project }), 'notFound');

@@ -40,12 +40,13 @@ async function lesson(way, connect) {
   await c.lab.call('lab_capabilities');
   const had = (await c.cad.call('cad_list_projects')).projects.length;
   assert.deepEqual(storeHash(store), before);
-  assert.equal(resolve(can.dataFolder), resolve(store));
+  assert.equal(can.dataFolder, '<workspace>');
 
   // 2. Bản nháp riêng, có nhãn.
   const { presets } = await c.lab.call('lab_list_presets');
   const preset = presets.find((x) => x.onBelow === 40 && x.offAtOrAbove === 60);
   const dock = await c.cad.call('cad_create_lightdock', { name: `LightDock chạy thử (${way})` });
+  assert.notDeepEqual(storeHash(store), before, 'Bản nháp phải nằm đúng trong kho của Studio trên đĩa');
   assert.equal((await c.cad.call('cad_list_projects')).projects.length, had + 1);
   const runs = [];
   for (const [samples, want] of SERIES) {

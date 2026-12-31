@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Session } from '../machlab/mcp/integration/session.mjs';
 import { readContract } from './contract.mjs';
-import { dataHome, servers, storeHash, workspace } from './layout.mjs';
+import { dataHome, natives, servers, storeHash, workspace } from './layout.mjs';
 import { selfTest } from './self-test.mjs';
 import { saidBy } from './studio.mjs';
 
@@ -20,6 +20,7 @@ const MASKS = [127, 63, 127, 125, 6, 111];
 const need = (ok, say) => { if (!ok) throw new Error(say); };
 const plain = (path) => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
 
+let store = null; // mã kho thật, để câu nhắc cuối không phải đưa đường dẫn
 const steps = [];
 async function step(name, work) {
   const from = performance.now();
@@ -42,7 +43,7 @@ const stop = async (...list) => { for (const s of list) { open.delete(s); await 
 /** Bốn lời gọi chỉ đọc mà một client phải làm được. */
 async function four(cad, lab) {
   const can = await cad.call('cad_capabilities');
-  need(plain(can.dataFolder) === plain(workspace().cad), `Nhầm kho: MCP thấy ${can.dataFolder}, ứng dụng dùng ${workspace().cad}.`);
+  need(can.dataFolder === '<workspace>', 'Lệnh đưa cho client trả nguyên đường dẫn của máy này; lớp che không chạy.');
   const { projects } = await cad.call('cad_list_projects');
   const { tools } = await lab.call('lab_capabilities');
   const { presets } = await lab.call('lab_list_presets');
@@ -121,14 +122,16 @@ async function real(port, logs) {
     await step('Hai MCP trên kho thật: bốn lời gọi chỉ đọc, cùng kho và cùng dự án với giao diện', async () => {
       [cad, lab] = await Promise.all([start('cad', own.cad, logs), start('lab', own.lab, logs)]);
       const { can, projects, say } = await four(cad, lab);
-      need(plain(app.about.storeFolder) === plain(can.dataFolder), `Giao diện dùng ${app.about.storeFolder}`);
+      need(plain(app.about.storeFolder) === plain(workspace().cad), `Giao diện dùng ${app.about.storeFolder}`);
+      need(app.workshop.storeId === can.workspace.id, `Hai mã kho khác nhau: ${app.workshop.storeId} và ${can.workspace.id}`);
       need(can.workbench.url === app.workshop.url, `Hai bàn làm việc khác nhau: ${can.workbench.url} và ${app.workshop.url}`);
       const mine = projects.map((p) => p.project).sort();
       const list = () => app.workshop.projects.map((p) => p.id).sort();
       for (const until = Date.now() + 15000; Date.now() < until && !isDeepStrictEqual(mine, list()); await new Promise((done) => { setTimeout(done, 300); })) app = await ask();
       const theirs = list();
       need(isDeepStrictEqual(mine, theirs), `MCP thấy ${mine.length} dự án, giao diện thấy ${theirs.length}. Có thể vừa có người thêm; kiểm lại.`);
-      return `${say}; kho ${can.dataFolder}`;
+      store = can.workspace.id;
+      return `${say}; mã kho ${store}`;
     });
   } finally { page.abort(); await stop(...open); }
   await step('Kiểm xong, kho thật không đổi tệp nào', () => {
@@ -139,12 +142,12 @@ async function real(port, logs) {
 }
 
 const [what, ...rest] = process.argv.slice(2);
-if (what === 'lenh') console.log(JSON.stringify({ servers: servers(), data: dataHome(), folder: workspace().cad }));
+if (what === 'lenh') console.log(JSON.stringify({ servers: servers(), native: natives(), data: dataHome(), folder: workspace().cad }));
 else if (what === 'thu' || what === 'kho') {
   const logs = resolve(rest.at(-1));
   mkdirSync(logs, { recursive: true });
   try {
     if (what === 'thu') await trial(logs); else await real(Number(rest[0]), logs);
   } catch (error) { steps.push({ name: 'Phép kiểm dừng giữa chừng', ok: false, say: error.message, ms: 0 }); }
-  console.log(JSON.stringify({ ok: steps.length > 0 && steps.every((s) => s.ok), steps }));
+  console.log(JSON.stringify({ ok: steps.length > 0 && steps.every((s) => s.ok), steps, store }));
 } else { console.error('Cần một trong: lenh, thu, kho'); process.exitCode = 2; }

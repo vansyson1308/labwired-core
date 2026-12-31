@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { NAMES } from '../clients.mjs';
 import { inspect, needWritable } from '../personal/app.mjs';
-import { clientOf, conflicts, lineOf } from '../personal/client.mjs';
+import { bare, clientOf, compare, conflicts, lineOf } from '../personal/client.mjs';
 import { installHome } from '../layout.mjs';
 import { storeHash } from '../layout.mjs';
 import { Place, copyTree, sameTree } from '../personal/place.mjs';
@@ -180,4 +180,14 @@ test('thử quyền ghi không để lại tệp nào, và dọn tệp rỗng m�
   writeFileSync(join(at, '.thu-ghi-cua-an'), '');
   needWritable(data);
   assert.deepEqual(readdirSync(at).sort(), ['.thu-ghi-77', '.thu-ghi-cua-an']);
+});
+
+test('mục do bản cũ thêm, mở thẳng máy chủ, được nhận ra; của người khác thì không gắn nhãn đó', () => {
+  const servers = { cad: { command: '/v/moi/node', args: ['/v/moi/relay.mjs', 'cad', '--data-dir', '/k'] } };
+  const owned = { roots: ['/v'], entries: undefined };
+  const see = (command, args) => compare('cad', { command, args, enabled: true }, servers, owned);
+  assert.deepEqual(see('/v/cu/cad3d-mcp', ['--data-dir', '/k']), { status: 'ours', command: '/v/cu/cad3d-mcp', enabled: true, bare: true });
+  assert.deepEqual(see('/v/cu/node', ['/v/cu/relay.mjs', 'cad', '--data-dir', '/k']), { status: 'ours', command: '/v/cu/node', enabled: true });
+  assert.deepEqual(see('/khac/cad3d-mcp', []), { status: 'foreign', command: '/khac/cad3d-mcp', enabled: true });
+  assert.deepEqual([bare({ args: ['C:\\v\\relay.mjs', 'lab'] }), bare({ args: ['C:\\v\\server.mjs'] }), bare({})], [false, true, true]);
 });

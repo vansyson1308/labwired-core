@@ -11,7 +11,7 @@ import { CONTRACT, NEEDED, SCHEMA, readApproval, readContract, readOrigins } fro
 import { createHash } from 'node:crypto';
 import { Connect } from '../connect.mjs';
 import { Drawings, readPng, safeName } from '../drawings.mjs';
-import { servers, workspace } from '../layout.mjs';
+import { natives, onFolder, servers, workspace } from '../layout.mjs';
 import { importCopy, oldStores } from '../old-data.mjs';
 import { Problem } from '../problem.mjs';
 import { FIGURES, Workshop } from '../workshop.mjs';
@@ -238,7 +238,14 @@ describe('lệnh kết nối', () => {
   const s = { cad: { command: "C:\\Phòng Ân's 8\\app\\cad3d-mcp.exe", args: ['--data-dir', 'C:\\Users\\Bé Ân\\cad'] }, lab: { command: 'C:\\n\\node.exe', args: ['C:\\n\\server.mjs'] } };
   test('launcher và client dùng cùng một lệnh, cùng một kho', () => {
     const env = { HARDWARE_STUDIO_DATA: dir };
-    assert.deepEqual(servers({ cad: '/x/cad3d-mcp', env }).cad.args, ['--data-dir', workspace(env).cad]);
+    const store = ['--data-dir', workspace(env).cad];
+    assert.deepEqual(natives({ cad: '/x/cad3d-mcp', env }).cad, { command: '/x/cad3d-mcp', args: store });
+    const given = servers({ cad: '/x/cad3d-mcp', env });
+    assert.equal(given.cad.command, process.execPath);
+    assert.match(given.cad.args[0], /relay\.mjs$/);
+    assert.deepEqual(given.cad.args.slice(1), ['cad', ...store, '--cad', '/x/cad3d-mcp']);
+    assert.deepEqual(given.lab, { command: process.execPath, args: [given.cad.args[0], 'lab'] });
+    assert.deepEqual(onFolder(given.cad, '/kho khac').args.slice(1, 4), ['cad', '--data-dir', '/kho khac']);
   });
   test('PowerShell: nháy đơn và nháy cong được nhân đôi, dấu -- nằm trong nháy', () => {
     assert.equal(ps("a'b\u2019c"), "'a''b\u2019\u2019c'");
