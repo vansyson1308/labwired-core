@@ -153,7 +153,9 @@ def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nguon_khai=Non
             chua = cung - {tuple(sorted(x)) for x in giu}
             if chua:
                 sai.append(f"{ten} không nói thứ giữ cứng {', '.join(' và '.join(c) for c in sorted(chua))} chưa được vẽ")
-        ghi("bang_chung", F if sai else p["status"], f"tự nói ngược: {'; '.join(sai)}" if sai else "chép lời CAD3D: " + ", ".join(f"{n} {p['layers'][n]['status']}" for n in noi_cum.CO), chep_tu="path-proof.json", chua_chung_minh=p.get("unproved"))
+        # Trạng thái lạ hay để trống thì chưa phải là đạt: bên CAD chưa kết luận.
+        la = p["status"] not in (P, F, B, I)
+        ghi("bang_chung", F if sai else B if la else p["status"], f"tự nói ngược: {'; '.join(sai)}" if sai else f"trạng thái {p['status']!r} không phải một kết luận" if la else "chép lời CAD3D: " + ", ".join(f"{n} {p['layers'][n]['status']}" for n in noi_cum.CO), chep_tu="path-proof.json", chua_chung_minh=p.get("unproved"))
 
     nguon_ra = {}
 
@@ -176,6 +178,9 @@ def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nguon_khai=Non
         ket["mau"] = bang(tep["samples.csv"])
         co = sorted(ket["mau"])
         doi_chieu = co[:: max(1, len(co) // (60 if nhanh else 600))]
+        thieu = [str(p.get("file")) for p in m.get("poses", []) if p.get("file") not in tep]
+        if thieu:
+            ket["thieu_step"] = thieu
         cum_step = [(float(p["angle"]), tep[p["file"]]) for p in m.get("poses", []) if p.get("file") in tep]
         ma, bao, duong = tai_lap(tep, [g for g, _ in hoi] + doi_chieu, cum_step[:1] if nhanh else cum_step)
         ket.update(bao=bao, duong=duong, so_buoc=len(cum_step))
@@ -203,6 +208,8 @@ def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nguon_khai=Non
         ghi("bang_toa_do", B if d is None else P if d <= cham.TC["step_so_replay_mm"] else F, "không có góc chung" if d is None else f"samples.csv xa đường tính lại nhiều nhất {d:.3g} mm ở {g:g}°, {n} góc", lech_mm=d)
 
     def tu_the():
+        if ket.get("thieu_step"):
+            return ghi("step_tu_the", F, f"manifest khai mà gói không có: {', '.join(ket['thieu_step'][:4])}")
         hang = [(s["goc"], t, v["lech_mm"], v.get("cung_the_tich"), v.get("vi_sao")) for s in ket["bao"].get("so_voi_step", []) for t, v in s["vat"].items()]
         if not hang:
             return ghi("step_tu_the", B, "hồ sơ không có STEP cả cụm ở góc nào")
@@ -222,7 +229,12 @@ def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nguon_khai=Non
             ghi("loi_giai_cad", F if xa else tt, f"xa đường tính lại {d:.3g} mm ở {g:g}°" if xa else vi, lech_voi_tai_lap_mm=d, **them)
         an_toan("loi_giai_cad", loi_giai)
     tt = [t["trang_thai"] for t in tang.values()]
-    return {"schema": "hardware-studio.kiem-duong/v1", "goi_sha256": sha(zip_bytes), "de": de["ten"], "nguon": nguon_ra, "ket_luan": next((x for x in (F, B, I) if x in tt), P), "tang": tang}
+    return {"schema": "hardware-studio.kiem-duong/v1", "goi_sha256": sha(zip_bytes), "de": de["ten"], "nguon": nguon_ra, "ket_luan": tong(tt), "tang": tang}
+
+
+def tong(tt):
+    """Kết luận chung của các tầng. Không có tầng nào, hay có trạng thái ngoài bốn chữ, thì chưa phải là đạt."""
+    return next((x for x in (F, B, I) if x in tt), P if tt and set(tt) == {P} else B)
 
 
 # ------------------------------------------------------------------ làm hỏng

@@ -214,6 +214,17 @@ class ThuBai(unittest.TestCase):
         self.assertTrue(bai.so_lan_dung({"loi": None}, k, dung))
         self.assertTrue(bai.so_lan_dung({"loi": {"count": 20}}, k, lam()[1]))
 
+    def test_du_bai_cua_seed(self):
+        """Bỏ bớt một đề bị từ chối hay một hồ sơ biến thể thì chưa chấm xong; trước đây nó vẫn ra PASS."""
+        v = db.bien_the("7")
+        du = {"seed": "7", "tu_choi": [{"ten": k["de"]["ten"]} for k in v["khong_the"]], "bai": [{"ten": t} for t in ("chuan", "chuan-r2", *(f"bien-the-{i}" for i in range(1, len(v["lam_duoc"]) + 1)))]}
+        self.assertEqual(bai.thieu_bai(du), [])
+        for muc in ("tu_choi", "bai"):
+            for i, x in enumerate(du[muc]):
+                thieu = bai.thieu_bai({**du, muc: du[muc][:i] + du[muc][i + 1:]})
+                self.assertTrue(len(thieu) == 1 and thieu[0].endswith(x["ten"]), (x, thieu))
+                self.assertEqual(len(bai.thieu_bai({**du, muc: [*du[muc], x]})), 1, "trùng tên")
+
     def test_sinh_de(self):
         """Mỗi seed ra đúng một bộ đề; mọi đề làm được đều hợp lệ, R2 chỉ khác một điểm, đề hở bị chính lịch từ chối."""
         thay = set()

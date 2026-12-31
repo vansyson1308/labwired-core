@@ -12,7 +12,7 @@ I would like to know whether I, as an individual developer, can be approved to s
 
 **Connection.** One MCP server over stdio. No listening port for the plugin, no tunnel, no remote server. The Studio window is served on `127.0.0.1` only.
 
-**Runtime and dependencies.** Studio is a separate per-user installation of about [size of the final signed installer], with its own Node.js, CAD programs and compiled firmware. The plugin itself is eight small text and image files.
+**Runtime and dependencies.** Studio is a separate per-user installation of about [size of the final signed installer], with its own Node.js, CAD programs and compiled firmware. The plugin itself is seven small text and image files.
 
 **Write access.** 39 tools: 27 read only, 12 write. Writes go to Studio's own store or to the export folder the user chose. No tool deletes a project, takes a command, uploads firmware or reaches the internet.
 

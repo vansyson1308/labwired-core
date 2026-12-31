@@ -10,9 +10,9 @@ Sources: [pre-submission checklist](https://claude.com/docs/plugins/pre-submissi
 | `claude plugin validate --profile directory --strict` | Met | 2.1.358, exit 0, no errors, no warnings, no directory findings |
 | README of at least 40 words, licence file | Met | English and Vietnamese README, MIT |
 | Icon | Met, **not asked for** | 512 × 512 PNG, about 16 KB. Neither page names an icon |
-| At most 512 files in the plugin folder, each under 256 KiB unless it is an image or a font | Met | 8 files |
+| At most 512 files in the plugin folder, each under 256 KiB unless it is an image or a font | Met | 7 files. The eighth file, `claude/.claude-plugin/marketplace.json`, sits outside the plugin folder and is only a catalogue for local tests |
 | Repository under 50 MiB as an archive and under 10,000 files | **Not met by the development repository** | 122.8 MB and 23,153 files. The owner needs a small public repository that holds only the plugin |
-| No symlinks, `..`, LFS, system files, credentials | Met | 8 plain files |
+| No symlinks, `..`, LFS, system files, credentials | Met | 7 plain files |
 | No binaries, no scripts, no downloaded package, no unpinned launcher | Met | No executable content at all |
 | Server command not run through a shell, npm, npx or uvx | Met | One program name and two fixed arguments |
 | Command paths written in full from `${CLAUDE_PLUGIN_ROOT}` | **Open question** | Our command is a program on Path, not a path. Neither the checklist nor the policy says whether a separately installed program is allowed, and the local validator does not object. A reviewer may hold it; see [launcher](launcher.en.md) |

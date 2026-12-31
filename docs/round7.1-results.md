@@ -57,7 +57,7 @@ Hai chỗ Windows không đọc được đường dẫn có dấu mà cũng kh�
 
 ## PowerShell bị khóa và Claude Desktop
 
-Máy của chủ dự án có `__PSLockdownPolicy = 4`, nên PowerShell chạy `ConstrainedLanguage` và bộ cài cũ dừng ở dòng đặt TLS. Bộ cài nay chỉ dùng lệnh mà chế độ đó cho phép, và Doctor nói ra khóa. Nó không gỡ biến, không đổi chế độ. Phép thử đặt đúng biến đó ở cấp máy ảo; đó không phải chính sách App Control thật.
+Trên máy có `__PSLockdownPolicy = 4`, PowerShell chạy `ConstrainedLanguage` và bộ cài cũ dừng ở dòng đặt TLS. Bộ cài nay chỉ dùng lệnh mà chế độ đó cho phép, và Doctor nói ra khóa. Nó không gỡ biến, không đổi chế độ. Phép thử đặt đúng biến đó ở cấp máy ảo; đó không phải chính sách App Control thật.
 
 Claude Desktop không có lệnh thêm MCP, nên bộ cài sửa đúng hai mục trong `claude_desktop_config.json`, sau khi sao lưu. Những điều đo được trên Windows Server 2025:
 

@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE)]
 import cham  # noqa: E402
 import cham_truc  # noqa: E402
+import de_bai  # noqa: E402
 import ghim  # noqa: E402
 import pham_vi  # noqa: E402
 import kiem_duong as kd  # noqa: E402
@@ -35,6 +36,14 @@ DOI = {"xy_max": "xyMax", "xy_rms": "xyRms", "z_theo_lich": "zMax", "z_ve": "zDr
 #: Kết quả chốt trước cho bài chuẩn: (số bước, lỗi chèn, nguồn) -> các dòng phải trượt; rỗng là phải đạt.
 PHAI_CO = {(3200, None, "firmware_simulated"): set(), (800, None, "firmware_simulated"): {"xy_max"}, (3200, None, "schedule"): {"z_theo_lich"}}
 TICH_HOP = "hsa.path-integration/v3"
+
+
+def thieu_bai(bai):
+    """So với bộ đề sinh lại từ seed: mọi đề không làm được phải bị từ chối, mọi đề làm được phải có hồ sơ. @returns [tên]"""
+    v = de_bai.bien_the(bai["seed"])
+    can = [f"từ chối {k['de']['ten']}" for k in v["khong_the"]] + ["hồ sơ chuan", "hồ sơ chuan-r2"] + [f"hồ sơ bien-the-{i}" for i in range(1, len(v["lam_duoc"]) + 1)]
+    co = [f"từ chối {t['ten']}" for t in bai["tu_choi"]] + [f"hồ sơ {b['ten']}" for b in bai["bai"]]
+    return [x for x in can if co.count(x) != 1]
 
 
 def tu_choi(t):
@@ -298,6 +307,8 @@ def main(argv):
         ra["viec"].append({"ten": ten, "trang_thai": tt, "vi_sao": loi or sao, **(them or {})})
         print(f"{'đúng' if tt == P else 'SAI ' if tt == F else 'CHƯA'}  {ten}: {loi or sao}")
 
+    thieu = thieu_bai(bai)
+    viec("đủ mọi bài của seed, mỗi bài một lần", f"{len(bai['tu_choi'])} đề bị từ chối, {len(bai['bai'])} hồ sơ", f"thiếu hoặc trùng {', '.join(thieu)}" if thieu else None, chua=bool(thieu))
     for t in bai["tu_choi"]:
         viec(f"từ chối {t['ten']}", f"{t['cad']['code']}, đúng đoạn {t['doan']}", tu_choi(t))
     pha = json.loads((noi / bai["lech_pha"]["cad"]).read_text(encoding="utf-8"))

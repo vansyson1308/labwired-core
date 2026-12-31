@@ -1,6 +1,6 @@
 # CONNECT-05: một bản duy nhất cho Windows và người xét duyệt
 
-Nhánh `feature/connect-05-owner-rc`, tách từ `f3dda0becd2541f7bd7792871393263e00452074`. **Chỉ có ở máy dựng và trong bundle: chưa push, chưa PR, chưa chạy CI.** Kết quả đo: [KET-QUA-05](KET-QUA-05.md).
+Nhánh `feature/connect-05-owner-rc`, tách từ `f3dda0becd2541f7bd7792871393263e00452074`. Lúc viết trang này nhánh chưa push và chưa chạy CI; sau đó nhánh đã lên GitHub ở `6725e750f4caa846a42c2e4af3f0586c5c579a77`. Kết quả đo: [KET-QUA-05](KET-QUA-05.md).
 
 ## Vòng này đổi gì
 

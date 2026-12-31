@@ -30,5 +30,6 @@ test('mọi liên kết và neo trong tài liệu của fork đều có thật',
 });
 test('tài liệu dùng hằng ngày không chỉ người đọc tới nhánh của vòng cũ', () => {
   for (const doc of ['PERSONAL-SETUP.md', ...DOCS.slice(1, 9)]) assert.doesNotMatch(readFileSync(join(root, doc), 'utf8'), /claude\/hardware-studio-r(?!11)/, doc);
-  assert.match(fork(readFileSync(join(root, 'README.md'), 'utf8')), /claude\/hardware-studio-r11/);
+  // Trang chủ đúng ở mọi nhánh: không nói main có hay không có ứng dụng, và không gửi ai tới một nhánh cũ.
+  assert.doesNotMatch(fork(readFileSync(join(root, 'README.md'), 'utf8')), /`main` \*\*chưa có\*\*|claude\/hardware-studio-r\d/);
 });

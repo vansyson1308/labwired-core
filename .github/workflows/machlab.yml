@@ -104,6 +104,9 @@ jobs:
       - name: "npm run engine (dịch WebAssembly từ mã nguồn)"
         run: npm run engine 2>&1 | tee "$RUNNER_TEMP/machlab/engine.txt"
 
+      - name: "Engine dựng sẵn trong git phải đúng từng byte bản vừa dịch"
+        run: node tools/engine-dung-san.mjs so
+
       - name: npm run build
         run: |
           npm run build 2>&1 | tee "$RUNNER_TEMP/machlab/build.txt"

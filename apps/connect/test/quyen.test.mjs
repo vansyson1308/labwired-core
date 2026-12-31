@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { inventory, unseen } from '../phat-hanh/quyen.mjs';
+import { avrMissing, inventory, unseen } from '../phat-hanh/quyen.mjs';
 
 const put = (root, name, text = 'x') => { const f = join(root, name); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); };
 function pack(change = () => {}, components = [{ name: 'zod', version: '4.0.0', purl: 'pkg:npm/zod@4.0.0', licenses: [{ license: { id: 'MIT' } }] }]) {
@@ -24,6 +24,13 @@ test('tệp lạ, phông chữ, ROM, hình chưa khai và thư viện ngoài dan
   assert.match(at('ung-dung/app/lab/esp32/brom_console.bin'), /ROM/);
   assert.match(at('ung-dung/app/lab/logo-hang.png'), /chưa khai nguồn/);
   assert.match(at('ung-dung/app/lab/apps/machlab/mcp/node_modules/la/package.json', '{"name":"la","version":"1.0.0"}'), /không có trong sbom/);
+});
+test('giấy phép avr-libc chép cụt là lỗi, bản trong kho thì đủ', () => {
+  const ours = readFileSync(new URL('../../hardware-demo/package/AVR.txt', import.meta.url), 'utf8');
+  assert.deepEqual(avrMissing(ours), []);
+  assert.deepEqual(pack((root) => put(root, 'ung-dung/LICENSES/avr-firmware.txt', ours)), []);
+  const cut = ours.slice(ours.indexOf('modification, are permitted'));
+  assert.match(pack((root) => put(root, 'ung-dung/LICENSES/avr-firmware.txt', cut)).join('\n'), /bị cụt, thiếu: Portions of avr-libc are Copyright/);
 });
 test('thiếu nguyên văn, giấy phép chưa xem hoặc không khai là lỗi', () => {
   assert.match(pack((root) => rmSync(join(root, 'ung-dung/LICENSES/npm.txt'))).join('\n'), /thiếu nguyên văn/);

@@ -78,6 +78,33 @@ class ThuKiemDuong(unittest.TestCase):
         k = kd.kiem(self.goi, db.CHUAN, self.hoi, nhanh=True)
         self.assertEqual((k["tang"]["dung_ban"]["trang_thai"], k["ket_luan"]), ("BLOCKED", "BLOCKED"))
 
+    def test_trang_thai_la(self):
+        """Bằng chứng ghi NOT_RUN hay để trống thì hồ sơ chưa được chấm; trước đây nó lọt thành PASS."""
+        for st in ("NOT_RUN", None, "pass"):
+            tep = kd.mo(self.goi)
+            p = json.loads(tep["path-proof.json"])
+            p["status"] = st
+            tep["path-proof.json"] = json.dumps(p).encode()
+            kd.bam_lai(tep)
+            z = kd.dong(tep)
+            k = kd.kiem(z, db.CHUAN, self.hoi, moc="c" * 64, goi_sha=kd.sha(z), chi_vo=True)
+            self.assertEqual(k["tang"]["bang_chung"]["trang_thai"], "BLOCKED", st)
+        self.assertEqual([kd.tong(x) for x in (["PASS"], [], ["PASS", "NOT_RUN"], ["PASS", None], ["BLOCKED", "FAIL"])], ["PASS", "BLOCKED", "BLOCKED", "BLOCKED", "FAIL"])
+
+    def test_thieu_step_da_khai(self):
+        """manifest khai hai góc STEP, gói chỉ còn một: góc mất phải được nêu, không được bỏ qua."""
+        tep = kd.mo(self.goi)
+        m = json.loads(tep["manifest.json"])
+        mat = m["poses"][1]["file"]
+        del tep[mat]
+        m["files"] = [f for f in m["files"] if f["path"] != mat]
+        tep["manifest.json"] = json.dumps(m).encode()
+        kd.bam_lai(tep)
+        z = kd.dong(tep)
+        k = kd.kiem(z, db.CHUAN, self.hoi, moc="c" * 64, goi_sha=kd.sha(z), nhanh=True)
+        self.assertEqual((k["tang"]["step_tu_the"]["trang_thai"], k["ket_luan"]), ("FAIL", "FAIL"))
+        self.assertIn(mat, k["tang"]["step_tu_the"]["vi_sao"])
+
     def test_pha(self):
         k = kd.pha(self.goi, db.CHUAN, self.hoi, self.cu)
         self.assertEqual([h["cach"] for h in k["hang"] if not h["bi_bat"]], [])
