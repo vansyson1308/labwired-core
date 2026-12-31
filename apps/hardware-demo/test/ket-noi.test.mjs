@@ -74,7 +74,7 @@ function bench() {
   const calls = {
     lab_list_presets: () => ({ presets: [{ id: 'p4060', onBelow: 40, offAtOrAbove: 60 }] }),
     lab_export_trace: ({ samples }) => ({ trace: { samples, outputs: outputsOf(samples), engineSha256: 'e', elfSha256: 'f' }, sha256: `s-${samples.join('-')}` }),
-    lab_verify_trace: () => ({ ok: true }),
+    lab_verify_trace: () => ({ ok: true, status: kho.verify ?? 'match', message: 'Khớp khi chạy lại, dù tệp ghi phiên bản engine hoặc bo khác' }),
     cad_create_lightdock: ({ name }) => { const id = `d-${Object.keys(kho.docks).length + 1}`; kho.docks[id] = { project: id, name, version: 1, contentHash: 'h1', draft: { spec: { shell: { width: 80, depth: 50 } } }, recentChanges: [{ by: 'studio', version: 1 }] }; return structuredClone(kho.docks[id]); },
     cad_open: ({ project }) => { if (!kho.docks[project]) throw Object.assign(new Error('không có'), { code: 'refused' }); return structuredClone(kho.docks[project]); },
     cad_light_frame: ({ project, trace, sample }) => { const t = kho.traces.find((x) => x.id === trace); return { contentHash: kho.docks[project].contentHash, sensor: { reading: t.samples[sample - 1] }, led: { on: Boolean((kho.leds ?? t.outputs)[sample - 1]) }, images: ['ảnh'] }; },
@@ -106,6 +106,11 @@ describe('bản nháp thử', () => {
   const run = async (work) => { const b = bench(); await b.open(); try { await work(b, new Trial({ workshop: b.workshop, studio: b.studio, build: 'bản 1' })); } finally { b.close(); } };
   test('phải đồng ý trước; không đồng ý thì không tạo gì', () => run(async (b, trial) => {
     await assert.rejects(trial.act({ client: 'codex', action: 'start' }), /đồng ý/);
+    assert.deepEqual(b.kho.docks, {});
+  }));
+  test('tín hiệu ghi engine khác engine vừa chạy thì dừng, chưa tạo gì, dù đèn khớp', () => run(async (b, trial) => {
+    b.kho.verify = 'other-engine';
+    await assert.rejects(trial.act({ client: 'codex', action: 'start', agree: true }), /engine/);
     assert.deepEqual(b.kho.docks, {});
   }));
   test('trọn một lần: chờ, thấy đổi, thấy tín hiệu, đối chiếu đủ mẫu', () => run(async (b, trial) => {

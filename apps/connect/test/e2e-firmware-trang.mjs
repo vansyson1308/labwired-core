@@ -47,6 +47,7 @@ try {
   assert.ok(elf, 'Mã ELF trong trace không phải của tệp nào trong bản đã cài');
   assert.equal(readFileSync(join(elves, elf)).subarray(0, 4).toString('latin1'), '\x7fELF');
   assert.equal(file.trace.engineSha256, sha256(readFileSync(join(kit, 'engine/labwired_wasm_bg.wasm'))));
+  assert.equal((await session.call('lab_verify_trace', { trace: file.trace })).status, 'match');
   // Cùng dãy mức, firmware khác thì đèn khác. Bảng số ghi sẵn không làm được điều này.
   const other = presets.find((x) => x.onBelow === 15 && x.offAtOrAbove === 50);
   const changed = await session.call('lab_export_trace', { preset: other.id, samples: SAMPLES });

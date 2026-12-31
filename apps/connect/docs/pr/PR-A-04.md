@@ -32,7 +32,7 @@ Runtime pins: Mạch Lab `f76a1389758ae2e17c192ec6f69406940008bb30`, CAD3D `de5f
 
 ## Known problems
 
-- A tool call cancelled in its first milliseconds can leave a draft in CAD3D `de5f00f5` although the call reports "cancelled". CONNECT-05 stops the connection script from saying that nothing changed; the fix in the CAD server has its own commit there.
+- A tool call cancelled in its first milliseconds can leave a draft in CAD3D `de5f00f5` although the call reports "cancelled". CONNECT-05 stops the connection script from saying that nothing changed; the fix in the CAD server is CAD3D `434e8225242078968154bdcf076fdc466168b58c`, pinned from CONNECT-05 on and not yet on GitHub.
 - Direct entries written before CONNECT-04 still work and still show folder paths until the user connects again.
 - Files are unsigned.
 

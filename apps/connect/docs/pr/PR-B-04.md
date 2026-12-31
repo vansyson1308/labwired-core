@@ -25,7 +25,7 @@ Measured with `review4` at `75a2e85a…`, on packages built by the Mạch Lab si
 
 ## Known problems
 
-- In `de5f00f5`, a write that is cancelled very early can still finish and leave a draft. Being fixed on the CAD side for CONNECT-05, in a commit of its own.
+- In `de5f00f5`, a write that is cancelled very early can still finish and leave a draft. Fixed on the CAD side for CONNECT-05 in a commit of its own, `434e8225242078968154bdcf076fdc466168b58c`, which is not part of this pull request.
 - N8: `HISTORICAL / NOT_RETESTED`. Clearance and freedom to move do not show by themselves that parts are connected well enough to transmit force.
 
 ## Review checklist

@@ -58,13 +58,21 @@ A03 tách do agent CAD đề ra và chấm bằng bộ đọc riêng, không dù
 
 ## Hủy lệnh: ai nói gì
 
-Runtime `de5f00f595e10316ffdb23b2a177d6b7601e3614` có lỗi: hủy một lệnh ghi dài trong vài chục mili giây đầu thì máy chủ báo đã hủy nhưng bản nháp vẫn xuất hiện. Có hai lớp sửa, đo riêng:
+Runtime cũ `de5f00f595e10316ffdb23b2a177d6b7601e3614` có lỗi: hủy một lệnh ghi dài trong vài chục mili giây đầu thì máy chủ báo đã hủy nhưng bản nháp vẫn xuất hiện. Có hai lớp sửa, đo riêng:
 
+- **Runtime CAD**, ở cad3d: `434e8225242078968154bdcf076fdc466168b58c`, một commit riêng, 18 tệp, không đổi danh sách công cụ, schema hay phụ thuộc. Nhận qua bundle của agent CAD, đã so mã và đọc trước khi ghim; chưa có trên GitHub. Bàn làm việc biết lệnh trước khi nhận nội dung, và mỗi lần ghi chỉ được chốt một lần: hủy tới trước lúc chốt thì không gì được ghi, tới sau thì thay đổi ở lại và máy chủ ghi lại điều đó vào nhật ký.
 - **Cửa nối**, ở đây: thấy hủy, đứt kết nối hay quá hạn trong lúc một lệnh ghi còn dở thì nói chưa rõ, nhắc đọc danh sách dự án trước, và không gọi lại. Trả lời tới muộn thì nói đã ghi.
-- **Runtime CAD**, ở cad3d: một commit riêng của agent CAD. SHA đó, nếu đã nhận, đứng ở [release.json](../release.json); SHA của bộ kiểm không bao giờ đứng ở đó.
+
+Commit cha của `434e8225` là `75a2e85a…`, commit bộ kiểm. Khác biệt mã chương trình so với `de5f00f5` chỉ nằm ở chính commit sửa; các commit ở giữa là bộ kiểm và tài liệu. Vì vậy bản ghim là commit sửa, không phải commit bộ kiểm.
 
 Phép đo: `node test/e2e-huy.mjs GÓI RA`, thêm `--runtime-da-sua` khi runtime đã có bản sửa; khi đó một bản nháp ra đời dù lệnh hủy tới trước lúc ghi là FAIL. Bản nháp đã ghi xong trước lệnh hủy thì ở lại, theo hợp đồng của agent CAD, và phải có dòng tương ứng trong nhật ký của máy chủ.
 
 Im lặng sau khi hủy **không** có nghĩa là chưa ghi, kể cả với runtime đã sửa: theo giao thức, máy chủ không trả lời một lệnh đã hủy. Vì vậy cửa nối vẫn nói "chưa rõ" và chỉ cách đọc lại.
 
+Một lệnh quá `--time-limit` trả một trong hai mã: `timeout` là chưa ghi gì; `unsure` là đã ghi hoặc có thể đã ghi, phải đọc lại.
+
 Khi đóng, cửa nối chờ máy chủ tới 8 giây để ghi xong việc dở. Trước đây là 3 giây, ngắn hơn thời gian `cad3d-mcp` có thể cần.
+
+## Kiểm trace: `ok` chưa đủ
+
+`lab_verify_trace` trả `ok: true` cả khi `status` là `other-engine`: đèn khớp, nhưng tệp ghi engine hoặc bo khác. Trong ứng dụng, tín hiệu vừa tạo giờ phải ra đúng `match` mới đi tiếp; trước đây hai chỗ chỉ xét `ok`. Tệp đưa từ ngoài vẫn được xem, kèm đúng trạng thái của nó.
