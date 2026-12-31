@@ -26,14 +26,14 @@ const page = (title, body) => `<!doctype html><html lang="vi"><meta charset="utf
 ${body}</html>
 `;
 
-const KINDS = { digit: 'Hồ sơ chữ số', lightdock: 'Hồ sơ vỏ đèn', plate: 'Hồ sơ tấm' };
+const KINDS = { digit: 'Hồ sơ chữ số', lightdock: 'Hồ sơ vỏ đèn', plate: 'Hồ sơ tấm', parametric: 'Hồ sơ mô hình tham số' };
 /** Báo cáo kiểm một ZIP: từng mức xác nhận đứng riêng. */
 export function packageReport(r) {
   const facts = [['Tên và mốc ghi trong gói', `${r.name ?? 'không rõ'}, ${r.revision ?? 'không rõ'}`], ['SHA-256 của ZIP', r.packageSha256], ['Mã nội dung', r.contentHash ?? 'không rõ'], ['Xuất lúc, theo gói', r.exportedAt ?? 'không rõ'], ['Kiểm lúc', r.at]];
   return page(`Kiểm ${KINDS[r.kind].toLowerCase()}`, `<p><b>Kết quả: ${esc(verdict(r)[1])}.</b></p>
 <table>${levels(r).map(([k, tone, text]) => `<tr class="${tone}"><th>${esc(k)}<td>${esc(text)}</tr>`).join('')}</table>
 <h2>Gói</h2><table>${facts.map(([k, v]) => `<tr><th>${esc(k)}<td>${esc(v)}</tr>`).join('')}</table>
-<h2>Nguyên văn plate-studio verify</h2><pre>${esc([r.say, r.traceSay].filter(Boolean).join('\n\n'))}</pre>
+<h2>plate-studio verify nói</h2><pre>${esc([r.say, r.traceSay].filter(Boolean).join('\n\n'))}</pre>
 <p class="note">Gói không có chữ ký: phép kiểm nói các phần trong gói khớp nhau, không nói ai làm ra gói.</p>`);
 }
 

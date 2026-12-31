@@ -5,9 +5,12 @@
 // lấy từ mẫu đó của trace không (plate-studio verify GÓI.zip TRACE.json), và cơ cấu thật, thứ
 // chưa ai kiểm. Thiếu trace là "chưa đối chiếu", không phải đạt. Trace luôn là đúng từng byte
 // gốc, nhận ra bằng SHA-256 mà gói ghi; tệp có mã khác thì không bao giờ được gắn vào gói.
+//
+// Không tin câu chữ của verifier, và không tin một mã thoát 0 đứng một mình: lần đạt nào cũng đi kèm
+// một lần đối chứng, cho nó đúng tệp đó sai một byte. Nó nhận cả tệp sai thì nó không hề kiểm.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { Problem } from './problem.mjs';
@@ -16,7 +19,9 @@ export const MAX_PACKAGE = 32 * 1024 * 1024;
 export const MAX_TRACE = 64 * 1024;
 const MOST = 200; // số gói nhớ kết quả
 const HASH = /^[0-9a-f]{64}$/;
-const KINDS = { 'morph-one/package': 'digit', 'lightdock/package': 'lightdock', 'plate-studio/package': 'plate' };
+const KINDS = { 'morph-one/package': 'digit', 'lightdock/package': 'lightdock', 'plate-studio/package': 'plate', 'cad3d-parametric/package': 'parametric' };
+/** Câu trả lời có cấu trúc của `plate-studio verify GÓI [TRACE] --json`. Bản cũ chưa có thì đọc mã thoát như trước. */
+const ANSWER = 'cad3d.verify/v1';
 const SCHEMA = 'hardware-studio.evidence';
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const bad = (say) => { throw new Problem('input', say); };
@@ -48,7 +53,7 @@ export function readManifest(zip) {
 export function readPackage(zip) {
   const m = readManifest(zip);
   const kind = KINDS[m.format];
-  if (!kind) bad('ZIP này không phải hồ sơ tấm, vỏ đèn hay chữ số của CAD3D.');
+  if (!kind) bad('ZIP này không phải hồ sơ tấm, vỏ đèn, chữ số hay mô hình tham số của CAD3D.');
   const r = kind === 'plate' ? m.revision : { id: m.revision, contentHash: m.contentHash };
   const text = (v, most = 120) => (typeof v === 'string' ? v.slice(0, most) : null);
   const of = m.stand?.of;
@@ -77,6 +82,7 @@ export function levels(r) {
     none: ['', () => 'Tư thế do người xuất chọn theo mặt nạ, không lấy từ trace nào.'],
     unsupported: ['', () => 'Chưa hỗ trợ. Gói vỏ đèn chỉ có hình học, không ghi trace nào, nên không nói gì về đèn sáng hay tắt.'],
     plate: ['', () => 'Không áp dụng cho tấm.'],
+    still: ['', () => 'Không áp dụng. Mô hình tham số là cụm tĩnh, gói không ghi tín hiệu hay trace nào.'],
     unchecked: ['', () => 'Chưa xét, vì hình học của gói không đạt.'],
   }[r.traceStatus];
   rows.push(['Trace', trace[0], trace[1]()]);
@@ -85,11 +91,41 @@ export function levels(r) {
   rows.push(['Cơ cấu thật', 'notice', 'Chưa kiểm: không có truyền động, lực, thời gian lật, dung sai hay bo thật.']);
   return rows;
 }
+/**
+ * Kết luận theo đúng chữ của `cad3d.evidence-check` v1 (apps/cad3d-mcp/scenario/evidence.mjs của CAD3D),
+ * để hai bên nói cùng một điều về cùng một gói. Suy ra lúc đọc, nên kết quả cũ trên đĩa vẫn dùng được.
+ */
+export function conclude(r) {
+  const traceState = { match: 'verified', mismatch: 'refused', missing: 'missing', none: 'none-named', unsupported: 'not-supported', plate: 'not-supported', still: 'not-supported', unchecked: 'not-checked' }[r.traceStatus] ?? 'not-checked';
+  const geometryVerified = r.geometryVerified === true;
+  const traceVerified = { verified: true, refused: false }[traceState] ?? null;
+  const open = !['verified', 'none-named', 'not-supported'].includes(traceState);
+  return {
+    verdict: !geometryVerified || traceVerified === false ? 'FAIL' : open ? 'INCOMPLETE' : 'PASS',
+    geometryVerified, traceVerified, traceState, notChecked: ['mechanism', 'observed-faces', 'author'],
+  };
+}
 /** Một câu cho danh sách. */
 export const verdict = (r) => (!r.geometryVerified ? ['bad', 'gói không đạt'] : {
   match: ['good', 'hình học đạt, trace khớp'], mismatch: ['bad', 'hình học đạt, trace KHÔNG khớp'], missing: ['notice', 'hình học đạt, chưa đối chiếu trace'],
-  none: ['good', 'hình học đạt, không lấy từ trace'], unsupported: ['good', 'hình học đạt, tín hiệu đèn không nằm trong gói'], plate: ['good', 'hình học đạt'],
+  none: ['good', 'hình học đạt, không lấy từ trace'], unsupported: ['', 'hình học đạt, tín hiệu đèn chưa hỗ trợ đối chiếu'], plate: ['good', 'hình học đạt'], still: ['good', 'hình học danh nghĩa của cụm tĩnh đạt'],
 }[r.traceStatus]);
+
+/**
+ * Một câu trả lời cad3d.verify/v1, hoặc null nếu không phải thế. Lệch mã thoát, lệch tệp hay thiếu
+ * trường thì cũng là null: không nhặt phần nghe có vẻ đạt. `shas` là mã của gói, rồi của trace nếu có.
+ */
+export function readAnswer(stdout, code, [pack, trace = null]) {
+  let j;
+  try { j = JSON.parse(stdout); } catch { return null; }
+  if (j?.schema !== ANSWER || j.exitCode !== code || typeof j.geometryVerified !== 'boolean' || j.package?.sha256 !== pack || (j.trace?.sha256 ?? null) !== trace || !Array.isArray(j.problems)) return null;
+  const right = { PASS: 0, FAIL: 1, INCOMPLETE: 3 }[j.verdict] === code;
+  if (!right) return null;
+  const ok = j.geometryVerified && (trace === null || j.traceVerified === true);
+  const says = j.problems.map((p) => `${p.file && !p.message.startsWith(`${p.file}:`) ? `${p.file}: ` : ''}${p.message} [${p.code}]`).join('\n').slice(0, 600);
+  const step = Array.isArray(j.holds?.stepReadBack) ? ` Đọc lại ${j.holds.stepReadBack.length} khối STEP.` : '';
+  return { ok, say: says || `${j.verdict}: hình học ${j.geometryVerified ? 'đạt' : 'không đạt'}, trace ${j.traceState}.${step}`, answer: { verdict: j.verdict, geometryVerified: j.geometryVerified, traceVerified: j.traceVerified ?? null, traceState: j.traceState } };
+}
 
 export class Evidence {
   /**
@@ -137,8 +173,34 @@ export class Evidence {
     writeFileSync(file, bytes, { flag: 'wx' });
   }
 
+  /** `file` đạt, và verifier từ chối chính `spoiled` khi nó sai một byte. `args` dựng lệnh từ tệp đó. */
+  async #held(file, spoiled, args = (x) => [x]) {
+    const wrong = `${file}.doi-chung`;
+    writeFileSync(wrong, spoiled);
+    const [real, control] = await Promise.all([this.#verify(...args(file)), this.#verify(...args(wrong))]).finally(() => { try { rmSync(wrong); } catch { /* nằm trong thư mục phiên, để lại cũng không hại */ } });
+    if (real.ok && control.ok) throw new Problem('verifier', 'plate-studio đi kèm nhận cả tệp đã sửa một byte, tức là nó không kiểm. Gói chưa được kiểm.');
+    return real;
+  }
+
+  /**
+   * Hỏi verifier. Bản mới trả JSON: đi theo trường của nó, và nó phải nói về đúng tệp vừa đưa, đúng mã
+   * thoát của nó. Bản cũ không biết `--json`: đọc mã thoát, vẫn có lần đối chứng ở trên.
+   */
+  async #verify(...files) {
+    if (this.structured !== false) {
+      const { code, stdout } = await new Promise((done) => {
+        execFile(this.verifier, ['verify', ...files, '--json'], { timeout: 120000, windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 24 }, (error, out) => done({ code: error ? error.killed ? null : error.code : 0, stdout: out }));
+      });
+      const said = readAnswer(stdout, code, files.map((f) => sha256(readFileSync(f))));
+      if (said) { this.structured = true; return said; }
+      if (this.structured) throw new Problem('verifier', 'plate-studio không trả kết quả có cấu trúc như lần trước, hoặc nói về tệp khác. Gói chưa được kiểm.');
+      this.structured = false;
+    }
+    return this.#plain(...files);
+  }
+
   /** @returns {Promise<{ok: boolean, say: string}>} Không chạy được verifier thì ném lỗi, không coi là gói hỏng. */
-  #verify(...files) {
+  #plain(...files) {
     return new Promise((done, failed) => {
       execFile(this.verifier, ['verify', ...files], { timeout: 120000, windowsHide: true, encoding: 'utf8' }, (error, stdout, stderr) => {
         if (!error) done({ ok: true, say: stdout.trim() });
@@ -166,23 +228,28 @@ export class Evidence {
     mkdirSync(join(this.home, 'ho-so-kiem'), { recursive: true });
     const file = this.#zip(packageSha256);
     writeFileSync(file, zip);
-    const shape = await this.#verify(file);
+    const bent = Buffer.from(zip);
+    bent[bent.length >> 1] ^= 1;
+    const shape = await this.#held(file, bent);
     const r = { packageSha256, ...said, ...await find(said, packageSha256), geometryVerified: shape.ok, traceVerified: null, traceStatus: null, say: shape.say, traceSay: null, firmware: null, at: new Date().toISOString() };
+    let told = shape.answer;
     const bytes = want ? given ?? this.trace(want) : null;
     if (!shape.ok) r.traceStatus = 'unchecked';
-    else if (said.kind !== 'digit') r.traceStatus = said.kind === 'plate' ? 'plate' : 'unsupported';
+    else if (said.kind !== 'digit') r.traceStatus = { plate: 'plate', parametric: 'still' }[said.kind] ?? 'unsupported';
     else if (!want) r.traceStatus = 'none';
     else if (!bytes) r.traceStatus = 'missing';
     else {
       const trace = join(this.home, 'ho-so-kiem', `${want}.json`);
       writeFileSync(trace, bytes);
-      const held = await this.#verify(file, trace);
-      // Verifier cũ bỏ qua tham số thứ hai rồi báo đạt. Chỉ tin khi chính nó nói đã đối chiếu.
-      if (held.ok && !held.say.includes('Khớp tệp trace đi kèm')) throw new Problem('verifier', 'plate-studio đi kèm chưa biết đối chiếu trace. Gói chưa được kiểm.');
+      const held = await this.#held(trace, Buffer.concat([bytes, Buffer.from('\n')]), (x) => [file, x]);
+      told = held.answer;
       Object.assign(r, { traceVerified: held.ok, traceStatus: held.ok ? 'match' : 'mismatch', ...(held.ok ? { say: held.say } : { traceSay: held.say }) });
       r.firmware = await replay(JSON.parse(bytes.toString('utf8')));
       if (r.firmware) r.firmware = { ok: r.firmware.ok === true, status: r.firmware.status, message: String(r.firmware.message).slice(0, 300) };
     }
+    // Hai bên suy kết luận riêng; khác nhau thì không bên nào được coi là đúng.
+    const mine = conclude(r);
+    if (told && Object.keys(told).some((k) => told[k] !== mine[k])) throw new Problem('verifier', `CAD3D kết luận ${told.verdict}/${told.traceState}, ứng dụng suy ra ${mine.verdict}/${mine.traceState}. Gói chưa được coi là đã kiểm.`);
     this.#keep(r, r.traceStatus === 'match' ? bytes : null);
     return r;
   }

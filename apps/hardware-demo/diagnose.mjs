@@ -2,7 +2,8 @@
 // Kiểm tra bản đang chạy. Màn hình, Doctor và Verify cùng dùng tệp này nên không nói khác nhau.
 //
 // Hai mã SHA lấy từ biên nhận mà bộ cài ghi lúc dựng xong, tìm theo mã của SHA256SUMS trong đúng
-// thư mục đang chạy; không hỏi git, không đọc checkout nào. Không có biên nhận thì "chưa xác định".
+// thư mục đang chạy; không hỏi git, không đọc checkout nào. Không có biên nhận thì "chưa xác định",
+// và lời của gói trong release-manifest.json đứng ở dòng riêng, không được nâng thành đã đối chiếu.
 // Báo cáo chỉ ghép từ mã băm, ngày giờ và chữ cố định trong tệp này. Đường dẫn, tên người dùng,
 // tên dự án, tên client tự khai và câu lỗi nguyên văn không bao giờ đi vào đó.
 import { execFile } from 'node:child_process';
@@ -22,18 +23,22 @@ const SAMPLE = join(import.meta.dirname, 'ho-so-mau');
 const SHA = /^[0-9a-f]{40}$/;
 const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
 
-/** Bản cài ở `root`: hai mã commit theo biên nhận, và nói rõ biết điều đó từ đâu. */
+/**
+ * Bản cài ở `root`. `lab` và `cad` chỉ có khi biên nhận của bộ cài nói đúng về thư mục này. `declared`
+ * là lời của chính gói trong release-manifest.json, ai sửa gói cũng sửa được: luôn đứng riêng.
+ */
 export function installed(root = packageRoot, home = installHome()) {
-  const none = { version: null, lab: null, cad: null, build: null, from: root ? 'none' : 'source' };
+  const none = { version: null, lab: null, cad: null, build: null, declared: null, from: root ? 'none' : 'source' };
   const m = root && read(join(root, 'release-manifest.json'));
   if (!m) return none;
   let build = null;
   try { build = createHash('sha256').update(readFileSync(join(root, 'SHA256SUMS'))).digest('hex'); } catch { /* thiếu tệp: không biết */ }
   const version = /^[\w.-]{1,30}$/.test(m.version ?? '') ? m.version : null;
+  const declared = SHA.test(m.labwired?.sha) && SHA.test(m.cad3d?.sha) ? { lab: m.labwired.sha, cad: m.cad3d.sha } : null;
   const receipt = read(join(home, 'ca-nhan.json'))?.receipts?.[build];
-  if (!receipt) return { ...none, version, build };
+  if (!receipt) return { ...none, version, build, declared };
   const same = SHA.test(receipt.lab) && SHA.test(receipt.cad) && receipt.lab === m.labwired?.sha && receipt.cad === m.cad3d?.sha;
-  return same ? { version, lab: receipt.lab, cad: receipt.cad, build, from: 'receipt', at: receipt.at } : { ...none, version, build, from: 'conflict' };
+  return same ? { version, lab: receipt.lab, cad: receipt.cad, build, declared, from: 'receipt', at: receipt.at } : { ...none, version, build, declared, from: 'conflict', receipt: SHA.test(receipt.lab) && SHA.test(receipt.cad) ? { lab: receipt.lab, cad: receipt.cad } : null };
 }
 
 /** Client nối lần gần nhất bằng bộ cài. Biên nhận cũ không ghi lần nào gần hơn: chỉ nhận khi có đúng một. */
@@ -87,10 +92,10 @@ export async function traceCheck(verifier, folder) {
     writeFileSync(zip, pack(readdirSync(join(SAMPLE, 'goi')).map((name) => [name, readFileSync(join(SAMPLE, 'goi', name))])));
     writeFileSync(wrong, Buffer.concat([readFileSync(trace), Buffer.from('\n')]));
     const run = (file) => new Promise((done, failed) => {
-      execFile(verifier, ['verify', zip, file], { timeout: 60000, windowsHide: true, encoding: 'utf8' }, (error, stdout) => (error && typeof error.code !== 'number' ? failed(error) : done({ code: error?.code ?? 0, stdout })));
+      execFile(verifier, ['verify', zip, file], { timeout: 60000, windowsHide: true, encoding: 'utf8' }, (error) => (error && typeof error.code !== 'number' ? failed(error) : done(error?.code ?? 0)));
     });
     const [good, bad] = await Promise.all([run(trace), run(wrong)]);
-    return good.code === 0 && good.stdout.includes('Khớp tệp trace đi kèm') && bad.code !== 0 ? 'yes' : 'no';
+    return good === 0 && bad !== 0 ? 'yes' : 'no';
   } catch { return 'unknown'; }
 }
 
@@ -123,7 +128,7 @@ const WHERE = {
 };
 const CODE = {
   lost: 'mất tiến trình', error: 'lỗi khi chạy', missing: 'thiếu tệp', disk: 'không ghi được xuống đĩa', verifier: 'không chạy được plate-studio verify', gone: 'không còn tệp', altered: 'tệp đã đổi', outdated: 'thiếu khả năng', test: 'có bước không đạt', crash: 'lỗi chưa lường trước',
-  approval_required: 'chưa được duyệt', stale_approval: 'duyệt đã cũ', conflict: 'có người vừa sửa',
+  approval_required: 'chưa được duyệt', stale_approval: 'duyệt đã cũ', conflict: 'có người vừa sửa', restarted: 'chủ kho vừa mở lại', 'other-store': 'cổng CAD3D thuộc kho khác',
 };
 const word = (map, key) => (Object.hasOwn(map, key) ? map[key] : 'loại khác');
 const at = (time) => (Number.isNaN(Date.parse(time)) ? 'không rõ lúc nào' : `${new Date(time).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
@@ -139,6 +144,12 @@ export function rows(d) {
   const from = {
     receipt: 'Biên nhận của bộ cài cho đúng thư mục đang chạy, khớp release-manifest.json', none: 'Không có biên nhận nào của bộ cài cho thư mục đang chạy', conflict: 'Biên nhận và release-manifest.json nói khác nhau', source: 'Chạy từ mã nguồn, không phải bản cài',
   }[d.from];
+  const pair = (p) => `labwired-core ${p.lab}, cad3d ${p.cad}`;
+  const declared = !d.declared ? ['', UNKNOWN] : {
+    receipt: ['good', 'Trùng với biên nhận'],
+    none: ['', `${pair(d.declared)}. Đây là lời của chính gói, chưa đối chiếu với biên nhận nào`],
+    conflict: ['bad', `MÂU THUẪN. Gói khai ${pair(d.declared)}. Biên nhận ghi ${d.receipt ? pair(d.receipt) : 'mã không đọc được'}. Chưa kết luận bên nào đúng`],
+  }[d.from] ?? ['', UNKNOWN];
   const part = (k) => ({ ready: 'sẵn sàng', starting: 'đang mở', waiting: 'đang chờ' }[d.parts?.[k]] ?? (d.parts?.[k] ? 'không chạy' : UNKNOWN));
   const both = d.parts?.lab === 'ready' && d.parts?.store === 'ready';
   const client = CLIENT[d.way];
@@ -153,6 +164,7 @@ export function rows(d) {
     ['labwired-core', '', d.lab ?? UNKNOWN],
     ['cad3d', '', d.cad ?? UNKNOWN],
     ['Biết hai mã từ đâu', d.from === 'receipt' ? 'good' : d.from === 'source' ? '' : 'bad', from],
+    ['Gói tự khai', ...declared],
     ['Tệp của bản cài', { yes: 'good', no: 'bad' }[d.intact] ?? '', { yes: 'Còn nguyên từng byte', no: 'THIẾU hoặc ĐÃ ĐỔI', checking: 'Đang so' }[d.intact] ?? UNKNOWN],
     ['Đối chiếu trace', { yes: 'good', no: 'bad' }[d.trace] ?? '', { yes: 'Làm được. Đã thử hồ sơ mẫu với đúng trace và với trace sai một byte', no: 'plate-studio của bản này KHÔNG đối chiếu được trace' }[d.trace] ?? 'Chưa thử'],
     ['Client đã chọn', '', client ?? 'Chưa chọn'],

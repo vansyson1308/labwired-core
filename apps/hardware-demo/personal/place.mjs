@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dataHome, installHome } from '../layout.mjs';
+import { RUN_FILE, dataHome, installHome } from '../layout.mjs';
 
 export const windows = process.platform === 'win32';
 export const EXE = windows ? '.exe' : '';
@@ -33,7 +33,8 @@ const system = (name) => join(process.env.SystemRoot, 'System32', name);
 export function copyTree(from, to) {
   mkdirSync(to, { recursive: true });
   let files = 0;
-  for (const item of readdirSync(from, { withFileTypes: true })) {
+  const items = readdirSync(from, { withFileTypes: true }).filter((f) => !RUN_FILE.test(f.name));
+  for (const item of items) {
     const [a, b] = [join(from, item.name), join(to, item.name)];
     if (item.isDirectory()) { files += copyTree(a, b); continue; }
     if (!item.isFile()) throw new Stop(`${a} không phải tệp thường, không chép.`, 'FAIL');
@@ -42,13 +43,13 @@ export function copyTree(from, to) {
     if (!existsSync(b) || statSync(b).size !== statSync(a).size) throw new Stop(`Chép ${a} không đủ. Đĩa có thể đã đầy.`, 'FAIL');
     files += 1;
   }
-  if (readdirSync(to).length !== readdirSync(from).length) throw new Stop(`Chép ${from} không đủ tệp.`, 'FAIL');
+  if (readdirSync(to).length !== items.length) throw new Stop(`Chép ${from} không đủ tệp.`, 'FAIL');
   return files;
 }
 
-/** Hai kho CAD cùng tệp, cùng byte. Ba tệp phiên của bàn làm việc, mới mỗi lần mở, không tính. */
+/** Hai kho CAD cùng tệp, cùng byte. Tệp phiên của bàn làm việc, mới mỗi lần mở, không tính. */
 export function sameTree(a, b) {
-  const list = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).filter((f) => f.isFile() && !/^app\.(lock|port|key)$/.test(f.name)).map((f) => join(f.parentPath, f.name).slice(dir.length)).sort();
+  const list = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).filter((f) => f.isFile() && !/^app\.(lock|port|key)$/.test(f.name) && !RUN_FILE.test(f.name)).map((f) => join(f.parentPath, f.name).slice(dir.length)).sort();
   const names = list(a);
   return names.join('\0') === list(b).join('\0') && names.every((n) => readFileSync(join(a, n)).equals(readFileSync(join(b, n))));
 }

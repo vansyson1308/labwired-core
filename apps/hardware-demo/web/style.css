@@ -107,7 +107,7 @@ h2 { font-size: 1.15rem; } h3 { font-size: 1rem; margin: 0; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 th { color: var(--ink-2); font-weight: 400; }
-.filled { display: block; color: var(--ink-2); } .num { text-align: right; } #holes th:not(:first-child) { text-align: right; }
+.filled { display: block; color: var(--ink-2); } .num { text-align: right; white-space: nowrap; } #holes th:not(:first-child) { text-align: right; }
 td input[type="checkbox"], input[type="checkbox"] { width: 1.2rem; min-height: 1.2rem; }
 input[type="file"] { justify-self: start; width: auto; }
 #revision-name { width: auto; }
@@ -129,3 +129,7 @@ body[data-stale="true"] :is(#project, #projects, #recent, #connect) { opacity: 0
 @media (max-width: 40rem) { .three li, .facts { grid-template-columns: minmax(0, 1fr); } }
 #figures th:nth-child(2) { text-align: right; } #figures .bad { font-weight: 400; } #figures small { color: var(--ink-2); }
 summary { cursor: pointer; }
+textarea { width: 100%; padding: 0.6rem 0.8rem; border: 1.5px solid var(--night-soft); border-radius: 8px; color: var(--ink); font: inherit; resize: vertical; }
+#parametric-list { display: grid; gap: 0.7rem; min-width: 0; } #pm-revision-name { width: auto; }
+#pm-parameter-list th:nth-child(2), #pm-bom th:nth-child(2), #pm-occurrences th:is(:nth-child(3), :nth-child(4), :nth-child(5)) { text-align: right; } #pm-parameter-list .bad { font-weight: 400; }
+body[data-stale="true"] :is(#parametrics, #parametric) { opacity: 0.6; }
