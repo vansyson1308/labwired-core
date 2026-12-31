@@ -2,6 +2,29 @@
 
 Trạng thái hiện tại: **SIGNING_BLOCKED**. Chưa có danh tính nhà phát hành và chứng thư ký mã, nên chưa tệp nào của dự án được ký và đường ký dưới đây chưa chạy với chứng thư thật. Gói nội bộ không ký luôn được ghi riêng là `UNSIGNED`, kênh `internal-qa`.
 
+## Hai đường dựng, không trộn
+
+| | `ban-qa.mjs` | `ban-phat-hanh.mjs` |
+|---|---|---|
+| Ra gì | Bản nội bộ, tên tệp cài có `UNSIGNED`, `ban.json` ghi `distribute: false` | Bản đã ký, tên không có `UNSIGNED` |
+| Nhận cấu hình ký | Không | Bắt buộc |
+| Thiếu chứng thư, SignTool, tên nhà phát hành, hoặc kênh còn `internal-qa` | Không liên quan | Dừng **trước khi dựng**, `SIGNING_BLOCKED`, mã 3, không để lại tệp nào |
+| Kiểm | Bảng thành phần | SignTool từng tệp trong gói, chương trình gỡ và tệp cài: đúng người ký, có dấu thời gian, chuỗi tin cậy `/pa` |
+
+```powershell
+node apps\connect\phat-hanh\ban-phat-hanh.mjs dung --out D:\ra --ky-exe D:\rieng\ky.json --nha-phat-hanh "Tên trên chứng thư"
+```
+
+Sau khi chủ dự án tải tệp lên và tải lại về một thư mục trống:
+
+```powershell
+node apps\connect\phat-hanh\ban-phat-hanh.mjs kiem-lai --goc D:\ra --tai D:\tai-ve --nha-phat-hanh "Tên trên chứng thư"
+```
+
+Tên nhà phát hành là tên trong chứng thư, do bên cấp xác minh. Tên hiển thị trong hồ sơ hay chữ ký cuối thư không thay được tên này. Chọn cách ký: [docs/KENH-GO-NOGO.md](../docs/KENH-GO-NOGO.md).
+
+Phần dưới là từng bước mà đường phát hành gọi, để chạy riêng khi cần.
+
 ## Cần gì
 
 - Chứng thư ký mã đứng tên người hoặc tổ chức phát hành, khóa nằm trong thiết bị hoặc dịch vụ của người ký. Không đưa khóa vào repo hay CI.
