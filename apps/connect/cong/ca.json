@@ -1,7 +1,7 @@
 {
  "schema": "hardware-studio.gate-cases",
  "version": 1,
- "note": "Chép từ kho CAD tại đúng hai commit dưới đây. doc.mjs chỉ đọc tệp này, không đọc bảng nằm trong kết quả hay trong bộ chạy. Sửa tay một ca là làm sai cổng; test so lại với nguồn khi có clone.",
+ "note": "Chép từ kho CAD tại đúng ba commit dưới đây. doc.mjs chỉ đọc tệp này, không đọc bảng nằm trong kết quả hay trong bộ chạy. Sửa tay một ca là làm sai cổng; test so lại với nguồn khi có clone.",
  "v4": {
   "testSha": "75a2e85ac0892d656531fff26a448d14e49c9039",
   "runner": "b70a7a2f4ae6281b95bc397ec9c4991530aae2630368039af9a4dc7d421b056d",
@@ -781,6 +781,141 @@
     "optional": {
      "K13": "đường này không cho thêm --time-limit vào dòng lệnh của cad3d-mcp; đã đo ở cột direct"
     }
+   }
+  }
+ },
+ "v6": {
+  "testSha": "c7ca61effade59cb96941616792a227fe9e5a97d",
+  "runner": "47b4edc1df1de4aefc8f85993d2af7442c57de65d747418db28fba9e48b642d6",
+  "columns": {
+   "direct": {
+    "required": [
+     "L01",
+     "L02",
+     "L03",
+     "L04",
+     "L05",
+     "L06"
+    ],
+    "optional": {
+     "L07": "cột này không có thứ ca cần",
+     "G01": "cột này không có thứ ca cần",
+     "G02": "cột này không có thứ ca cần",
+     "G03": "cột này không có thứ ca cần",
+     "G04": "cột này không có thứ ca cần",
+     "G05": "cột này không có thứ ca cần",
+     "G06": "cột này không có thứ ca cần"
+    }
+   },
+   "stdio": {
+    "required": [
+     "L01",
+     "L02",
+     "L03",
+     "L04",
+     "L05",
+     "L06",
+     "G01",
+     "G02",
+     "G03",
+     "G04",
+     "G05",
+     "G06"
+    ],
+    "optional": {
+     "L07": "cột này không có thứ ca cần"
+    }
+   },
+   "codex": {
+    "required": [
+     "L01",
+     "L02",
+     "L03",
+     "L04",
+     "L05",
+     "L06",
+     "G01",
+     "G02",
+     "G03",
+     "G04",
+     "G05",
+     "G06"
+    ],
+    "optional": {
+     "L07": "cột này không có thứ ca cần"
+    }
+   },
+   "mcpb": {
+    "required": [
+     "L01",
+     "L02",
+     "L03",
+     "L04",
+     "L05",
+     "L06",
+     "L07",
+     "G01",
+     "G02",
+     "G03",
+     "G04",
+     "G05",
+     "G06"
+    ],
+    "optional": {}
+   },
+   "claude-plugin": {
+    "required": [
+     "L01",
+     "L02",
+     "L03",
+     "L04",
+     "L05",
+     "L06",
+     "L07",
+     "G01",
+     "G02",
+     "G03",
+     "G04",
+     "G05",
+     "G06"
+    ],
+    "optional": {}
+   },
+   "codex-plugin": {
+    "required": [
+     "L01",
+     "L02",
+     "L03",
+     "L04",
+     "L05",
+     "L06",
+     "L07",
+     "G01",
+     "G02",
+     "G03",
+     "G04",
+     "G05",
+     "G06"
+    ],
+    "optional": {}
+   },
+   "antigravity": {
+    "required": [
+     "L01",
+     "L02",
+     "L03",
+     "L04",
+     "L05",
+     "L06",
+     "L07",
+     "G01",
+     "G02",
+     "G03",
+     "G04",
+     "G05",
+     "G06"
+    ],
+    "optional": {}
    }
   }
  },

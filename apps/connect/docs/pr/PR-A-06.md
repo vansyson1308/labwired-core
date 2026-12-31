@@ -20,7 +20,7 @@ This is CONNECT-05 and CONNECT-06 together. A person tells an AI assistant on th
 |---|---|
 | Mạch Lab source in the package | see `apps/connect/release.json` |
 | CAD3D runtime | `434e8225242078968154bdcf076fdc466168b58c` |
-| CAD side's test suites v4, v5 (not a runtime) | `75a2e85ac0892d656531fff26a448d14e49c9039`, `3fe64f72aa12e648cfbb086ba5eb520147de12a3` |
+| CAD side's test suites v4, v5, v6 (not a runtime) | `75a2e85ac0892d656531fff26a448d14e49c9039`, `3fe64f72aa12e648cfbb086ba5eb520147de12a3`, `c7ca61effade59cb96941616792a227fe9e5a97d` |
 | CAD side's verdict on the three plugins and the extension: ACCEPTED, by content digest | `0241b867defa300247d1adac9185373c037c1804` |
 
 ## Results

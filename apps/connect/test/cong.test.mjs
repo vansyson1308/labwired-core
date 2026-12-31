@@ -18,9 +18,9 @@ after(() => rmSync(base, { recursive: true, force: true }));
 const put = (path, value) => writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value));
 const good = join(base, 'tot');
 mkdirSync(good);
-for (const suite of ['v4', 'v5']) {
+for (const suite of ['v4', 'v5', 'v6']) {
   mkdirSync(join(good, suite));
-  put(join(good, suite, 'summary.json'), { schema: `hsa.cad-connect-review-summary/${suite}`, runner: cases[suite].runner, on: { platform: 'linux', wine: false }, package: { zipSha256: hex('a'), listSha256: hex('b'), lab: sha('1'), cad: sha('2') } });
+  put(join(good, suite, 'summary.json'), { schema: suite === 'v6' ? 'hsa.cad-proof-summary/v6' : `hsa.cad-connect-review-summary/${suite}`, runner: cases[suite].runner, on: { platform: 'linux', wine: false }, package: { zipSha256: hex('a'), listSha256: hex('b'), lab: sha('1'), cad: sha('2') } });
   for (const [column, c] of Object.entries(cases[suite].columns)) {
     mkdirSync(join(good, suite, column));
     const list = [...c.required, ...(cases[suite].x08?.includes(column) ? ['X08'] : [])].map((id) => ({ id, status: 'PASS' }));
@@ -143,6 +143,12 @@ test('ca.json đúng bằng bảng ở kho CAD, khi máy có clone', { skip: !pr
   for (const [k, c] of Object.entries(four.columns)) assert.deepEqual(CASES.v4.columns[k].required, c.required);
   assert.deepEqual([CASES.v4.columns.trang.required, CASES.v4.columns.v2.required, CASES.v4.runner], [four.page, four.v2.required, five.v4.runner]);
   for (const [k, c] of Object.entries(five.columns)) assert.deepEqual(CASES.v5.columns[k].required, c.required);
+  const six = Object.fromEntries([...raw(CASES.v6.testSha, 'apps/cad3d-mcp/proof6/cases.mjs').toString().matchAll(/^ {2}\['(\w\d\d)', .*\[([^\]]*)\]\],$/gm)].map((m) => [m[1], m[2]]));
+  assert.equal(Object.keys(six).length, 13);
+  for (const [k, c] of Object.entries(CASES.v6.columns)) {
+    const has = k === 'direct' ? [] : ['lab', 'page', ...(['codex', 'stdio'].includes(k) ? [] : ['mask'])];
+    assert.deepEqual(c.required, Object.keys(six).filter((id) => (six[id].match(/\w+/g) ?? []).every((n) => has.includes(n))), k);
+  }
 });
 
 test('bảng thành phần sai mã thì không đọc tiếp', () => {

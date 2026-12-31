@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vansyson1308/cad3d
-          ref: 0241b867defa300247d1adac9185373c037c1804 # kết luận của bên CAD về bốn thành phần, và bộ đọc của họ
+          ref: c7ca61effade59cb96941616792a227fe9e5a97d # bộ kiểm v6, có kết luận bốn thành phần
           fetch-depth: 0 # để so ca.json với bảng ở cả ba commit
           path: ngoai/kiem6
           persist-credentials: false
@@ -115,6 +115,9 @@ jobs:
       - name: Bộ v5 của bên CAD, hủy lệnh và firmware
         if: ${{ !cancelled() }}
         run: node apps/connect/cong/tuan-tu.mjs v5
+      - name: Bộ v6 của bên CAD, mất câu trả lời và bằng chứng nhìn thấy được
+        if: ${{ !cancelled() }}
+        run: node apps/connect/cong/tuan-tu.mjs v6
       - name: Bằng chứng hỏng có bị bắt không, trên chính kết quả vừa có
         if: ${{ !cancelled() }}
         run: node apps/connect/cong/thu-hong.mjs --kq "$KQ" --bang "$BANG" --bang-sha "$BANG_SHA" --tu "$VAO" --ra "$RUNNER_TEMP/thu-hong.json"
@@ -172,7 +175,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vansyson1308/cad3d
-          ref: 0241b867defa300247d1adac9185373c037c1804 # kết luận của bên CAD về bốn thành phần, và bộ đọc của họ
+          ref: c7ca61effade59cb96941616792a227fe9e5a97d # bộ kiểm v6, có kết luận bốn thành phần
           path: ngoai/kiem6
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -262,6 +265,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           node apps/connect/cong/tuan-tu.mjs v5
+          exit $LASTEXITCODE
+      - name: Bộ v6 của bên CAD, mất câu trả lời và bằng chứng nhìn thấy được
+        if: ${{ !cancelled() }}
+        run: |
+          node apps/connect/cong/tuan-tu.mjs v6
           exit $LASTEXITCODE
       - name: Bằng chứng hỏng có bị bắt không, trên chính kết quả vừa có
         if: ${{ !cancelled() }}

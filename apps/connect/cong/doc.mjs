@@ -27,7 +27,7 @@ function read(path) {
 }
 
 /** Những phép thử của bên A mà mỗi hệ phải có. Thiếu một cái thì báo cáo không đạt. */
-const BOTH = ['thanh-phan-b', 'huy', 'firmware-trang', 'cau-hinh-cu', 'buoi-thu', 'launcher', 'to-hop', 'plugin', 'nang-cap-04', 'phat-hanh', 'v4', 'v5', 'tong-kiem'];
+const BOTH = ['thanh-phan-b', 'huy', 'firmware-trang', 'cau-hinh-cu', 'buoi-thu', 'launcher', 'to-hop', 'plugin', 'nang-cap-04', 'phat-hanh', 'v4', 'v5', 'v6', 'tong-kiem'];
 export const OWN = { linux: [...BOTH, 'mau'], win32: [...BOTH, 'cai-exe', 'msix'] };
 /** Dòng của tổng kiểm phải đạt. Trang và demo có thêm tên trình duyệt ở đuôi, mỗi hệ ít nhất một. */
 export const OVERALL = ['goi-ma-bam', 'goi-doc-lap', 'quyen-phan-phoi', 'tien-ich-mo', 'nguoi-dung-thuong', 'a-trang-*', 'a-demo-*', 'a-goi-hong', 'a-tien-ich', 'a-lightdock', 'a-noi-trong-studio', 'a-man-studio', 'a-chua-ro', 'a-tro-ngai', 'a-bo-cai', 'a-nang-cap'];
@@ -38,7 +38,9 @@ export const HUMAN = {
   'hai-host': 'Hai trợ lý thật cùng mở', msix: 'Claude Desktop bản MSIX', cowork: 'Claude Cowork', 'hai-tai-khoan': 'Hai tài khoản Windows', antigravity: 'Antigravity đã đăng nhập',
 };
 
-/** Một lượt v4 hoặc v5. `rows` là mọi ca đã đọc; `wrong` là mọi lý do không dùng được lượt này. */
+const SUITES = ['v4', 'v5', 'v6'];
+const SCHEMA = { v4: 'hsa.cad-connect-review-summary/v4', v5: 'hsa.cad-connect-review-summary/v5', v6: 'hsa.cad-proof-summary/v6' };
+/** Một lượt v4, v5 hoặc v6. `rows` là mọi ca đã đọc; `wrong` là mọi lý do không dùng được lượt này. */
 export function review(folder, suite, candidate, cases = CASES) {
   const plan = cases[suite];
   const wrong = [];
@@ -46,7 +48,7 @@ export function review(folder, suite, candidate, cases = CASES) {
   const { value: s, wrong: none } = read(join(folder, 'summary.json'));
   if (none) wrong.push(`summary.json: ${none}`);
   else {
-    if (s.schema !== `hsa.cad-connect-review-summary/${suite}`) wrong.push(`summary.json là ${s.schema}`);
+    if (s.schema !== SCHEMA[suite]) wrong.push(`summary.json là ${s.schema}`);
     if (s.stopped) wrong.push(`lượt chạy dừng ngang: ${s.stopped.code ?? JSON.stringify(s.stopped)}`);
     if (!plan.runner || s.runner !== plan.runner) wrong.push(`bộ kiểm có mã ${s.runner ?? 'không rõ'}, đã ghim ${plan.runner}`);
     if (s.package?.zipSha256 !== candidate.package) wrong.push(`chạy trên gói ${s.package?.zipSha256 ?? 'không rõ'}, ứng viên là ${candidate.package}`);
@@ -124,7 +126,7 @@ export function judge({ kq, table, tableSha, approvals = null, bSays = null, ci 
   const suites = {};
   const rows = [];
   const keys = new Set();
-  for (const suite of ['v4', 'v5']) {
+  for (const suite of SUITES) {
     if (!existsSync(join(kq, suite))) {
       for (const [column, c] of Object.entries(cases[suite].columns)) for (const id of [...c.required, ...(cases[suite].x08?.includes(column) ? ['X08'] : [])]) rows.push({ suite, column, id, need: id === 'X08' ? 'x08' : 'required', status: 'NOT_RUN', why: `chưa có lượt ${suite}` });
       suites[suite] = { at: null, wrong: [] };
@@ -137,10 +139,10 @@ export function judge({ kq, table, tableSha, approvals = null, bSays = null, ci 
   }
   for (const r of rows) { const key = [system, candidate.package, r.suite, r.column, r.id].join('|'); if (keys.has(key)) errors.push(`trùng khóa ${r.suite} ${r.column} ${r.id}`); keys.add(key); }
   const of = (suite, need) => rows.filter((r) => r.suite === suite && r.need === need);
-  for (const suite of ['v4', 'v5']) suites[suite].columns = Object.fromEntries(Object.keys(cases[suite].columns).map((c) => [c, { required: count(of(suite, 'required').filter((r) => r.column === c)), ...(cases[suite].x08?.includes(c) && { x08: of(suite, 'x08').find((r) => r.column === c)?.status ?? 'NOT_RUN' }), optional: count(of(suite, 'optional').filter((r) => r.column === c)) }]));
-  const [fixed, x08, v5] = [count(of('v4', 'required')), count(of('v4', 'x08')), count(of('v5', 'required'))];
+  for (const suite of SUITES) suites[suite].columns = Object.fromEntries(Object.keys(cases[suite].columns).map((c) => [c, { required: count(of(suite, 'required').filter((r) => r.column === c)), ...(cases[suite].x08?.includes(c) && { x08: of(suite, 'x08').find((r) => r.column === c)?.status ?? 'NOT_RUN' }), optional: count(of(suite, 'optional').filter((r) => r.column === c)) }]));
+  const [fixed, x08] = [count(of('v4', 'required')), count(of('v4', 'x08'))];
   if (!suites.v4.wrong.length) Object.assign(suites.v4, { fixed, x08, all: { of: fixed.of + x08.of, PASS: total([{ package: candidate.package, platform: system, passed: fixed.PASS }, { package: candidate.package, platform: system, passed: x08.PASS }]) } });
-  if (!suites.v5.wrong.length) suites.v5.fixed = v5;
+  for (const suite of ['v5', 'v6']) if (!suites[suite].wrong.length) suites[suite].fixed = count(of(suite, 'required')); // mỗi bộ báo riêng, không cộng vào 408
 
   // tổng kiểm: đọc lại từng dòng, không lấy câu kết luận của nó.
   const tk = read(join(kq, 'tong-kiem/tong-kiem.json'));
@@ -189,7 +191,7 @@ export function judge({ kq, table, tableSha, approvals = null, bSays = null, ci 
   return {
     schema: 'hardware-studio.gate-report', version: 1, at: new Date().toISOString(), status: errors.length ? 'FAIL' : open.length ? 'OPEN' : 'PASS', stage: 'RC_INTERNAL', trial: 'CLOSED', public: 'CLOSED', ci,
     candidate: { ...candidate, signing: table.signing.state, recipe: table.sources.recipe, table: tableSha, payload: table.payload.sums, extension: table.extension.sha256, plugins: table.plugins && Object.fromEntries(Object.entries(table.plugins).map(([k, p]) => [k, p.sha256])), setup: table.setup?.sha256 ?? null, bytes: { package: table.package.bytes, setup: table.setup?.bytes ?? null, extension: table.extension.bytes } },
-    pins: { v4: cases.v4.testSha, v5: cases.v5.testSha, verdict: cases.verdict?.commit ?? null, note: 'SHA của bộ kiểm, không phải của runtime. Runtime CAD là candidate.cad.' },
+    pins: { v4: cases.v4.testSha, v5: cases.v5.testSha, v6: cases.v6.testSha, verdict: cases.verdict?.commit ?? null, note: 'SHA của bộ kiểm, không phải của runtime. Runtime CAD là candidate.cad.' },
     levels, reviewed, suites, replaced, own: own.sort((a, b) => (a.id < b.id ? -1 : 1)), overall, errors, open,
     human: Object.entries(HUMAN).map(([id, what]) => ({ id, what, status: 'NOT_RUN', why: 'Cần người và tài khoản thật; máy chạy tự động không thay được' })),
     rows, note: 'Chỉ nói về đúng gói và đúng hệ ở candidate. Windows Server CI không thay cho Windows 11. Không dòng nào là CLIENT_VERIFIED, là chữ ký hay là duyệt phát hành.',
@@ -202,13 +204,13 @@ export function markdown(r) {
   const say = (t) => String(t ?? '').replaceAll('|', '\\|').replaceAll('\n', ' ').slice(0, 300);
   return `${[
     `# Kết quả ${r.candidate.build}, ${NAME[r.candidate.platform.replace(/-x64$/, '')]}: ${r.status}`, '', r.note, '',
-    '| Thứ | Mã đầy đủ |', '|---|---|', ...[['Gói ZIP', r.candidate.package], ['Danh mục ứng dụng', r.candidate.payload], ['Tệp cài .exe', r.candidate.setup], ['Tiện ích .mcpb', r.candidate.extension], ...Object.entries(r.candidate.plugins ?? {}).map(([k, x]) => [`Plugin ${k}`, x]), ['Bảng thành phần', r.candidate.table], ['Nguồn Lab', r.candidate.lab], ['Runtime CAD', r.candidate.cad], ['Công thức đóng gói', r.candidate.recipe], ['Bộ kiểm v4', r.pins.v4], ['Bộ kiểm v5', r.pins.v5], ['Kết luận bốn thành phần, bên CAD', r.pins.verdict]].map(([a, b]) => `| ${a} | ${b ? `\`${b}\`` : 'không có trên hệ này'} |`), '',
+    '| Thứ | Mã đầy đủ |', '|---|---|', ...[['Gói ZIP', r.candidate.package], ['Danh mục ứng dụng', r.candidate.payload], ['Tệp cài .exe', r.candidate.setup], ['Tiện ích .mcpb', r.candidate.extension], ...Object.entries(r.candidate.plugins ?? {}).map(([k, x]) => [`Plugin ${k}`, x]), ['Bảng thành phần', r.candidate.table], ['Nguồn Lab', r.candidate.lab], ['Runtime CAD', r.candidate.cad], ['Công thức đóng gói', r.candidate.recipe], ['Bộ kiểm v4', r.pins.v4], ['Bộ kiểm v5', r.pins.v5], ['Bộ kiểm v6', r.pins.v6], ['Kết luận bốn thành phần, bên CAD', r.pins.verdict]].map(([a, b]) => `| ${a} | ${b ? `\`${b}\`` : 'không có trên hệ này'} |`), '',
     `Chữ ký: **${r.candidate.signing}**. Giai đoạn ${r.stage}, TRIAL và PUBLIC đóng.${r.ci ? ` CI: ${r.ci}` : ''}`, '',
     `Bốn thành phần: **${r.reviewed.status}**. ${r.reviewed.status === 'PASS' ? `Bên CAD đọc nguồn, tự dựng lại và nhận đúng bốn mã. Không phải duyệt phát hành. Mã tệp kết luận \`${r.reviewed.from}\`.` : r.reviewed.why}`, '',
     '| Mức bằng chứng | |', '|---|---|', ...Object.entries(r.levels).map(([k, x]) => `| ${k} | ${x} |`), '',
     '## Bộ v4', '', r.suites.v4.fixed ? `Bảng cố định ${c(r.suites.v4.fixed)}, X08 ${c(r.suites.v4.x08)}, cộng ${c(r.suites.v4.all)}. Đây là số phép kiểm, không phải số tính năng hay số người dùng.` : 'Không có tổng: lượt này không dùng được.', '',
     '| Cột | Bắt buộc | X08 | Không bắt buộc, chưa chạy |', '|---|---|---|---|', ...Object.entries(r.suites.v4.columns).map(([k, x]) => `| ${k} | ${c(x.required)} | ${x.x08 ?? ''} | ${x.optional.NOT_RUN} |`), '',
-    '## Bộ v5', '', r.suites.v5.fixed ? `Bắt buộc ${c(r.suites.v5.fixed)} theo bảng của v5.` : 'Không có tổng: lượt này không dùng được.', '', '| Cột | Bắt buộc |', '|---|---|', ...Object.entries(r.suites.v5.columns).map(([k, x]) => `| ${k} | ${c(x.required)} |`), '',
+    ...[['v5', 'hủy lệnh và firmware'], ['v6', 'mất câu trả lời và bằng chứng nhìn thấy được']].flatMap(([id, title]) => [`## Bộ ${id}: ${title}`, '', r.suites[id].fixed ? `Bắt buộc ${c(r.suites[id].fixed)} theo bảng của bộ này.` : 'Không có tổng: lượt này không dùng được.', '', '| Cột | Bắt buộc |', '|---|---|', ...Object.entries(r.suites[id].columns).map(([k, x]) => `| ${k} | ${c(x.required)} |`), '']),
     '## Thay mười ca A01–A10 của bộ v2', '', 'Báo cáo v2 cũ giữ nguyên trạng. Bảng đầy đủ: `apps/connect/docs/THAY-CONG-A01-A10.md`.', '', '| Mã cũ | Mã thay | Đo trên sáu đường nối | Trạng thái |', '|---|---|---|---|', ...r.replaced.map((x) => `| ${x.old} | ${x.now.join(', ')} | ${x.measured} | ${x.status}${x.why ? `: ${x.why}` : ''} |`), '',
     '## Phép thử của bên A', '', '| Mã | Kết quả | Giây | Lý do |', '|---|---|---|---|', ...r.own.map((x) => `| ${x.id} | ${x.status} | ${x.seconds ?? ''} | ${say(x.why)} |`), '',
     ...(r.overall ? [`Tổng kiểm: ${STATES.map((k) => `${r.overall[k].length} ${k}`).join(', ')}.`, ''] : []),
@@ -242,7 +244,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const r = judge({ kq: resolve(v.kq), table: JSON.parse(raw), tableSha: v['bang-sha'], ci: v.ci ?? null, approvals: v.duyet && v['danh-muc'] ? approved(load(v['danh-muc']), load(v.duyet), sha256(readFileSync(resolve(v.duyet)))) : null, bSays: v['b-xac-nhan'] ? load(v['b-xac-nhan']) : null });
   writeFileSync(resolve(v.ra), `${JSON.stringify(r, null, 1)}\n`);
   if (v.doc) writeFileSync(resolve(v.doc), markdown(r));
-  console.log(`${r.status}. v4 ${r.suites.v4.fixed ? `${r.suites.v4.fixed.PASS}/${r.suites.v4.fixed.of} + X08 ${r.suites.v4.x08.PASS}/${r.suites.v4.x08.of}` : 'không dùng được'}; v5 ${r.suites.v5.fixed ? `${r.suites.v5.fixed.PASS}/${r.suites.v5.fixed.of}` : 'không dùng được'}`);
+  console.log(`${r.status}. v4 ${r.suites.v4.fixed ? `${r.suites.v4.fixed.PASS}/${r.suites.v4.fixed.of} + X08 ${r.suites.v4.x08.PASS}/${r.suites.v4.x08.of}` : 'không dùng được'}; v5 ${r.suites.v5.fixed ? `${r.suites.v5.fixed.PASS}/${r.suites.v5.fixed.of}` : 'không dùng được'}; v6 ${r.suites.v6.fixed ? `${r.suites.v6.fixed.PASS}/${r.suites.v6.fixed.of}` : 'không dùng được'}`);
   for (const e of r.errors.slice(0, 40)) console.log(`HỎNG  ${e}`);
   for (const o of r.open.slice(0, 40)) console.log(`${o.status}  ${o.id}: ${String(o.why).slice(0, 200)}`);
   process.exitCode = { PASS: 0, FAIL: 1 }[r.status] ?? 3;
