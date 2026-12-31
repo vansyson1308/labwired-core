@@ -3,8 +3,9 @@
 //
 // Hai câu hỏi tách riêng:
 //   cửa nối: có bao giờ để người dùng hiểu là "không có gì đổi" trong khi bản nháp đã nằm trong kho không? Luôn phải đạt.
-//   runtime: máy chủ có tạo bản nháp sau khi đã nhận lệnh hủy mà lại trả lời là đã hủy không? Đếm và ghi lại; chỉ bắt buộc
-//            bằng 0 khi gọi với --runtime-da-sua, vì bản de5f00f5 có lỗi đã biết ở đây.
+//   runtime: có bản nháp nào ra đời dù lệnh hủy tới TRƯỚC lúc ghi không? Bản nháp ghi xong trước lệnh hủy được phép ở lại,
+//            nhưng chỉ tính là vậy khi chính máy chủ ghi ra stderr rằng thay đổi ở lại; không có dòng đó thì là lỗi. Chỉ bắt buộc
+//            bằng 0 khi gọi với --runtime-da-sua, vì bản de5f00f5 có lỗi đã biết ở đây và không ghi dòng nào.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -30,6 +31,10 @@ const target = (by) => {
   };
 };
 const heard = [];
+const notes = [];
+const toStderr = process.stderr.write.bind(process.stderr);
+process.stderr.write = (text, ...rest) => { notes.push(String(text)); return toStderr(text, ...rest); };
+const STAYS = /a call was canceled (once its change was written|when it was already done)/;
 const gate = new Gateway((text) => heard.push(JSON.parse(text)), { version: 'thử', given: { v: { id: 'thử', lab: null, cad: null, root: goi }, folder: store, data: join(out, 'kho'), servers: { cad: { command: join(goi, 'ung-dung/app/cad3d', `cad3d-mcp${exe}`), args: ['--data-dir', store] } } } });
 gate.hello = { protocolVersion: '2025-06-18', clientInfo: { name: 'thu-huy', version: '1' } };
 await gate.connect();
@@ -45,6 +50,7 @@ let shift = 0.5;
 for (const after of [0, 0, 2, 5, 10, 15, 24, 40, 60, takes / 2, takes * 0.95, takes * 1.5].map(Math.round)) {
   shift += 0.011;
   const name = `Hủy sau ${after} ms, lượt ${rows.length + 1}`;
+  const from = notes.length;
   const { id, done } = ask('cad_path_synthesize', { name, target: target(shift) });
   if (after) await pause(after);
   const answered = heard.some((m) => m.id === id);
@@ -53,16 +59,17 @@ for (const after of [0, 0, 2, 5, 10, 15, 24, 40, 60, takes / 2, takes * 0.95, ta
   await pause(takes);
   const there = (await call('cad_list_projects')).projects.filter((p) => p.name === name).length;
   const told = (await call(STATUS)).unsettledWrites?.at(-1);
-  rows.push({ after, answeredFirst: answered, drafts: there, told: answered ? 'answered' : told?.outcome ?? 'nothing' });
+  rows.push({ after, answeredFirst: answered, drafts: there, told: answered ? 'answered' : told?.outcome ?? 'nothing', serverSaidItStays: STAYS.test(notes.slice(from).join('')) });
 }
 await gate.close();
 const early = rows.filter((r) => !r.answeredFirst);
 const lied = early.filter((r) => r.told === 'nothing' || (r.told === 'completed' && r.drafts !== 1));
-const late = early.filter((r) => r.drafts > 0 && r.told === 'unknown');
+const left = early.filter((r) => r.drafts > 0 && r.told === 'unknown');
+const late = left.filter((r) => !r.serverSaidItStays);
 const twice = rows.filter((r) => r.drafts > 1);
-const said = { takesMs: Math.round(takes), rows, gateway: lied.length || twice.length ? 'FAIL' : 'PASS', runtime: { draftsAfterCancelReportedAsCancelled: late.length, status: late.length ? (fixed ? 'FAIL' : 'KNOWN_DEFECT') : 'NONE_SEEN' } };
+const said = { takesMs: Math.round(takes), rows, gateway: lied.length || twice.length ? 'FAIL' : 'PASS', runtime: { draftsAfterCancelReportedAsCancelled: late.length, draftsWrittenBeforeCancel: left.length - late.length, status: late.length ? (fixed ? 'FAIL' : 'KNOWN_DEFECT') : 'NONE_SEEN' } };
 writeFileSync(join(out, 'huy.json'), `${JSON.stringify(said, null, 2)}\n`);
 console.log(rows.map((r) => `hủy sau ${r.after} ms: ${r.drafts} nháp, người dùng được báo: ${r.told}`).join('\n'));
-console.log(`cửa nối ${said.gateway}; runtime ${said.runtime.status}, ${late.length} nháp ra đời sau khi máy chủ nói đã hủy`);
+console.log(`cửa nối ${said.gateway}; runtime ${said.runtime.status}, ${late.length} nháp ra đời dù đã hủy, ${left.length - late.length} nháp ghi xong trước lệnh hủy`);
 assert.ok(early.length >= 6, 'Quá ít lần hủy kịp trước khi có trả lời: phép thử không nói được gì');
 process.exitCode = said.gateway === 'PASS' && said.runtime.status !== 'FAIL' ? 0 : 1;

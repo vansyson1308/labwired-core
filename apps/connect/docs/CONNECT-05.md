@@ -63,4 +63,8 @@ Runtime `de5f00f595e10316ffdb23b2a177d6b7601e3614` có lỗi: hủy một lệnh
 - **Cửa nối**, ở đây: thấy hủy, đứt kết nối hay quá hạn trong lúc một lệnh ghi còn dở thì nói chưa rõ, nhắc đọc danh sách dự án trước, và không gọi lại. Trả lời tới muộn thì nói đã ghi.
 - **Runtime CAD**, ở cad3d: một commit riêng của agent CAD. SHA đó, nếu đã nhận, đứng ở [release.json](../release.json); SHA của bộ kiểm không bao giờ đứng ở đó.
 
-Phép đo: `node test/e2e-huy.mjs GÓI RA`, thêm `--runtime-da-sua` khi runtime đã có bản sửa; khi đó còn sót một bản nháp là FAIL.
+Phép đo: `node test/e2e-huy.mjs GÓI RA`, thêm `--runtime-da-sua` khi runtime đã có bản sửa; khi đó một bản nháp ra đời dù lệnh hủy tới trước lúc ghi là FAIL. Bản nháp đã ghi xong trước lệnh hủy thì ở lại, theo hợp đồng của agent CAD, và phải có dòng tương ứng trong nhật ký của máy chủ.
+
+Im lặng sau khi hủy **không** có nghĩa là chưa ghi, kể cả với runtime đã sửa: theo giao thức, máy chủ không trả lời một lệnh đã hủy. Vì vậy cửa nối vẫn nói "chưa rõ" và chỉ cách đọc lại.
+
+Khi đóng, cửa nối chờ máy chủ tới 8 giây để ghi xong việc dở. Trước đây là 3 giây, ngắn hơn thời gian `cad3d-mcp` có thể cần.

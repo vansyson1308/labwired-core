@@ -32,6 +32,7 @@ export const SOURCE = 'hardware-studio/server';
 /** Các cửa plugin, và trợ lý mà bộ cài có thể đã nối thẳng. null là tiện ích .mcpb của Claude Desktop. */
 const ROUTES = { claude: 'claude', antigravity: null, openai: 'codex' };
 const MAX_STARTS = 3;
+const LEAVE_MS = 8000; // cad3d-mcp có thể cần tới 5 giây để ghi xong việc dở sau khi đầu vào đóng
 const LABEL = { cad: 'CAD3D', lab: 'Mạch Lab' };
 /** Trước khi biết bản đã cài thì chỉ che được đường dẫn nói chung. Ứng dụng AI hay lưu stderr vào nhật ký của nó. */
 let view = new AgentView({});
@@ -125,7 +126,7 @@ class Server {
     if (!child) return;
     const ended = new Promise((done) => { child.once('exit', done); });
     child.stdin.end();
-    const late = setTimeout(() => child.kill(), 3000);
+    const late = setTimeout(() => child.kill(), LEAVE_MS);
     await ended;
     clearTimeout(late);
   }

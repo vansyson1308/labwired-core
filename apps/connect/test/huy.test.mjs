@@ -15,6 +15,8 @@ const FAKE = join(dir, 'gia.mjs');
 writeFileSync(FAKE, `
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+let slow = 0;
+process.stdin.on('end', () => { if (slow) setTimeout(() => { appendFileSync(process.argv[2], JSON.stringify({ method: 'ghi-xong' }) + '\\n'); process.exit(0); }, slow); });
 const say = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
 const tool = (name, readOnlyHint) => ({ name, inputSchema: { type: 'object' }, annotations: { readOnlyHint } });
 createInterface({ input: process.stdin }).on('line', (line) => {
@@ -25,6 +27,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.method !== 'tools/call') return;
   const how = m.params.arguments.how;
   if (how === 'chet') process.exit(9);
+  if (how === 'cham') { slow = 4500; return; }
   if (how === 'im') return;
   const v = { project: 'l-1', version: 3, contentHash: 'abc', exported: process.argv[3] + '/exports/x.zip' };
   setTimeout(() => say(how === 'loi' ? { id: m.id, error: { code: -32603, message: 'canceled by the client' } } : { id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(v) }], structuredContent: v } }), how === 'nhanh' ? 0 : 80);
@@ -111,4 +114,12 @@ test('nối thẳng qua relay: lệnh hủy đi nguyên vẹn, câu trả lời 
   assert.equal(readFileSync(log, 'utf8').split('\n').filter((l) => l === hủy).length, 1);
   input.end();
   assert.equal(await done, 0);
+});
+
+test('đóng cửa nối khi máy chủ còn việc dở: chờ nó ghi xong, không cắt ngang ở giây thứ ba', async () => {
+  const c = await open();
+  c.call(1, 'ghi', 'cham').catch(() => {});
+  await pause(100);
+  await c.gate.close();
+  assert.equal(c.sent('ghi-xong').length, 1);
 });
