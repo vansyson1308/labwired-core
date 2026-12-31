@@ -8,6 +8,7 @@ import { createReadStream, openSync, readSync, closeSync, realpathSync } from 'n
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
+import { readDigitLab } from '../../morph-one/files.mjs';
 import { readLab } from '../../tools/lab-files.mjs';
 
 const run = promisify(execFile);
@@ -56,12 +57,14 @@ export async function buildCad(checkout, { log, signal }) {
 }
 
 export async function labEvidence() {
-  const { release } = readLab();
+  const files = readLab();
+  const { release } = files;
+  const digit = readDigitLab(files).release;
   return {
     ...await commitOf(REPO),
     engine: { commit: release.engine.commit, sha256: release.engine.wasmSha256 },
     boardSha256: release.boardSha256,
-    firmware: Object.fromEntries(release.presets.map((p) => [p.sha256, p.id])),
+    firmware: { ...Object.fromEntries(release.presets.map((p) => [p.sha256, p.id])), [digit.elfSha256]: digit.program },
   };
 }
 

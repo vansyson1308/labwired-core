@@ -17,10 +17,10 @@ export function childEnvironment() {
 export class Refused extends Error {}
 
 export class Session {
-  constructor(role, { command, args = [], cwd }, { log, timeoutMs }) {
+  constructor(role, { command, args = [], cwd }, { log, timeoutMs, name = 'machlab-two-servers' }) {
     this.role = role;
     this.timeoutMs = timeoutMs;
-    this.client = new Client({ name: 'machlab-two-servers', version: '2' });
+    this.client = new Client({ name, version: '2' });
     this.transport = new StdioClientTransport({ command, args, cwd, env: childEnvironment(), stderr: 'pipe' });
     this.log = createWriteStream(log);
     this.transport.stderr.pipe(this.log);
@@ -51,7 +51,7 @@ export class Session {
   async call(name, args = {}) {
     const result = await this.#ask(name, args);
     const text = result.content?.find((c) => c.type === 'text')?.text ?? '';
-    if (result.isError) throw new Refused(`${name}: ${text.slice(0, 300)}`);
+    if (result.isError) throw Object.assign(new Refused(`${name}: ${text.slice(0, 300)}`), { body: text });
     let value = result.structuredContent;
     if (!value) {
       try { value = JSON.parse(text); } catch { throw new Error(`${name}: trả lời không phải JSON`); }

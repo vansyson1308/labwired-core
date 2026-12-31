@@ -5,12 +5,12 @@ import { Worker } from 'node:worker_threads';
 import { EngineClient } from '../src/data/engine.js';
 import { readLab } from './lab-files.mjs';
 
-export function nodeEngine({ lab = readLab(), ...options } = {}) {
+export function nodeEngine({ lab = readLab(), workerUrl = new URL('./node-worker.mjs', import.meta.url), ...options } = {}) {
   return new EngineClient({
     loadAssets: async () => lab,
     createWorker() {
       // stdout của worker đi qua stderr, để không lẫn vào kênh dữ liệu của MCP.
-      const thread = new Worker(new URL('./node-worker.mjs', import.meta.url), { stdout: true });
+      const thread = new Worker(workerUrl, { stdout: true });
       thread.stdout.pipe(process.stderr, { end: false });
       const port = {
         onmessage: null,

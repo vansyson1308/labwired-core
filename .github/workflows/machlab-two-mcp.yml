@@ -13,6 +13,21 @@ on:
     paths:
       - "apps/machlab/mcp/**"
       - "apps/machlab/tests/contracts/**"
+      # Firmware, phép đọc chân, worker, schema.
+      - "apps/machlab/firmware/**"
+      - "apps/machlab/morph-one/**"
+      - "apps/machlab/src/core/**"
+      - "apps/machlab/src/data/**"
+      - "apps/machlab/src/worker.js"
+      - "apps/machlab/tools/**"
+      - "apps/machlab/package.json"
+      - "apps/machlab/package-lock.json"
+      # Những gì đi vào engine WebAssembly.
+      - "crates/**"
+      - "configs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - ".github/workflows/machlab-two-mcp.yml"
   workflow_dispatch:
     inputs:
@@ -32,14 +47,14 @@ env:
   NODE_VERSION: "22.24.0"
   WASM_PACK_VERSION: "0.13.1"
   # Cặp đã kiểm. Đổi SHA này là một commit có người xem lại.
-  CAD_SHA: ${{ inputs.cad_sha || '17d37d3f3a34749356e2ad38d327d3bfdc16ca78' }}
+  CAD_SHA: ${{ inputs.cad_sha || '162f58f4f0bc69036dbf614d76ebfffd72d9e5d4' }}
   LAB_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   linux:
     name: hai MCP thật (Linux)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
@@ -74,18 +89,32 @@ jobs:
       - run: npm run engine
       - run: npm ci
         working-directory: mach lab/apps/machlab/mcp
-      - name: Hai máy chủ thật, chế độ bắt buộc
+      - name: "Hai máy chủ thật, chế độ bắt buộc: đèn"
         working-directory: mach lab/apps/machlab/mcp
-        run: npm run integration:real -- --cad-checkout "$GITHUB_WORKSPACE/cad 3d" --out "$RUNNER_TEMP/hai-mcp"
+        run: npm run integration:real -- --cad-checkout "$GITHUB_WORKSPACE/cad 3d" --out "$RUNNER_TEMP/hai-mcp/den"
+      - name: "Hai máy chủ thật, chế độ bắt buộc: chữ số"
+        if: ${{ !cancelled() }}
+        working-directory: mach lab/apps/machlab/mcp
+        run: npm run integration:digit -- --cad-checkout "$GITHUB_WORKSPACE/cad 3d" --out "$RUNNER_TEMP/hai-mcp/chu-so"
       - name: "Phép kiểm thứ hai, độc lập: lightdock-qc.mjs"
         if: ${{ !cancelled() }}
         working-directory: mach lab/apps/machlab/mcp
         run: node integration/lightdock-qc.mjs "$PWD/server.mjs" "$GITHUB_WORKSPACE/cad 3d/apps/target/release/cad3d-mcp" "$RUNNER_TEMP/hai-mcp/lightdock-qc"
-      - name: Tóm tắt
+      - name: "Môi trường: Chromium"
         if: ${{ !cancelled() }}
-        working-directory: .
+        run: npx playwright install --with-deps chromium
+      - name: "Kịch bản của CAD3D: 26 ảnh MCP, 26 ảnh trang, đọc bằng điểm ảnh"
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ github.workspace }}/mach lab/apps/machlab/node_modules # Playwright cho kịch bản của repo kia
+        run: node "$GITHUB_WORKSPACE/cad 3d/apps/cad3d-mcp/scenario/morph.mjs" "$PWD/mcp/server.mjs" "$RUNNER_TEMP/hai-mcp/morph"
+      - name: "Kiểm chéo báo cáo đó: verify_morph.py"
+        if: ${{ !cancelled() }}
+        run: python3 -I mcp/integration/verify_morph.py "$RUNNER_TEMP/hai-mcp/morph" --elf morph-one/firmware/prebuilt/chu-so.elf --cad "$CAD_SHA" --lab "$LAB_SHA" --full
+      - name: Đọc lại mọi bằng chứng, ghi release-candidate.json
         run: |
-          { echo '```text'; cat "$RUNNER_TEMP/hai-mcp/log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          node mcp/integration/confirm.mjs "$RUNNER_TEMP/hai-mcp" --cad-checkout "$GITHUB_WORKSPACE/cad 3d"
+          { echo '```json'; cat "$RUNNER_TEMP/hai-mcp/release-candidate.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -109,7 +138,7 @@ jobs:
     name: hai MCP thật (Windows)
     needs: linux
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -141,13 +170,33 @@ jobs:
           if ($LASTEXITCODE) { rustup toolchain install; if ($LASTEXITCODE) { exit 1 } }
       - run: npm ci
         working-directory: mach lab/apps/machlab/mcp
-      - name: Hai máy chủ thật, chế độ bắt buộc
+      - name: "Hai máy chủ thật, chế độ bắt buộc: đèn"
         working-directory: mach lab/apps/machlab/mcp
-        run: node integration/two-servers.mjs --require-real --cad-checkout "$env:GITHUB_WORKSPACE\cad 3d" --out "$env:RUNNER_TEMP\hai-mcp"
+        run: node integration/two-servers.mjs --require-real --cad-checkout "$env:GITHUB_WORKSPACE\cad 3d" --out "$env:RUNNER_TEMP\hai-mcp\den"
+      - name: "Hai máy chủ thật, chế độ bắt buộc: chữ số"
+        if: ${{ !cancelled() }}
+        working-directory: mach lab/apps/machlab/mcp
+        run: node integration/two-servers.mjs --require-real --flow digit --cad-checkout "$env:GITHUB_WORKSPACE\cad 3d" --out "$env:RUNNER_TEMP\hai-mcp\chu-so"
       - name: "Phép kiểm thứ hai, độc lập: lightdock-qc.mjs"
         if: ${{ !cancelled() }}
         working-directory: mach lab/apps/machlab/mcp
         run: node integration/lightdock-qc.mjs "$PWD\server.mjs" "$env:GITHUB_WORKSPACE\cad 3d\apps\target\release\cad3d-mcp.exe" "$env:RUNNER_TEMP\hai-mcp\lightdock-qc"
+      - name: "Môi trường: Chromium"
+        if: ${{ !cancelled() }}
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          npx playwright install chromium
+      - name: "Kịch bản của CAD3D: 26 ảnh MCP, 26 ảnh trang, đọc bằng điểm ảnh"
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ github.workspace }}\mach lab\apps\machlab\node_modules
+        run: node "$env:GITHUB_WORKSPACE\cad 3d\apps\cad3d-mcp\scenario\morph.mjs" "$PWD\mcp\server.mjs" "$env:RUNNER_TEMP\hai-mcp\morph"
+      - name: "Kiểm chéo báo cáo đó: verify_morph.py"
+        if: ${{ !cancelled() }}
+        run: python -I mcp/integration/verify_morph.py "$env:RUNNER_TEMP\hai-mcp\morph" --elf morph-one/firmware/prebuilt/chu-so.elf --cad "$env:CAD_SHA" --lab "$env:LAB_SHA" --full
+      - name: Đọc lại mọi bằng chứng, ghi release-candidate.json
+        run: node mcp/integration/confirm.mjs "$env:RUNNER_TEMP\hai-mcp" --cad-checkout "$env:GITHUB_WORKSPACE\cad 3d"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

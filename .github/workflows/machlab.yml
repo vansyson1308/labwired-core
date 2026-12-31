@@ -154,6 +154,25 @@ jobs:
           overwrite: true # chạy lại cùng lượt vẫn giữ một tên
           retention-days: 30
 
+      - name: "MORPH ONE: xuất và kiểm tín hiệu chữ số (thử nghiệm)"
+        run: |
+          out="$RUNNER_TEMP/segment-traces"
+          npm run export:segment-trace -- --out "$out" 2>&1 | tee "$RUNNER_TEMP/machlab/chu-so.txt"
+          npm run verify:segment-trace -- "$out"/segment-*.json | tee -a "$RUNNER_TEMP/machlab/chu-so.txt"
+          # Ca phải đỏ: sửa một mặt nạ thì lệnh kiểm phải thất bại.
+          sed 's/"masks":\[63/"masks":[62/' "$out/segment-0-9-0.json" > "$RUNNER_TEMP/chu-so-sua.json"
+          if cmp -s "$out/segment-0-9-0.json" "$RUNNER_TEMP/chu-so-sua.json"; then echo "::error::chưa sửa được tệp thử"; exit 1; fi
+          if node morph-one/cli.mjs verify "$RUNNER_TEMP/chu-so-sua.json"; then echo "::error::tệp bị sửa mà không phát hiện"; exit 1; fi
+
+      - name: "Lưu tín hiệu chữ số: segment-traces"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: segment-traces
+          path: ${{ runner.temp }}/segment-traces
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
       - name: "Lưu engine cho job Windows"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -170,7 +189,7 @@ jobs:
           cd "$RUNNER_TEMP/machlab" || exit 0
           {
             echo '```text'
-            cat phien-ban.txt ma-bam.txt tin-hieu.txt 2>/dev/null | grep -v '^$' || true
+            cat phien-ban.txt ma-bam.txt tin-hieu.txt chu-so.txt 2>/dev/null | grep -v '^$' || true
             for f in npm-test.txt test-mcp.txt test-browser.txt; do
               [ -f "$f" ] && { echo; echo "$f"; grep -E '^(#|ℹ) (tests|pass|fail|skipped|todo) ' "$f" || true; }
             done
@@ -225,6 +244,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           gh run download ${{ github.run_id }} -R ${{ github.repository }} -n lightdock-traces -D ../../linux-traces
           if ($LASTEXITCODE) { exit 1 }
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n segment-traces -D ../../linux-segments
+          if ($LASTEXITCODE) { exit 1 }
 
       - run: npm ci
       - run: npm run build
@@ -241,6 +262,15 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           foreach ($f in 'light-50.json', 'light-40-60.json') {
             $a = (Get-FileHash "out/light-trace/$f").Hash; $b = (Get-FileHash "../../linux-traces/$f").Hash
+            if ($a -ne $b) { throw "$f khác bản Linux" }
+            "$f giống từng byte: $a"
+          }
+      - name: "MORPH ONE: tín hiệu chữ số, so từng byte với bản Linux"
+        run: |
+          npm run export:segment-trace
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($f in 'segment-0-9-0.json', 'segment-0-9-0-nguoc.json', 'segment-hai-so-8.json') {
+            $a = (Get-FileHash "out/segment-trace/$f").Hash; $b = (Get-FileHash "../../linux-segments/$f").Hash
             if ($a -ne $b) { throw "$f khác bản Linux" }
             "$f giống từng byte: $a"
           }

@@ -12,7 +12,8 @@
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
     "integration": "node integration/two-servers.mjs",
-    "integration:real": "node integration/two-servers.mjs --require-real"
+    "integration:real": "node integration/two-servers.mjs --require-real",
+    "integration:digit": "node integration/two-servers.mjs --require-real --flow digit"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

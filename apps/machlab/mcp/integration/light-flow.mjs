@@ -21,7 +21,7 @@ export const LAB_TOOLS = ['lab_list_presets', 'lab_run_light', 'lab_export_trace
 export const CAD_TOOLS = ['cad_capabilities', 'cad_create_lightdock', 'cad_open', 'cad_import_light_trace', 'cad_light_frame'];
 
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
-const same = (actual, expected, message) => assert.ok(isDeepStrictEqual(actual, expected), `${message}: nhận ${JSON.stringify(actual)}, cần ${JSON.stringify(expected)}`);
+export const same = (actual, expected, message) => assert.ok(isDeepStrictEqual(actual, expected), `${message}: nhận ${JSON.stringify(actual)}, cần ${JSON.stringify(expected)}`);
 const changesOf = (outputs) => outputs.flatMap((v, i) => (v === (i ? outputs[i - 1] : 0) ? [] : [i + 1]));
 
 /** Khung của đúng dự án, đúng tín hiệu, đúng mẫu, đúng hình; rồi mới tới đèn. */
@@ -52,7 +52,7 @@ function readPicture(bytes, { trace, contentHash }, sample, want, name) {
  * @param {{lab: import('./session.mjs').Session, cad: import('./session.mjs').Session, save: (name: string, data: string | Buffer) => void, step: (name: string, detail?: object) => void}} io
  * @param {{name: string, file: string, code?: string}[]} badFiles tệp trái hợp đồng, CAD phải từ chối hết
  */
-export async function runLightFlow({ lab, cad, save, step }, badFiles = []) {
+export async function run({ lab, cad, save, step }, badFiles = []) {
   const can = await cad.call('cad_capabilities');
   same([can.lightTrace?.schema, can.lightTrace?.version], ['hsa.light-trace', 1], 'Hợp đồng CAD khai');
   const { presets } = await lab.call('lab_list_presets');
@@ -70,14 +70,14 @@ export async function runLightFlow({ lab, cad, save, step }, badFiles = []) {
     assert.ok(preset, `Mạch Lab không có cấu hình ${name}`);
     const job = { preset: preset.id, samples: SAMPLES };
 
-    const run = await lab.call('lab_run_light', job);
-    same([run.samples, run.outputs, run.changesAt], [SAMPLES, want.outputs, want.changesAt], `Firmware ${name}`);
+    const ran = await lab.call('lab_run_light', job);
+    same([ran.samples, ran.outputs, ran.changesAt], [SAMPLES, want.outputs, want.changesAt], `Firmware ${name}`);
     const file = await lab.call('lab_export_trace', job);
     same(sha256(file.text), file.sha256, `SHA-256 của tệp ${name}`);
     const trace = JSON.parse(file.text);
     same(file.trace, trace, `Nội dung tệp ${name}`);
     same([trace.source, trace.samples, trace.outputs], ['labwired-wasm', SAMPLES, want.outputs], `Tín hiệu ${name}`);
-    same([trace.engineSha256, trace.boardSha256, trace.elfSha256], [run.engineSha256, run.boardSha256, preset.elfSha256], `Mã băm trong tín hiệu ${name}`);
+    same([trace.engineSha256, trace.boardSha256, trace.elfSha256], [ran.engineSha256, ran.boardSha256, preset.elfSha256], `Mã băm trong tín hiệu ${name}`);
     const verified = await lab.call('lab_verify_trace', { trace });
     same([verified.ok, verified.status], [true, 'match'], `Chạy lại firmware theo tín hiệu ${name}`);
     save(`light-${name}.json`, file.text);
@@ -105,7 +105,7 @@ export async function runLightFlow({ lab, cad, save, step }, badFiles = []) {
       }
     }
     const seen = frames.map((f) => f.led);
-    same(changesOf(seen), run.changesAt, `Các mẫu đèn đổi, cấu hình ${name}`);
+    same(changesOf(seen), ran.changesAt, `Các mẫu đèn đổi, cấu hình ${name}`);
     const spots = new Set(pictures.filter((p) => p.lampAt).map((p) => p.lampAt.join()));
     same(spots.size, 1, `Số vị trí đèn trong ảnh, cấu hình ${name}`);
     cases.push({ name, preset: preset.id, trace: kept.trace, sha256: file.sha256, elfSha256: trace.elfSha256, engineSha256: trace.engineSha256, boardSha256: trace.boardSha256, frames, changesAt: changesOf(seen), pictures });
