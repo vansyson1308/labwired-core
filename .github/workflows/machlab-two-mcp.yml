@@ -123,7 +123,7 @@ jobs:
             ${{ runner.temp }}/hai-mcp
             !${{ runner.temp }}/hai-mcp/lightdock-qc/*/data
           overwrite: true
-          retention-days: 30
+          retention-days: 2
       - name: Lưu engine cho job Windows
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -132,7 +132,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
-          retention-days: 7
+          retention-days: 2
 
   windows:
     name: hai MCP thật (Windows)
@@ -205,4 +205,4 @@ jobs:
             ${{ runner.temp }}/hai-mcp
             !${{ runner.temp }}/hai-mcp/lightdock-qc/*/data
           overwrite: true
-          retention-days: 30
+          retention-days: 2

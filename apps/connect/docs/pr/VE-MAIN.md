@@ -1,6 +1,6 @@
 # Đường về main
 
-Kết quả kiểm bằng git tại máy, ngày 2026-12-31. **Chưa làm gì trên GitHub.** Quyền ghép mã và quyền phát hành là hai quyền riêng: ghép xong vẫn chưa phát hành gì.
+Lập ngày 2026-12-31 cho CONNECT-06, sửa ở CONNECT-07 khi bắt đầu ghép. Quyền ghép mã và quyền phát hành là hai quyền riêng: ghép xong vẫn chưa phát hành gì.
 
 ## Hiện trạng
 
@@ -16,7 +16,7 @@ Kết quả kiểm bằng git tại máy, ngày 2026-12-31. **Chưa làm gì tr�
 | 6. CONNECT-04, → `f3dda0be` | 22 | 83 tệp, +2.904 −216 | Lớp che đường dẫn, hồ sơ |
 | 7. CONNECT-05 và 06, → đầu của `feature/connect-06-launch` | xem PR nháp 06 | xem PR nháp 06 | Hủy lệnh, một ứng viên, trang ba cảnh, cổng đọc độc lập |
 
-Mảng 2 lớn hơn mọi mảng CONNECT cộng lại và **chưa có PR nào**. Đó là chỗ thiếu người rà nhất.
+Mảng 2 lớn hơn mọi mảng CONNECT cộng lại và trước CONNECT-07 chưa có PR nào. Đó là chỗ thiếu người rà nhất.
 
 ## PR và nhánh cũ
 
@@ -37,19 +37,21 @@ Cổng bắt buộc của PR vào `main`, chạy thử tại máy trên cây 05:
 
 ## Workflow
 
-04 thêm 12 tệp: 10 chỉ chạy theo tên nhánh cũ hoặc bấm tay, nên vào `main` thì nằm im. Hai tệp chạy trên mọi PR chạm đường dẫn của chúng: `machlab.yml` và `machlab-two-mcp.yml`. Cả hai chỉ có quyền đọc, không dùng khóa. `connect-05.yml` chỉ bấm tay.
+Có 15 tệp mới. Mười hai tệp chỉ chạy theo tên nhánh cũ hoặc bấm tay, nên vào `main` thì nằm im. Ba tệp chạy trên mọi PR chạm đường dẫn của chúng: `machlab.yml`, `machlab-two-mcp.yml` và `studio-pr.yml`. Cả ba chỉ có quyền đọc, không dùng khóa.
+
+`deploy-docs.yml` của dự án gốc chạy khi `main` đổi `docs/` hay `crates/`: nó đẩy nhánh `gh-pages` và mang tên miền của dự án gốc. CONNECT-07 thêm điều kiện để nó chỉ chạy ở kho gốc.
 
 **Trước khi mở PR có đích là `main`:** `fmt-autofix.yml` của dự án gốc có thể **tự đẩy một commit định dạng lên nhánh của PR** nếu kho có khóa ghi riêng. Commit đó làm đầu nhánh khác SHA đã đo. Mã hiện đã đúng định dạng nên không có gì để đẩy, nhưng hãy mở PR từ nhánh ghép, không từ nhánh bằng chứng.
 
-## Đề nghị
+## Cách ghép, từ CONNECT-07
 
-1. Tạo `integration/connect` từ `main`. Không ghép vào R11, không sửa nhánh cũ.
-2. Ghép từng mảng bằng `git merge --no-ff <SHA cuối mảng>`, mỗi mảng một PR nhỏ hơn vào `integration/connect`, rà xong mới tới mảng sau. Mảng 2 nên rà theo vòng: `038826f2`, `f6e00575`, `ebd8803d`, `13a7c61b`, `c96eaaa1`, `f8b01ab4`.
-3. **Không squash, không rebase, không cherry-pick.** `release.json` và lệnh dựng gói lấy mã theo SHA. Ghép giữ lịch sử thì mọi SHA đã ghim vẫn lấy được; viết lại lịch sử thì chúng biến mất. Nếu buộc phải cherry-pick: giữ một nhánh bất biến ở SHA cũ, ghim lại, dựng lại và đo lại mọi thứ.
-4. Mỗi mảng ghép xong thì so cây thư mục với SHA cuối mảng. Khác một tệp là dừng.
-5. Khi `integration/connect` xanh, mở một PR vào `main`. Chủ dự án bấm ghép.
-6. Phát hành là việc sau và riêng, qua `phat-hanh/ban-phat-hanh.mjs`.
+1. `integration/connect-06` tách từ `main` ở `2dbecf71…`. Không ghép vào R11, không sửa nhánh cũ.
+2. Mỗi mốc một PR riêng vào nhánh đó, lấy đúng SHA cuối mảng. Mảng 2 chia theo vòng, và ba commit nhân tách thành một PR riêng. CONNECT-03 đi cùng 04, vì lượt CI riêng của 03 đỏ do hai lỗi chỉ được sửa ở 04.
+3. **Chỉ merge commit. Không squash, không rebase, không cherry-pick.** `release.json` và lệnh dựng gói lấy mã theo SHA; viết lại lịch sử thì các SHA đã ghim biến mất.
+4. Ghép xong một mốc thì so cây thư mục với SHA cuối mốc. Khác một tệp là dừng.
+5. Sau mốc cuối là hai PR sửa lỗi tìm được khi rà. Mã ứng dụng đổi nên `release.json` ghim lại, và gói phải dựng và đo lại từ đầu; kết quả của gói 06 không mang sang.
+6. Một PR nháp từ `integration/connect-06` vào `main`. Chủ dự án quyết định trên PR đó. Phát hành là việc sau và riêng, qua `phat-hanh/ban-phat-hanh.mjs`.
 
-**Đã ghép thử trên một bản sao tạm rồi bỏ:** sáu lần ghép theo thứ tự trên không xung đột, và cây sau mỗi lần trùng đúng cây ở SHA cuối mảng. Commit Lab đang ghim vẫn lấy được từ nhánh ghép.
+SHA của từng merge commit và lệnh gỡ tương ứng nằm trong mô tả PR nháp, vì một commit không thể ghi trước mã của chính nó.
 
-**Khôi phục:** mỗi mảng là một commit ghép, nên `git revert -m 1` gỡ được từng mảng, từ mảng cuối ngược lên.
+**Khôi phục:** `git revert -m 1 <merge commit>`, từ mốc cuối ngược lên.

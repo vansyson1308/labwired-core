@@ -158,7 +158,7 @@ jobs:
         with:
           name: connect-06-linux
           path: gui
-          retention-days: 30
+          retention-days: 2
 
   windows:
     name: "Windows Server: dựng một lần bằng Thu-Windows.cmd, kiểm nối tiếp"
@@ -324,4 +324,4 @@ jobs:
         with:
           name: connect-06-windows
           path: gui
-          retention-days: 30
+          retention-days: 2

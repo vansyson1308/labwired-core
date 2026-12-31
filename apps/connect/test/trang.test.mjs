@@ -28,6 +28,11 @@ const shape = (v) => (Array.isArray(v) ? v.map(shape) : v && typeof v === 'objec
 
 test('hai ngôn ngữ có cùng khóa, cùng số bước', () => { assert.deepEqual(shape(TEXT.en), shape(TEXT.vi)); });
 
+test('dữ liệu demo ghi từ đúng hai mã đang ghim: đổi mã ghim thì phải ghi lại', () => {
+  const { sources } = JSON.parse(readFileSync(new URL('../site/mau/lightdock.json', import.meta.url), 'utf8'));
+  assert.deepEqual(sources, { lab: release.lab.sha, cad: release.cad.sha });
+});
+
 test('bản hiện tại không dựng được thành bản công khai và không để lại tệp nào', () => {
   const out = join(mkdtempSync(join(tmpdir(), 'trang-')), 'ra');
   assert.throws(() => render({ out, release, kind: 'public', origin }), (e) => e.problems.length > 10);

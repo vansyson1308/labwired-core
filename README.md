@@ -6,14 +6,14 @@
 >
 > Bảo agent trên máy bạn: *"Đọc PERSONAL-SETUP.md của repo này ở commit `<SHA>` rồi cài Hardware Studio AI và nối với client tôi đang dùng."* Dùng Claude Desktop thì có thể tự chạy các lệnh trong đó từ PowerShell mở ở menu Start. Hướng dẫn: **[PERSONAL-SETUP.md](PERSONAL-SETUP.md)**. Chưa có ứng dụng thì agent dựng từ mã nguồn; có rồi thì chỉ kiểm và nối; muốn lên bản mới thì theo mục [Cập nhật](PERSONAL-SETUP.md#cập-nhật-khi-đã-có-ứng-dụng).
 >
-> Muốn chọn ứng dụng rồi lấy lời nhắc soạn sẵn, xem trang kết nối ở [apps/connect](apps/connect/README-FIRST.vi.md). Trang đang là bản xem thử chạy trên máy, chưa đăng lên mạng.
+> Muốn chọn ứng dụng rồi lấy lời nhắc soạn sẵn, xem trang kết nối ở [apps/connect](apps/connect/docs/HUONG-DAN.vi.md). Trang đang là bản xem thử chạy trên máy, chưa đăng lên mạng.
 >
 > | | |
 > |---|---|
 > | Trạng thái | Ứng dụng cá nhân, chưa ký số, chưa phát hành. Không có bản tải sẵn |
 > | Làm được gì | Tấm khoan lỗ từ ảnh bản vẽ; chi tiết và cụm theo tham số; cơ cấu có khớp, quét va chạm cả hành trình; cơ cấu **một trục** từ đường muốn vẽ, chạy thử bằng firmware thật trong mô phỏng; mốc R1, R2; hồ sơ STEP kiểm lại được |
 > | Chưa làm được gì | Không chấm nhiều đầu ra cùng lúc, không chấm cả máy, không có động cơ, độ rơ, lực hay phép đo nào trên vật thật, không phải bản vẽ gia công. Chưa thử macOS |
-> | Lấy ở đâu | Dựng từ commit đủ 40 ký tự ghi trong tệp bàn giao, bằng [PERSONAL-SETUP.md](PERSONAL-SETUP.md). Nhánh `main` **chưa có** ứng dụng này: nó là bản sao của dự án gốc, không có cả thư mục `apps`. Mã nằm ở nhánh `claude/hardware-studio-r11`; các nhánh `r10-1` trở về trước là lịch sử, đừng dựng từ đó |
+> | Lấy ở đâu | Dựng từ commit đủ 40 ký tự ghi trong tệp bàn giao, bằng [PERSONAL-SETUP.md](PERSONAL-SETUP.md). Mã nằm trong thư mục [`apps`](apps) của chính nhánh có trang này. Nhánh nào không có thư mục `apps` thì không có ứng dụng. Các nhánh `claude/hardware-studio-r…` là lịch sử, đừng dựng từ đó |
 > | Mức xác nhận | Ứng viên nội bộ, mô phỏng khớp lý tưởng. Chưa ai xác nhận trên máy của chủ dự án, chưa đóng băng, chưa phát hành: [danh sách](docs/freeze-checklist.md) |
 > | Bản tương thích | Chỉ đúng commit [cad3d](https://github.com/vansyson1308/cad3d) ghi trong [`cad-sha.txt`](apps/hardware-demo/package/cad-sha.txt) của chính commit đang dựng. Repo này là chỗ duy nhất chọn cặp |
 > | Dữ liệu | Ở lại máy bạn. Ứng dụng không gọi mạng ngoài, không gọi AI. Đưa ảnh cho Claude hay Codex thì chính client đó gửi ảnh đi |

@@ -75,4 +75,4 @@ jobs:
           name: bao-cao-r6-tinh
           path: ${{ runner.temp }}/bao-cao
           overwrite: true
-          retention-days: 30
+          retention-days: 2

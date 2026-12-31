@@ -83,7 +83,7 @@ jobs:
           name: ung-vien-dong-bang
           path: ${{ runner.temp }}/goi
           overwrite: true
-          retention-days: 90
+          retention-days: 2
 
   kiem-lai:
     name: kiểm lại trên máy sạch, đổi từng mã phải bị chặn (${{ matrix.may }})

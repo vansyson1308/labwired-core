@@ -209,7 +209,7 @@ jobs:
             ${{ runner.temp }}/kiem-thu/*.json
             ${{ runner.temp }}/kiem-thu/nhat-ky-cai
           overwrite: true
-          retention-days: 14
+          retention-days: 2
 
   nang-cap:
     name: nâng cấp từ cặp vòng ${{ matrix.cu }} có dữ liệu, trên Windows
@@ -279,4 +279,4 @@ jobs:
             ${{ runner.temp }}/kiem-thu/*.json
             ${{ runner.temp }}/kiem-thu/nhat-ky-cai
           overwrite: true
-          retention-days: 14
+          retention-days: 2

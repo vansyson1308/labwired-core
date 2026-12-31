@@ -24,7 +24,7 @@
 | `PROGRESS.md` | Còn thiếu gì, làm tiếp gì |
 | `YEU-CAU-HIEN-HANH.md` | Từng nơi nhận đòi gì, và ký tệp cài bằng cách nào khi ở Việt Nam |
 | `THAY-CONG-A01-A10.md` | Mười phép so cũ được thay bằng gì |
-| `pr/VE-MAIN.md` | Đường đưa mã về `main`. Chưa làm |
+| `pr/VE-MAIN.md` | Đường đưa mã về `main`, và cách gỡ từng mảng |
 
 ## Làm lại từ nguồn
 

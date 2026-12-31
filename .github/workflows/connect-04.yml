@@ -212,7 +212,7 @@ jobs:
         with:
           name: connect-04-ket-qua
           path: kq
-          retention-days: 30
+          retention-days: 2
 
   # Bộ kiểm bản 4 của agent CAD, trên bộ cài, plugin và tiện ích dựng ở đây. Bộ kiểm tự mở máy chủ và mở lệnh claude
   # chưa đăng nhập, nên không cột nào ở đây là bằng chứng về ứng dụng thật của người dùng.
@@ -310,4 +310,4 @@ jobs:
           name: connect-04-v4-${{ strategy.job-index }}
           path: v4
           if-no-files-found: ignore
-          retention-days: 30
+          retention-days: 2

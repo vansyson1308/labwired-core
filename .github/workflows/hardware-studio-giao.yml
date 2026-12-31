@@ -70,7 +70,7 @@ jobs:
           path: goi/Hardware-Studio-AI-win-x64.zip
           archive: false
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 2
       - name: Tải lại, phải đúng từng byte
         if: steps.xet.outputs.trial == 'true'
         env:

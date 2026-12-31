@@ -3,7 +3,7 @@
 | Thành phần | Giấy phép | Có trong bộ bài? |
 |---|---|---|
 | LabWired Core, `crates/wasm` dịch sang WASM và hai YAML mô tả bo, chip | MIT, © 2026 Andrii Shylenko | Có. Không dùng logo hay tài nguyên thương hiệu |
-| Phụ thuộc Rust của engine | Xem `Cargo.lock`; chưa lập bảng giấy phép đầy đủ | Có, trong WASM |
+| Phụ thuộc Rust của engine | Bảng và nguyên văn ở [`engine-dung-san/rust-labwired-wasm.txt`](engine-dung-san/rust-labwired-wasm.txt). Thư viện chuẩn của Rust: MIT OR Apache-2.0 | Có, trong WASM |
 | Preact 11.3.0 | MIT | Có |
 | Be Vietnam Pro (qua `@fontsource/be-vietnam-pro` 5.3.1) | SIL OFL 1.1 | Có |
 | avr-libc 2.0.0 | BSD sửa đổi | Phần khởi động liên kết vào ELF |

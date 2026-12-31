@@ -170,7 +170,7 @@ export function axisTools(tool, lab, { build = null, timeoutMs = TIMEOUT_S * 100
     return {
       run, overall: told.overall, layers: told.layers, wider: told.wider, angles: told.angles, missing: anglesOf(t).filter((g) => !poseOf(g)).slice(0, 10), schedule: told.schedule, physicallyMeasured: false, trace: names, traceProblem,
       onPath: told.layers.total.verdicts?.onPath ?? 'BLOCKED', onTime: told.layers.total.verdicts?.onTime ?? 'BLOCKED',
-      outside: { says: [...scopeSays(said), HOMING], notJudged: said?.outputs ?? null, otherProbes: said?.watched ?? null, unverifiedJoints: said?.sheet.unverifiedJoints ?? null }, integrationProblem, programsFrom: build ? 'build' : programs ? 'caller' : null,
+      outside: { says: [...scopeSays(said), HOMING, 'Mã của cơ cấu, đường mục tiêu, tư thế và lời PASS của bằng chứng là do người gọi đưa vào. Mạch Lab chưa mở hồ sơ để so; việc đó là của bộ chấm lại từ hồ sơ.'], notJudged: said?.outputs ?? null, otherProbes: said?.watched ?? null, unverifiedJoints: said?.sheet.unverifiedJoints ?? null }, integrationProblem, programsFrom: build ? 'build' : programs ? 'caller' : null,
       integration: !integrationProblem ? integration(told, { proof: { sha256: proofSha256, packageSha256, contentHash, targetSha256, revision }, programs: made_, scope: said.sheet, traces: [named(made.trace, `${made.trace.id}.json`, names.sha256)] }).doc : null,
     };
   });
