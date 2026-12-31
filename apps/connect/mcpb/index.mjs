@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, uti
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { AgentView, CONTRACT, lines } from '../../hardware-demo/agent-view.mjs';
-import { NAMES } from '../../hardware-demo/clients.mjs';
+import { NAMES, bare } from '../../hardware-demo/clients.mjs';
 import { DESKTOP_FILE, desktopEntry, desktopFiles, readDesktop } from '../../hardware-demo/desktop.mjs';
 import { check, inspect } from '../../hardware-demo/personal/app.mjs';
 import { Place } from '../../hardware-demo/personal/place.mjs';
@@ -145,13 +145,17 @@ async function findStudio(env = process.env) {
   return { v, data, servers, folder };
 }
 
+/** Hai mục do bản trước hsa.agent-view.v1 thêm. Chỉ nói ra: đổi cấu hình là việc người dùng đồng ý trong Studio. */
+const OLD_ENTRIES = ' These entries were added by an older version and still send folder paths of this computer to the assistant. Nothing was changed. The user can replace them in Studio, Connections, or with Cai-dat.cmd, choice 2. / Hai mục đó do bản cũ thêm và còn gửi đường dẫn thư mục của máy này cho trợ lý. Chưa đổi gì; người dùng đồng ý thì bấm Nối trong Studio, màn Kết nối.';
+
 /** Các mục Personal Connect đang có trong Claude Desktop. Tệp không đọc được thì coi như không biết, và nói ra. */
 function already(env = process.env) {
   const found = [];
+  let old = false;
   for (const file of desktopFiles(env)) {
-    try { const all = readDesktop(file); found.push(...Object.values(NAMES).filter((n) => desktopEntry(all, n))); } catch { note(`không đọc được ${DESKTOP_FILE}`); }
+    try { const all = readDesktop(file); const mine = Object.values(NAMES).filter((n) => desktopEntry(all, n)); found.push(...mine); old ||= mine.some((n) => bare(desktopEntry(all, n))); } catch { note(`không đọc được ${DESKTOP_FILE}`); }
   }
-  return [...new Set(found)];
+  return { names: [...new Set(found)], old };
 }
 
 /**
@@ -161,13 +165,14 @@ function already(env = process.env) {
 function direct(route, env = process.env) {
   const client = ROUTES[route];
   let state;
-  try { ({ state } = new Place(env)); } catch { return []; }
-  if (!client || !state.clients?.[client]) return [];
+  const none = { names: [], old: false };
+  try { ({ state } = new Place(env)); } catch { return none; }
+  if (!client || !state.clients?.[client]) return none;
   const folder = state.scopes?.[client];
   // Claude Code cho plugin biết thư mục dự án; host khác thì dùng thư mục đang đứng.
   const from = folder && relative(folder, env.CLAUDE_PROJECT_DIR || process.cwd());
-  if (folder && (from === '..' || /^\.\.[\\/]/.test(from) || isAbsolute(from))) return [];
-  return Object.values(NAMES);
+  if (folder && (from === '..' || /^\.\.[\\/]/.test(from) || isAbsolute(from))) return none;
+  return { names: Object.values(NAMES), old: Object.values(state.clients[client]).some(bare) };
 }
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
@@ -229,13 +234,13 @@ export class Gateway {
   connect() { return (this.#connecting ??= this.#connect().finally(() => { this.#connecting = null; })); }
 
   async #connect() {
-    const twice = this.given ? [] : this.route ? direct(this.route, this.env) : already(this.env);
+    const { names: twice, old } = this.given ? { names: [] } : this.route ? direct(this.route, this.env) : already(this.env);
     if (twice.length && this.route) {
-      this.state = { status: 'already-connected', say: `Studio's installer already connected this assistant directly (${twice.join(', ')}). The plugin does not open a second copy of the same tools: use those entries. To use the plugin instead, run Cai-dat.cmd disconnect ${ROUTES[this.route]}, then restart the assistant. / Bộ cài đã nối thẳng trợ lý này; plugin không mở lần thứ hai.` };
+      this.state = { status: 'already-connected', say: `Studio's installer already connected this assistant directly (${twice.join(', ')}). The plugin does not open a second copy of the same tools: use those entries. To use the plugin instead, run Cai-dat.cmd disconnect ${ROUTES[this.route]}, then restart the assistant. / Bộ cài đã nối thẳng trợ lý này; plugin không mở lần thứ hai.${old ? OLD_ENTRIES : ''}`, ...(old && { oldEntries: true }) };
       return;
     }
     if (twice.length) {
-      this.state = { status: 'already-connected', say: `Claude Desktop đã có mục ${twice.join(', ')} do bộ cài thêm. Tiện ích không mở lần thứ hai. Muốn dùng tiện ích thay cho hai mục đó thì chạy Cai-dat.cmd, chọn 5, Claude Desktop, rồi mở lại Claude Desktop.` };
+      this.state = { status: 'already-connected', say: `Claude Desktop đã có mục ${twice.join(', ')} do bộ cài thêm. Tiện ích không mở lần thứ hai. Muốn dùng tiện ích thay cho hai mục đó thì chạy Cai-dat.cmd, chọn 5, Claude Desktop, rồi mở lại Claude Desktop.${old ? OLD_ENTRIES : ''}`, ...(old && { oldEntries: true }) };
       return;
     }
     let studio;
