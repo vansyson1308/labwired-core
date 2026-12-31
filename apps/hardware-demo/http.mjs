@@ -10,12 +10,14 @@ import { Problem } from './problem.mjs';
 import { packageReport } from './report.mjs';
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', png: 'image/png', zip: 'application/zip' };
-const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
+const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'parametric.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
 const SAFE = {
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
 };
 const MAX_BODY = 200 * 1024;
+/** Những lệnh ghi vào kho CAD: trang phải đang đứng trên đúng lần đọc mới nhất. */
+const WRITES = new Set(['/api/link', '/api/create', '/api/revision', '/api/export', '/api/import']);
 
 async function bytesOf(req, most) {
   const parts = [];
@@ -97,7 +99,9 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
         if (workshop && path === '/api/package') { json(200, { package: (await workshop.examine(await bytesOf(req, MAX_PACKAGE))).packageSha256 }); return; }
         if (workshop && path === '/api/trace') { json(200, { package: (await workshop.addTrace(req.headers['x-goi'], await bytesOf(req, MAX_TRACE))).packageSha256 }); return; }
         if (!Object.hasOwn(actions, path)) { json(404, { error: 'Không có lệnh này.' }); return; }
-        json(200, await actions[path](await bodyOf(req)));
+        const body = await bodyOf(req);
+        if (WRITES.has(path)) await workshop.hold(req.headers['x-kho']);
+        json(200, await actions[path](body));
         return;
       }
       if (req.method !== 'GET') { json(405, { error: 'Không hỗ trợ.' }); return; }
@@ -112,7 +116,7 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
         return;
       }
       if (WEB.has(path)) { const file = WEB.get(path); send(200, file.split('.')[1], readFileSync(join(import.meta.dirname, 'web', file))); return; }
-      const own = workshop && /^\/(?:ban-ve\/(bv-[0-9a-f]+)|hinh\/([pdm]-[0-9a-f]+)\/([0-9a-f]{64})|ho-so\/([pdm]-[0-9a-f]+)\/(R\d+))$/.exec(path);
+      const own = workshop && /^\/(?:ban-ve\/(bv-[0-9a-f]+)|hinh\/([a-z]-[0-9a-f]+)\/([0-9a-f]{64})|ho-so\/([a-z]-[0-9a-f]+)\/(R\d+))$/.exec(path);
       if (own) {
         const [, drawing, project, hash, packed, revision] = own;
         if (drawing) {

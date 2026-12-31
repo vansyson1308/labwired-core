@@ -68,7 +68,7 @@ Dưới đây dùng `claude`. Thay bằng `desktop` hoặc `codex` theo bảng �
 .\apps\hardware-demo\personal.ps1 -Action Doctor -Client claude
 ```
 
-Setup tải công cụ, dựng, thử, cài, mở và nối. Lần đầu mất khoảng 6 đến 9 phút trên máy thử ([số đo](docs/round7.2-results.md)), máy ở nhà có thể lâu hơn, nên chạy nền hoặc đặt hạn giờ dài. Bị ngắt giữa chừng thì chạy lại đúng lệnh này; phần đã xong không làm lại.
+Setup tải công cụ, dựng, thử, cài, mở và nối. Lần đầu mất khoảng 7 đến 10 phút trên máy thử ([số đo](docs/round8-results.md)), máy ở nhà có thể lâu hơn, nên chạy nền hoặc đặt hạn giờ dài. Bị ngắt giữa chừng thì chạy lại đúng lệnh này; phần đã xong không làm lại.
 
 ```powershell
 .\apps\hardware-demo\personal.ps1 -Action Setup -Client claude

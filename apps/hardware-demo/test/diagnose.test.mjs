@@ -28,7 +28,8 @@ const row = (d, name) => rows(d).find(([k]) => k.trim() === name);
 
 test('hai mã commit lấy từ biên nhận của đúng thư mục đang chạy', () => {
   const { home, root, build } = install();
-  assert.deepEqual(installed(root, home), { version: '0.1.0', lab: LAB, cad: CAD, build, from: 'receipt', at: '2026-12-25T08:00:00Z' });
+  assert.deepEqual(installed(root, home), { version: '0.1.0', lab: LAB, cad: CAD, build, declared: { lab: LAB, cad: CAD }, from: 'receipt', at: '2026-12-25T08:00:00Z' });
+  assert.deepEqual(row(installed(root, home), 'Gói tự khai').slice(1), ['good', 'Trùng với biên nhận']);
 });
 test('không biên nhận, biên nhận trái manifest, hay chạy từ mã nguồn: chưa xác định, không đoán', () => {
   const cases = [install({ receipt: null }), install({ receipt: { lab: 'c'.repeat(40), cad: CAD } }), install({ receipt: { lab: 'HEAD', cad: CAD }, manifest: { lab: 'HEAD', cad: CAD } }), { home: dir, root: null }];
@@ -37,6 +38,27 @@ test('không biên nhận, biên nhận trái manifest, hay chạy từ mã ngu�
     assert.deepEqual([d.lab, d.cad], [null, null]);
     assert.equal(row(d, 'labwired-core')[2], 'chưa xác định');
     assert.equal(row(d, 'cad3d')[2], 'chưa xác định');
+  }
+});
+test('gói tách rời: lời tự khai có dòng riêng, không thành mã đã đối chiếu', () => {
+  const { home, root } = install({ receipt: null });
+  const d = installed(root, home);
+  assert.deepEqual([d.from, d.lab, d.cad, d.declared], ['none', null, null, { lab: LAB, cad: CAD }]);
+  const [, tone, say] = row(d, 'Gói tự khai');
+  assert.equal(tone, '');
+  assert.ok(say.includes(LAB) && say.includes(CAD) && say.includes('chưa đối chiếu'));
+});
+test('manifest trái biên nhận: nêu cả hai, không chọn bên nào', () => {
+  const other = 'c'.repeat(40);
+  for (const manifest of [{ lab: other, cad: CAD }, { lab: LAB, cad: other }]) {
+    const { home, root } = install({ manifest });
+    const d = installed(root, home);
+    assert.deepEqual([d.from, d.lab, d.cad], ['conflict', null, null]);
+    const [, tone, say] = row(d, 'Gói tự khai');
+    assert.equal(tone, 'bad');
+    assert.match(say, /^MÂU THUẪN/);
+    for (const sha of [LAB, CAD, other]) assert.ok(say.includes(sha));
+    assert.match(reportText(d), new RegExp(`labwired-core: chưa xác định\ncad3d: chưa xác định`));
   }
 });
 test('báo cáo không lộ đường dẫn, tên người, tên dự án, tên client tự khai hay khóa', () => {

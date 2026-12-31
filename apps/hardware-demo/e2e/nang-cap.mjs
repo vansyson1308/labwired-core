@@ -3,7 +3,7 @@
 // nâng lên commit đang thử, đổi client, đổi phạm vi, quay lại, và đi tới lần nữa. Mọi thứ nằm
 // trong một hồ sơ người dùng tạm; không đụng bản cài, kho hay cấu hình nào của máy đang chạy.
 //
-//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE
+//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2]
 //
 // Client đầu là Claude Desktop, sau đó thêm Claude Code. Không đăng nhập, không gọi AI. Trang
 // duyệt của CAD3D do phép thử bấm thay người. Cần playwright-core, xem harness.mjs.
@@ -12,13 +12,18 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
+import { angle } from './mo-hinh.mjs';
 import { profile, sha256, windows } from './profile.mjs';
 
-/** Cặp đã bàn giao ở vòng 7.1, bản đang có trên máy của chủ dự án theo sổ bàn giao. */
-const OLD = { lab: '41f516f940a881a39a83770f684300ede842a3b5', cad: '722e364c94152e11e545f2a4bf0257655f45578c' };
+/** Các cặp đã bàn giao cho chủ dự án. `trace` là plate-studio của cặp đó có đối chiếu được trace không. */
+const PAIRS = {
+  7.1: { lab: '41f516f940a881a39a83770f684300ede842a3b5', cad: '722e364c94152e11e545f2a4bf0257655f45578c', trace: false },
+  7.2: { lab: '038826f247bd25e55fc877fb0a5c1f9a2433d9e1', cad: 'bb2e5b8cb6cc6799dff623092983e37ce004f59f', trace: true },
+};
 const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
 
-const [repo, outArg, binArg] = process.argv.slice(2);
+const [repo, outArg, binArg, round = '7.2'] = process.argv.slice(2);
+const OLD = PAIRS[round];
 const from = resolve(repo);
 const out = resolve(outArg);
 const { user, code, base, PS7, report, log, step, expect, handsOf, state, lock, alive, git, kill, store, sameMachine, finish } = profile({ out, bin: resolve(binArg), client: 'desktop' });
@@ -30,7 +35,7 @@ const kho = join(base, 'workspaces');
  * tài liệu của CAD3D; Windows không cho đọc app.lock khi nó đang mở); lệnh MCP của bản đang dùng;
  * và ba thứ bản mới ghi cạnh kho CAD.
  */
-const BOOK = /^v1\/(?:cad\/app\.(?:key|lock|port)|claude-mcp\.json|chan-doan\.json|kiem-ho-so\.json|trace-goc\/.*)$/;
+const BOOK = /^v1\/(?:cad\/app\.(?:key|lock|port|run-[0-9a-f]+)|claude-mcp\.json|chan-doan\.json|kiem-ho-so\.json|trace-goc\/.*)$/;
 /** Mọi tệp thiết kế của một kho: đường dẫn trong kho và SHA-256. */
 const design = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)).map((p) => [relative(dir, p).replaceAll('\\', '/'), p]).filter(([name]) => !BOOK.test(name)).map(([name, p]) => [name, sha256(readFileSync(p))]).sort());
 const app = async (path = '/api/state', body) => {
@@ -130,7 +135,7 @@ try {
   const doctor = await timed('doctor', 0, 'Doctor');
   assert.match(doctor.said, /cặp commit khác; Setup sẽ dựng bản mới và giữ bản cũ/);
   assert.ok(doctor.said.includes(`labwired-core: ${OLD.lab}`), 'Báo cáo phải nói bản đang cài, không phải commit đang checkout');
-  assert.match(doctor.said, /Đối chiếu trace: plate-studio của bản này KHÔNG đối chiếu được trace/);
+  assert.match(doctor.said, OLD.trace ? /Đối chiếu trace: Làm được/ : /Đối chiếu trace: plate-studio của bản này KHÔNG đối chiếu được trace/);
   // Phiên client cũ còn mở MCP của bản cũ trong lúc nâng cấp, và vẫn đọc được kho sau đó.
   await store(async (s) => {
     await s.call('cad_open', { project: made.plate });
@@ -225,6 +230,10 @@ try {
 
   // 7. Việc làm sau nâng cấp, rồi quay lại: bản cũ chỉ mở kho sao lưu, không mở kho mới.
   const later = await store((s) => s.call('cad_create_plate', { name: 'Tấm làm sau nâng cấp', set: { 'plate.thickness': 5 } }));
+  // Loại dự án mà cặp cũ không có. CAD3D đang ghim chưa khai thì bỏ qua, và nói rõ là bỏ qua.
+  const model = await store(async (s) => (s.tools.includes('cad_create_model') ? s.call('cad_create_model', { name: 'Chữ L làm sau nâng cấp', model: angle([{ ten: 'l', truc: [0, 0, 1], do: 0, dich: [0, 0, 0] }]) }) : null));
+  report.parametric = model ? { project: model.project, contentHash: model.contentHash } : 'bỏ qua: CAD3D đang ghim chưa có thiết kế tham số';
+  if (!model) log('BỎ QUA  Mô hình tham số qua Rollback: CAD3D đang ghim chưa có');
   // Vừa thêm dự án mà không có trang nào mở: Verify không được lấy danh sách cũ của ứng dụng.
   await expect(0, 'Verify');
   const newer = design(kho);
@@ -234,6 +243,8 @@ try {
   assert.deepEqual([state().current.id, state().previous.id], [a.id, b.id]);
   await same('Sau khi quay lại');
   assert.ok(!existsSync(join(kho, 'v1/cad/projects', `${later.project}.json`)), 'Bản cũ đang mở kho mà bản mới đã ghi');
+  const listed = await store((s) => s.call('cad_list_projects'));
+  for (const gone of [later, model]) assert.ok(!gone || !listed.projects.some((p) => p.project === gone.project), 'Bản cũ thấy dự án của bản mới');
   const aside = state().previous.store;
   assert.ok(wentBack.said.includes(aside));
   assert.deepEqual(design(aside), newer, 'Kho của bản mới không được giữ nguyên');
@@ -246,10 +257,14 @@ try {
   await same('Sau khi đi tới lần nữa');
   const again = await store((s) => s.call('cad_open', { project: later.project }));
   assert.deepEqual([again.version, again.contentHash], [later.version, later.contentHash]);
+  if (model) {
+    const back = await store((s) => s.call('cad_open', { project: model.project }));
+    assert.deepEqual([back.version, back.contentHash, back.status], [model.version, model.contentHash, 'ready']);
+  }
   await expect(0, 'Verify');
   untouched();
   sameMachine();
-  step('Rollback lần nữa: về bản mới với đúng kho của nó, dự án làm sau còn nguyên', `${report.times.forward} ms`);
+  step(`Rollback lần nữa: về bản mới với đúng kho của nó, dự án làm sau còn nguyên${model ? ', kể cả mô hình tham số' : ''}`, `${report.times.forward} ms`);
   cpSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));
   finish();
 } catch (error) { finish(error); }

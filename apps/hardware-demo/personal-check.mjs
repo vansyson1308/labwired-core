@@ -6,13 +6,12 @@
 //   node personal-check.mjs kho CỔNG THƯ_MỤC_TẠM so kho thật với ứng dụng đang mở, chỉ đọc
 //
 // Kho lấy từ HARDWARE_STUDIO_DATA như ứng dụng. Dòng cuối của đầu ra là một dòng JSON.
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Session } from '../machlab/mcp/integration/session.mjs';
 import { readContract } from './contract.mjs';
-import { dataHome, servers, workspace } from './layout.mjs';
+import { dataHome, servers, storeHash, workspace } from './layout.mjs';
 import { selfTest } from './self-test.mjs';
 import { saidBy } from './studio.mjs';
 
@@ -101,14 +100,6 @@ async function trial(logs) {
       return `${plate.project} và ${digit.project}`;
     });
   } finally { await stop(...open); }
-}
-
-/** Mã băm của mọi tệp trong kho, trừ hai tệp khóa và cổng của bàn làm việc đang mở. */
-export function storeHash(folder = workspace().cad) {
-  const hash = createHash('sha256');
-  const names = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !/^app\.(lock|port)$/.test(f.name)).map((f) => join(f.parentPath, f.name)).sort();
-  for (const path of names) hash.update(path).update('\0').update(readFileSync(path)).update('\0');
-  return { sha256: hash.digest('hex'), count: names.length };
 }
 
 async function real(port, logs) {

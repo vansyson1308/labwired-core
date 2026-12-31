@@ -47,23 +47,24 @@ export function oldStores(session, env = process.env) {
 }
 
 /** Gọi API của chính trang CAD3D, thứ mà trang đó tự dùng. */
-export async function ask(url, path, body, method = 'POST') {
-  const said = await fetch(url + path, { ...(body && { method, body, headers: { origin: url.slice(0, -1), 'content-type': 'application/json' } }), signal: AbortSignal.timeout(30000) });
+export async function ask(url, path, body, method = 'POST', run = null) {
+  // X-Run: ghi chỉ được nhận bởi đúng lần chạy mà ta đã đọc. CAD3D cũ bỏ qua tiêu đề này.
+  const said = await fetch(url + path, { ...(body && { method, body, headers: { origin: url.slice(0, -1), 'content-type': 'application/json', ...(run && { 'x-run': run }) } }), signal: AbortSignal.timeout(30000) });
   const value = await said.json();
   // Hợp đồng khai một đằng mà cửa không có: nói đúng là bản CAD3D thiếu, không đổ cho tệp của người dùng.
   if (said.status === 404 && value.error?.code === 'notFound' && path.endsWith('/import')) throw new Problem('outdated', 'Bản CAD3D đi kèm chưa có chỗ nhập loại dự án này. Kho cũ còn nguyên.');
-  if (!said.ok) throw new Problem(value.error?.code === 'conflict' ? 'conflict' : 'refused', value.error?.message ?? `CAD3D trả ${said.status}`);
+  if (!said.ok) throw new Problem(['conflict', 'restarted'].includes(value.error?.code) ? value.error.code : 'refused', value.error?.message ?? `CAD3D trả ${said.status}`);
   return value;
 }
 
 /** Nhập bản sao một dự án. Trả ID mới trong kho đang dùng. Hỏng thì kho nào cũng còn nguyên. */
-export async function importCopy({ store, project, url, cad, home, imports = [] }) {
+export async function importCopy({ store, project, url, run, cad, home, imports = [] }) {
   const item = store.items.find((p) => p.id === project);
   if (!item) throw new Problem('input', 'Không có dự án này trong kho cũ.');
   if (item.kind !== 'plate') {
     if (!imports.includes(item.kind)) throw new Problem('outdated', 'Bản CAD3D đi kèm chưa nhập được loại dự án này. Mở kho cũ để xem.');
     // CAD3D nhận đúng tệp nó đã ghi; tệp chỉ được đọc, và CAD3D tự kiểm rồi cấp ID mới.
-    const made = await ask(url, DOORS[item.kind], readFileSync(join(store.folder, KINDS[item.kind], `${project}.json`), 'utf8'));
+    const made = await ask(url, DOORS[item.kind], readFileSync(join(store.folder, KINDS[item.kind], `${project}.json`), 'utf8'), 'POST', run);
     const id = made.id ?? made.project?.id ?? made.project;
     if (typeof id !== 'string') throw new Problem('refused', 'CAD3D không trả ID của bản vừa nhập.');
     return { project: id };
@@ -76,7 +77,7 @@ export async function importCopy({ store, project, url, cad, home, imports = [] 
     await session.open();
     const from = (await session.call('cad_capabilities')).workbench.url;
     const { project: whole } = await ask(from, `api/projects/${project}`);
-    const made = await ask(url, 'api/projects/import', JSON.stringify(whole));
+    const made = await ask(url, 'api/projects/import', JSON.stringify(whole), 'POST', run);
     return { project: made.id };
   } finally {
     await session.close();

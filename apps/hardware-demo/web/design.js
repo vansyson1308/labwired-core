@@ -3,8 +3,10 @@
 import { $, copyable, h, number, paint, send, short, when } from './dom.js';
 import { packages } from './evidence.js';
 
-const KINDS = { plate: 'Tấm', lightdock: 'Vỏ đèn', digit: 'Chữ số' };
-const link = (href, text, extra = {}) => h('a', { href, className: 'button', textContent: text, ...extra });
+const NAMES = { plate: 'Tấm', lightdock: 'Vỏ đèn', digit: 'Chữ số' };
+const kindOf = (p) => (p.parametric ? 'Tham số' : NAMES[p.kind] ?? p.kind);
+export const homeOf = (p) => `#/${p.parametric ? 'tham-so' : 'du-an'}/${p.id}`;
+export const link = (href, text, extra = {}) => h('a', { href, className: 'button', textContent: text, ...extra });
 const go = (hash) => { location.hash = hash; };
 const figure = (spec, path) => path.split('.').reduce((v, k) => v?.[k], spec);
 let state;
@@ -12,14 +14,14 @@ const shop = () => state.workshop;
 let compared = null;
 
 /** Trang CAD3D của một dự án mở lại đúng thẻ của dự án đó, không đẻ thêm thẻ. */
-const cadLink = (p, text = 'Mở trong CAD3D') => link(p.page, text, { target: `cad-${p.id}`, rel: 'opener', className: 'button cad' });
+export const cadLink = (p, text = 'Mở trong CAD3D') => link(p.page, text, { target: `cad-${p.id}`, rel: 'opener', className: 'button cad' });
 
 function row(p) {
   if (p.problem) return h('tr', {}, h('td', { textContent: p.name || p.id }), h('td', { colSpan: 5, className: 'bad', textContent: `Không mở được: ${p.problem}` }));
   const last = p.revisions.at(-1);
   return h('tr', { data: { project: p.id } },
-    h('td', {}, h('a', { href: `#/du-an/${p.id}`, textContent: p.name }), p.sample && h('small', { textContent: ' dự án mẫu của Plate Studio' })),
-    h('td', { textContent: KINDS[p.kind] }),
+    h('td', {}, h('a', { href: homeOf(p), textContent: p.name }), p.sample && h('small', { textContent: ' dự án mẫu của Plate Studio' })),
+    h('td', { textContent: kindOf(p) }),
     h('td', {}, h('code', { textContent: p.id })),
     h('td', { textContent: last ? `${last.id} “${last.name}”${last.contentHash === p.contentHash ? '' : ', đang sửa tiếp'}` : 'chưa có mốc' }),
     h('td', {}, h('code', { textContent: short(p.contentHash), title: p.contentHash })),
@@ -47,7 +49,7 @@ function lists() {
     old && !old.length && h('p', { textContent: 'Không thấy dự án nào ngoài dự án mẫu.' }),
     ...(old ?? []).map((s) => h('div', { className: 'old', data: { store: s.id } },
       h('h3', { textContent: s.label }), h('code', { textContent: s.folder }),
-      h('ul', {}, ...s.items.map((p) => h('li', { data: { kind: p.kind } }, `${KINDS[p.kind]} “${p.name}”, ${p.revisions} mốc, ${p.id} `,
+      h('ul', {}, ...s.items.map((p) => h('li', { data: { kind: p.kind } }, `${NAMES[p.kind]} “${p.name}”, ${p.revisions} mốc, ${p.id} `,
         p.imported ? h('a', { href: `#/du-an/${p.imported}`, textContent: `đã nhập thành ${p.imported}` })
           : p.kind !== 'plate' && !shop().contract?.imports.includes(p.kind) ? h('small', { textContent: 'CAD3D đi kèm chưa nhập được loại này' })
           : h('button', { type: 'button', textContent: 'Nhập bản sao', disabled: busy.includes('import'), onclick: async () => {
@@ -85,10 +87,10 @@ ${place()}`; },
 };
 const quoted = (text) => (state.connect.windows ? `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'` : `'${text.replaceAll("'", "'\\''")}'`);
 
-const CLIENTS = { claude: ['Claude Code', 'Anthropic'], desktop: ['Claude Desktop', 'Anthropic'], codex: ['Codex CLI', 'OpenAI'] };
+export const CLIENTS = { claude: ['Claude Code', 'Anthropic'], desktop: ['Claude Desktop', 'Anthropic'], codex: ['Codex CLI', 'OpenAI'] };
 const agreed = new Set(); // client mà người dùng đã đồng ý gửi, trong lần mở trang này
 /** Nói rõ cái gì đi đâu, và chỉ đưa lệnh ra khi người dùng đồng ý. */
-function consent(client, what, make) {
+export function consent(client, what, make) {
   const [name, house] = CLIENTS[client];
   const inside = h('div', { className: 'stack', hidden: !agreed.has(client) }, ...make());
   return [
@@ -159,7 +161,7 @@ function manualForm() {
 const ORIGIN = {
   provided: ['', 'được đưa vào khi tạo'], defaulted: ['bad', 'CAD3D tự điền, không ai cho số này'], edited: ['', 'đã sửa sau khi tạo'], unknown: ['bad', 'chưa rõ nguồn'],
 };
-const APPROVAL = {
+export const APPROVAL = {
   approved: (a) => ['good', `Đã duyệt trên trang CAD3D${a.at ? ` lúc ${when(a.at)}` : ''}, đúng nội dung đang hiện.`],
   pending: () => ['notice', 'Chưa duyệt. Đối chiếu từng số với ảnh gốc, rồi duyệt trên trang CAD3D.'],
   stale: () => ['notice', 'Số hoặc ảnh gốc đã đổi sau lần duyệt trước. Phải duyệt lại trên trang CAD3D.'],
@@ -226,6 +228,7 @@ function revisions(p, d) {
 
 function project(id) {
   const p = shop().projects.find((x) => x.id === id);
+  if (p?.parametric) { location.replace(homeOf(p)); return; }
   const d = p && shop().drawings.find((x) => x.project === id);
   const plate = p?.kind === 'plate' && !p.problem;
   for (const part of ['origin', 'model', 'numbers', 'revisions']) $(part).hidden = !plate;

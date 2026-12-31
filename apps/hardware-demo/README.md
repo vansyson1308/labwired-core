@@ -21,6 +21,16 @@ Hợp đồng là `hsa.plate-approval/v1`, tệp `docs/round7-contract.json` tro
 
 Giới hạn, theo hợp đồng của CAD3D: AI đi qua MCP không duyệt được, nhưng một chương trình có quyền chạy lệnh hoặc điều khiển trình duyệt thay người dùng thì bấm được nút đó. Trên máy dùng chung, chương trình của tài khoản hệ điều hành khác đang chạy cùng lúc cũng gửi được lời duyệt.
 
+## Thiết kế tham số
+
+Màn **Thiết kế tham số** hiện mô hình khai bằng tham số và công thức, một chi tiết hoặc cụm tĩnh, theo hợp đồng `hsa.parametric-model/v1` của CAD3D (`docs/round8-contract.json` trong repo `cad3d`). Mọi thứ đọc từ CAD3D qua [`parametric.mjs`](parametric.mjs): ứng dụng không tính hình, không có mô hình viết sẵn, không có cách duyệt riêng. CAD3D chưa khai khả năng này thì màn nói là chưa có và các chức năng khác vẫn dùng được. Hướng dẫn cho client mới: [`docs/thiet-ke-tham-so.md`](../../docs/thiet-ke-tham-so.md).
+
+| Phép thử | Việc |
+|---|---|
+| `test/tham-so.test.mjs` | Ứng dụng với một máy chủ CAD **giả, chỉ để thử** (`test/cad-gia/`), không có trong gói |
+| `e2e/tham-so.mjs` | Gói đã dựng, CAD3D thật, chỉ MCP và trình duyệt, kho trống, biến thể theo seed. CAD3D chưa có khả năng này thì mã thoát 3 |
+| `cham-hinh/cham.py bai` | Đọc STEP, manifest và BOM do phép thử trên xuất ra bằng Open CASCADE, so với công thức riêng |
+
 ## Kiểm hồ sơ và trace gốc
 
 Trang **Kiểm hồ sơ** nhận ZIP đã xuất, kể cả ZIP do trang CAD3D tải về, và nói riêng từng tầng. Không tầng nào suy ra tầng khác.

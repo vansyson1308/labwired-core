@@ -1,0 +1,5 @@
+# Open CASCADE để đọc STEP, độc lập với kernel của CAD3D. Python 3.13, Linux x86-64.
+#   pip install --require-hashes --no-deps --only-binary :all: -r requirements.txt
+cadquery-ocp==8.0.1.1.0 --hash=sha256:8b1e9c0acb8767193648577197e66790fe0f32e806d63ffcf73e55cf885bcf40
+cadquery-ocp-proxy==8.0.1.1.0 --hash=sha256:98c71bb60cfb651afe179b134ab88580fd75384fce0cc6d633f727002cd18abd
+vtk==9.6.2 --hash=sha256:fb85c7fbad59209a08e428479defbdf96f974a9f39d4212960fb1a24a919613c

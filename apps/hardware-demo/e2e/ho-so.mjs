@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { Session } from '../../machlab/mcp/integration/session.mjs';
 import { readZip } from '../package/audit-zip.mjs';
-import { context, gone, newHome, openBrowser, openPage, out, report, sha256, start, stateOf, step, trial, until, untouched } from './harness.mjs';
+import { context, gone, newHome, openBrowser, manifest, openPage, out, report, sha256, start, stateOf, step, trial, until, untouched } from './harness.mjs';
 
 const SAMPLE = join(import.meta.dirname, '../ho-so-mau');
 const sample = { zip: join(import.meta.dirname, '../test/ho-so-mau/goi-R1_mask127-63_60deg.zip'), trace: join(SAMPLE, 'segment-tu-nhap.json') };
@@ -88,7 +88,7 @@ await trial(async () => {
   const kho = join(home, 'workspaces', 'v1');
   assert.deepEqual(readFileSync(join(kho, 'trace-goc', `${signal.sha256}.json`)), Buffer.from(signal.text), 'Trace giữ lại không đúng từng byte');
   const html = await (await fetch(`http://127.0.0.1:${app.port}/kiem-ho-so/${r.packageSha256}.html`)).text();
-  for (const say of ['hình học đạt, trace khớp', 'Đã đối chiếu với đúng tệp trace gốc: mẫu 2, số 0, mặt nạ 63', 'Khớp tệp trace đi kèm', 'Chưa kiểm: không có truyền động', signal.sha256, r.packageSha256]) assert.ok(html.includes(say), say);
+  for (const say of ['hình học đạt, trace khớp', 'Đã đối chiếu với đúng tệp trace gốc: mẫu 2, số 0, mặt nạ 63', 'Chưa kiểm: không có truyền động', signal.sha256, r.packageSha256]) assert.ok(html.includes(say), say);
   await page.screenshot({ path: join(out, 'ho-so-1-khop.png'), fullPage: true });
   await page.goto(`http://127.0.0.1:${app.port}/#/du-an/${digit.project}`);
   await page.locator(`[data-export="${r.packageSha256}"] .good`).filter({ hasText: 'hình học đạt, trace khớp' }).waitFor();
@@ -142,6 +142,7 @@ await trial(async () => {
   await page.locator('#diagnosis-rows [data-row="Đối chiếu trace"] .good').waitFor({ timeout: 60000 });
   const rows = Object.fromEntries(await page.locator('#diagnosis-rows tr').evaluateAll((all) => all.map((x) => [x.dataset.row, x.cells[1].textContent])));
   assert.deepEqual([rows['labwired-core'], rows.cad3d], ['chưa xác định', 'chưa xác định']);
+  assert.equal(rows['Gói tự khai'], `labwired-core ${manifest.labwired.sha}, cad3d ${manifest.cad3d.sha}. Đây là lời của chính gói, chưa đối chiếu với biên nhận nào`);
   assert.match(rows['4. Client thật'], /Đang có một chương trình ngoài mở MCP/);
   const text = await page.locator('#diagnosis pre').innerText();
   for (const secret of ['Ân', home, 'Số lật', digit.project, 'khach-cad', 'workspaces']) assert.ok(!text.includes(secret), `Báo cáo lộ ${secret}`);
