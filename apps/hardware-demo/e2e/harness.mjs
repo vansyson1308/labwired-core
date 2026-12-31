@@ -12,6 +12,7 @@ export const windows = process.platform === 'win32';
 export const root = realpathSync(process.argv[2]);
 export const out = resolve(process.argv[3]);
 mkdirSync(out, { recursive: true });
+export const program = (name) => join(root, 'app/cad3d', name + (windows ? '.exe' : ''));
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 export const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 

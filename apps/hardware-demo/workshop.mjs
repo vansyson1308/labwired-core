@@ -8,11 +8,13 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { testSchedule } from './angle-source.mjs';
 import { NEEDED, readApproval, readContract, readOrigins, readSource } from './contract.mjs';
 import { Drawings } from './drawings.mjs';
 import { Evidence, conclude, levels, sampleStores, verdict } from './evidence.mjs';
 import { ask } from './old-data.mjs';
 import { KIND as PARAMETRIC, NEEDED as NEEDED_PARAMETRIC, readAbility, readDifference, readModel } from './parametric.mjs';
+import { BATCH, NEEDED as NEEDED_MOTION, TOOL, anglesOf, csvOf, pathOf, readMotion, readMotionAbility, readPoses, readSweep } from './motion.mjs';
 import { Problem } from './problem.mjs';
 
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
@@ -30,6 +32,7 @@ export class Workshop extends EventEmitter {
   #cards = new Map();
   #samples = new Map();
   #pictures = new Map();
+  #paths = new Map(); // vài hành trình gần nhất, để tải CSV đúng bộ số đang hiện
   #refused = new Map(); // lần gửi ảnh gốc bị CAD3D từ chối, để không gửi lại mãi
 
   /** @param {{studio: import('./studio.mjs').Studio, place: ReturnType<typeof import('./layout.mjs').workspace>, verifier: string}} options */
@@ -47,6 +50,7 @@ export class Workshop extends EventEmitter {
     this.trouble = '';
     this.contract = null;
     this.parametric = null; // CAD3D nói gì về thiết kế tham số; null là chưa đọc
+    this.motion = null; // và về chuyển động; bản CAD3D cũ không có, và đó không phải lỗi
   }
 
   /** Loại dự án này có đi theo luật duyệt trên trang CAD3D không. */
@@ -56,6 +60,7 @@ export class Workshop extends EventEmitter {
     return {
       folder: this.place.cad, exportsFolder: this.exports, url: this.url, line: this.line, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
       parametric: this.parametric && { ...this.parametric, say: this.parametric.missing.map((k) => NEEDED_PARAMETRIC[k]) },
+      motion: this.motion && { ...this.motion, say: this.motion.missing.map((k) => NEEDED_MOTION[k]) },
       projects: this.projects.map((p) => ({ ...p, exports: p.exports?.map((e) => ({ ...e, check: this.#shownCheck(this.evidence.get(e.packageSha256)) })) })),
       evidence: { note: this.evidence.note, list: this.evidence.list.slice(0, 30).map((r) => this.#shownCheck(r)) },
       drawings: this.drawings.list.map((d) => ({ ...d, path: this.drawings.pathOf(d), folder: join(this.drawings.folder, d.id) })),
@@ -86,6 +91,7 @@ export class Workshop extends EventEmitter {
     const can = await this.#call('cad_capabilities');
     const contract = readContract(can);
     const parametric = readAbility(can);
+    const motion = readMotionAbility(can);
     const { url } = can.workbench;
     need(/^http:\/\/127\.0\.0\.1:\d{1,5}\/$/.test(url ?? ''), 'CAD3D trả địa chỉ trang không nằm trên máy này.');
     // Chủ cũ bị tắt ngang thì cổng của nó có thể đã thuộc về một kho khác: hỏi chính cổng đó.
@@ -118,7 +124,7 @@ export class Workshop extends EventEmitter {
       } catch (error) { this.#refused.set(key, error.message); }
       card.sourceTrouble = this.#refused.get(key) ?? null;
     }
-    this.#set({ projects: cards, url, run, line: createHash('sha256').update(`${meta.place} ${url} ${run}`).digest('hex').slice(0, 16), contract, parametric, exports: can.exportsFolder, readAt: new Date().toISOString(), trouble: '' });
+    this.#set({ projects: cards, url, run, line: createHash('sha256').update(`${meta.place} ${url} ${run}`).digest('hex').slice(0, 16), contract, parametric, motion, exports: can.exportsFolder, readAt: new Date().toISOString(), trouble: '' });
   }
 
   /** Đưa ảnh gốc cho CAD3D giữ, hoặc gỡ ra. CAD3D tự tính mã SHA-256 từ các byte nhận được. */
@@ -149,7 +155,7 @@ export class Workshop extends EventEmitter {
       revisions: o.revisions.map(({ id, name, contentHash, createdAt, passes, status }) => ({ id, name, contentHash, createdAt, passes: passes ?? (o.kind === PARAMETRIC ? status === 'ready' : null), approval: approval.revisions[id] })),
       exports: (o.exports ?? []).map(({ revision, fileName, packageSha256, exportedAt }) => ({ revision, fileName, packageSha256, exportedAt })),
       changes: o.recentChanges.slice(-12).reverse(),
-      ...(parametric?.there && o.kind === PARAMETRIC && { approval: approval.draft, parametric: { ...readModel(o, parametric.units), notChecked: parametric.notChecked } }),
+      ...(parametric?.there && o.kind === PARAMETRIC && { approval: approval.draft, parametric: { ...readModel(o, parametric.units), notChecked: parametric.notChecked }, motion: readMotion(o) }),
       ...(plate && {
         approval: approval.draft, source: readSource(o.source), origins: readOrigins(o, paths),
         spec: o.draft.spec, holes: e.holes, headline: e.headline.lead, volume: e.expectedVolumeMm3,
@@ -226,7 +232,7 @@ export class Workshop extends EventEmitter {
 
   /** CAD3D bảo mô hình còn chỗ chưa đạt thì dừng ở đây, nói đúng lý do. Tấm có luật riêng của nó. */
   #sound(status, what) {
-    if (status !== undefined && status !== 'ready') throw new Problem('blocked', `CAD3D chưa cho mô hình này là đạt (${{ interference: 'có chi tiết lấn vào nhau', failed: 'có khối không dựng được', invalid: 'mô hình sai' }[status] ?? 'trạng thái lạ'}), nên chưa ${what} được. Xem các lời báo ở mục Mô hình.`);
+    if (status !== undefined && status !== 'ready') throw new Problem('blocked', `CAD3D chưa cho mô hình này là đạt (${{ interference: 'có chi tiết lấn vào nhau', failed: 'có phần không dựng được', invalid: 'mô hình sai', unmet: 'khớp chưa giải được, hoặc có yêu cầu về lỗ hay thành chưa đạt' }[status] ?? 'trạng thái lạ'}), nên chưa ${what} được. Xem các lời báo ở mục Mô hình.`);
   }
 
   async saveRevision({ project, contentHash, name }) {
@@ -276,7 +282,7 @@ export class Workshop extends EventEmitter {
     await this.refresh();
     if (this.trouble) return { cad: 'unknown', project: null };
     const same = [];
-    for (const p of this.projects.filter((x) => x.kind === kind && !x.problem)) {
+    for (const p of this.projects.filter((x) => x.kind === (kind === 'motion' ? PARAMETRIC : kind) && !x.problem)) {
       if (!p.revisions.some((r) => r.id === revision && r.contentHash === contentHash)) continue;
       if ((await this.#allExports(p)).some((e) => e.packageSha256 === sha && e.revision === revision)) return { cad: 'recorded', project: p.id };
       same.push(p.id);
@@ -331,6 +337,93 @@ export class Workshop extends EventEmitter {
     if (card.parametric) return { model: readDifference(said, this.parametric.units) };
     const { changes } = said;
     return { figures: changes.changedFigures ?? [], moved: (changes.movedHoles ?? []).map((h) => h.id) };
+  }
+
+  // ---------------------------------------------------------- chuyển động
+
+  /** Chỉ hỏi, không ghi: góc không phải là một phần của thiết kế, nên không đổi phiên bản hay việc duyệt. */
+  #moving(project, contentHash) {
+    const card = this.#card(project);
+    if (!this.motion?.ok) throw new Problem('outdated', 'Bản CAD3D đi kèm chưa có chuyển động.');
+    need(card.motion?.ready, 'Mô hình này chưa khai trục dẫn, không có góc nào để hỏi.');
+    if (card.contentHash !== contentHash) throw new Problem('conflict', 'Mô hình vừa đổi. Tư thế của mô hình cũ không còn dùng được.');
+    return card;
+  }
+
+  async #solve(tool, project, contentHash, args) {
+    try { return await this.#call(tool, { project, contentHash, ...args }); } catch (error) {
+      if (['conflict', 'stale_content'].includes(error.why)) this.refresh();
+      throw error;
+    }
+  }
+
+  async pose({ project, contentHash, angle }) {
+    const { motion: { driver } } = this.#moving(project, contentHash);
+    need(Number.isFinite(angle) && angle >= driver.min && angle <= driver.max, `Góc phải nằm trong ${driver.min}° tới ${driver.max}°.`);
+    // Một góc thì thử luôn cả khối: số đang hiện phải nói được có lấn vào nhau hay không.
+    return { pose: readPoses(await this.#solve(TOOL.solve, project, contentHash, { angles: [angle], geometry: true }), { angles: [angle], model: contentHash })[0] };
+  }
+
+  /** Cả hành trình, hỏi từng loạt. Mô hình đổi giữa chừng thì bỏ hết, không ghép hai mô hình. */
+  async path({ project, contentHash, from, to, step, schedule: wanted }) {
+    const { motion } = this.#moving(project, contentHash);
+    const schedule = wanted ? testSchedule(wanted, motion.driver) : null;
+    const angles = schedule?.angles ?? anglesOf({ from, to, step }, motion.driver);
+    const poses = [];
+    for (let k = 0; k < angles.length; k += BATCH) {
+      const some = angles.slice(k, k + BATCH);
+      poses.push(...readPoses(await this.#solve(TOOL.solve, project, contentHash, { angles: some, limit: BATCH }), { angles: some, model: contentHash }));
+      this.#moving(project, contentHash);
+    }
+    const path = pathOf(poses, { ...motion, model: contentHash, source: schedule?.source ?? 'test', schedule });
+    this.#paths.set(path.id, { ...path, command: schedule?.text });
+    if (this.#paths.size > 20) this.#paths.delete(this.#paths.keys().next().value);
+    return { path };
+  }
+
+  /** Lịch lệnh, đúng từng byte đã tính mã SHA-256. */
+  schedule(id) { const { command, schedule } = this.#paths.get(id) ?? {}; return command ? { name: `lich-goc-${schedule.sha256.slice(0, 12)}.json`, text: command } : null; }
+
+  csv(id) { const path = this.#paths.get(id); return path ? { name: `hanh-trinh-${path.model.slice(0, 12)}-${id}.csv`, text: csvOf(path) } : null; }
+
+  /**
+   * Quét va chạm cả đoạn. CAD3D quét trong nền: lần đầu xin quét, các lần sau hỏi tiếp bằng `scan`. Mỗi lần
+   * chờ ngắn để trang còn thấy tiến độ và dừng được. `cancel` thì bỏ, kể cả khi mô hình đã đổi.
+   */
+  async sweep({ project, contentHash, from, to, scan, cancel }) {
+    need(scan === undefined || (typeof scan === 'string' && /^[\w-]{1,64}$/.test(scan)), 'Không có phép quét này.');
+    if (cancel === true) { need(scan, 'Không có phép quét này.'); this.#card(project); await this.#call(TOOL.scan, { project, scan, cancel: true, waitSeconds: 0, limit: 0 }); return { sweep: null }; }
+    const { motion: { driver } } = this.#moving(project, contentHash);
+    if (!this.motion.canSweep) throw new Problem('outdated', 'Bản CAD3D này chưa kiểm được va chạm giữa hai góc.');
+    need([from, to].every((v) => Number.isFinite(v) && v >= driver.min && v <= driver.max) && from < to, `Hai đầu phải nằm trong ${driver.min}° tới ${driver.max}°, đầu nhỏ trước.`);
+    const said = await this.#solve(TOOL.scan, project, contentHash, { ...(scan ? { scan } : { from, to }), waitSeconds: 2, limit: 100 });
+    this.#moving(project, contentHash);
+    return { sweep: readSweep(said, { from, to, model: contentHash, scan }) };
+  }
+
+  /**
+   * Hồ sơ hành trình của một mốc đã duyệt: bảng tư thế cả đoạn, và ở mỗi góc trong `steps` một tệp STEP.
+   * CAD3D ghi gói vào thư mục hồ sơ; ứng dụng mở lại gói đó bằng verifier rồi mới nói gì về nó.
+   */
+  async travel({ project, revision, steps }) {
+    await this.refresh();
+    need(!this.trouble, this.trouble);
+    const card = this.#card(project);
+    const r = card.revisions.find((x) => x.id === revision);
+    need(r, 'Không có mốc này.');
+    if (!this.motion?.canPack) throw new Problem('outdated', 'Bản CAD3D này chưa xuất được hồ sơ hành trình.');
+    this.#approved(r.approval, 'xuất hồ sơ hành trình', card.kind);
+    need(Array.isArray(steps) && steps.length <= 12 && new Set(steps).size === steps.length && steps.every(Number.isFinite), 'Tối đa 12 góc, cách nhau bằng dấu chấm phẩy, không góc nào lặp lại.');
+    let packed;
+    for (let left = 20; !packed; left -= 1) {
+      // Gói phải kèm phép quét cả hành trình. CAD3D chờ một lúc rồi trả "scan_running"; quét vẫn chạy tiếp, hỏi lại là được.
+      try { packed = await this.#call(TOOL.export, { project, revision, contentHash: r.contentHash, steps }); } catch (error) { if (error.why !== 'scan_running' || left <= 0) throw error; await new Promise((done) => { setTimeout(done, 3000); }); }
+    }
+    const { artifact } = packed;
+    const bytes = readFileSync(artifact.file);
+    if (packed.contentHash !== r.contentHash || packed.revision !== revision || createHash('sha256').update(bytes).digest('hex') !== artifact.sha256) throw new Problem('altered', 'Gói trên đĩa không phải gói vừa xuất. Xuất lại.');
+    const checked = await this.examine(bytes);
+    return { travel: { revision, sha256: artifact.sha256, file: artifact.file, verdict: verdict(checked) } };
   }
 
   /** Hình nhìn từ trên của đúng nội dung đang hiện, do kernel dựng. */

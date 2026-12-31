@@ -3,7 +3,7 @@
 // nâng lên commit đang thử, đổi client, đổi phạm vi, quay lại, và đi tới lần nữa. Mọi thứ nằm
 // trong một hồ sơ người dùng tạm; không đụng bản cài, kho hay cấu hình nào của máy đang chạy.
 //
-//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2]
+//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2|8]
 //
 // Client đầu là Claude Desktop, sau đó thêm Claude Code. Không đăng nhập, không gọi AI. Trang
 // duyệt của CAD3D do phép thử bấm thay người. Cần playwright-core, xem harness.mjs.
@@ -12,13 +12,14 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
-import { angle } from './mo-hinh.mjs';
+import { angle, stand } from './mo-hinh.mjs';
 import { profile, sha256, windows } from './profile.mjs';
 
 /** Các cặp đã bàn giao cho chủ dự án. `trace` là plate-studio của cặp đó có đối chiếu được trace không. */
 const PAIRS = {
   7.1: { lab: '41f516f940a881a39a83770f684300ede842a3b5', cad: '722e364c94152e11e545f2a4bf0257655f45578c', trace: false },
   7.2: { lab: '038826f247bd25e55fc877fb0a5c1f9a2433d9e1', cad: 'bb2e5b8cb6cc6799dff623092983e37ce004f59f', trace: true },
+  8: { lab: 'f6e00575c08fbc3f93c141d07b7d2fcf5de717ee', cad: '1ee641896dc4c731adff2a60ca924a8215c6e637', trace: true, model: true },
 };
 const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
 
@@ -94,6 +95,15 @@ try {
     await page.locator('#state[data-state="approved"]').waitFor({ timeout: 20000 });
     await page.close();
   };
+  /** Mô hình tham số được duyệt trên trang mô hình của CAD3D. */
+  const approveModel = async (id) => {
+    const page = await browser.newPage();
+    await page.goto(`${(await app()).workshop.url}model.html#project=${id}&approve=draft`);
+    await page.locator('#approve:enabled').waitFor({ timeout: 30000 });
+    await page.click('#approve');
+    await page.locator('#approval-state[data-state="approved"]').waitFor({ timeout: 30000 });
+    await page.close();
+  };
   const signal = await store((s) => s.call('lab_export_segment_trace', { digits: [8, 0, 8, 6, 1, 9] }), 'desktop', 'lab');
   const made = await store(async (s) => {
     const save = async (project, name) => { const o = await s.call('cad_open', { project }); return s.call('cad_save_revision', { project, version: o.version, contentHash: o.contentHash, name }); };
@@ -117,18 +127,31 @@ try {
     const light = (await s.call('cad_create_lightdock', { name: 'Đèn của Ân' })).project;
     await save(light, 'Mốc đầu');
     const shell = await pack(light, 'R1');
-    return { plate, digit, light, trace: kept.trace, flap: flap.sha256, shell: shell.sha256 };
+    if (!OLD.model) return { plate, digit, light, trace: kept.trace, flap: flap.sha256, shell: shell.sha256 };
+    // Cặp vòng 8 đã có thiết kế tham số: giá đỡ có hai mốc đã duyệt và hai hồ sơ.
+    const model = (await s.call('cad_create_model', { name: 'Giá đỡ của Ân', model: stand({ n: 5, x: -6, d: 20, goc_dau: 13 }) })).project;
+    await approveModel(model);
+    await save(model, 'Năm ống');
+    const five = await pack(model, 'R1');
+    const at = await s.call('cad_open', { project: model });
+    const more = await s.call('cad_propose', { project: model, version: at.version, set: { 'parameters.N.value': 7, 'parameters.D.value': 24 }, label: 'Bảy ống' });
+    await s.call('cad_apply', { project: model, proposal: more.proposal, version: more.baseVersion });
+    await approveModel(model);
+    await save(model, 'Bảy ống');
+    await pack(model, 'R2');
+    return { plate, digit, light, model, five: five.sha256, trace: kept.trace, flap: flap.sha256, shell: shell.sha256 };
   });
   await browser.close();
-  const ids = [made.plate, made.digit, made.light];
+  const ids = [made.plate, made.digit, made.light, ...(made.model ? [made.model] : [])];
   await until('ảnh được gắn với dự án', async () => (await app()).workshop.drawings.find((d) => d.id === drawing)?.project === made.plate);
   const rows = await table(ids);
   assert.deepEqual(rows[made.plate].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
+  if (made.model) assert.deepEqual(rows[made.model].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
   const files = design(kho);
   const original = Object.entries(files).find(([p, sha]) => p.includes('/segment-traces/') && sha === signal.sha256);
   assert.ok(original, 'Kho cũ không giữ trace đúng từng byte');
   report.before = { rows, files };
-  step('Kho của cặp cũ có dữ liệu thật: ảnh gắn dự án, HS-06 R1 và R2, chữ số có trace, vỏ đèn, bốn hồ sơ', `${Object.keys(files).length} tệp`);
+  step(`Kho của cặp cũ có dữ liệu thật: ảnh gắn dự án, HS-06 R1 và R2, chữ số có trace, vỏ đèn${made.model ? ', cụm tham số R1 và R2, sáu hồ sơ' : ', bốn hồ sơ'}`, `${Object.keys(files).length} tệp`);
 
   // 3. Nâng cấp: chỉ đổi commit rồi chạy Setup.
   git('checkout', '-q', '--detach', now);
@@ -160,7 +183,7 @@ try {
   const verified = await timed('verify', 0, 'Verify');
   for (const line of [`labwired-core: ${now}`, `cad3d: ${cadNow}`, 'Đối chiếu trace: Làm được']) assert.ok(verified.said.includes(line), line);
   const sent = verified.said.slice(verified.said.indexOf('Báo cáo để gửi'), verified.said.indexOf('BƯỚC CUỐI'));
-  for (const secret of ['Ân', user, 'HS-06', made.plate, made.digit, 'cua-nguoi-dung']) assert.ok(!sent.includes(secret), `Báo cáo để gửi lộ ${secret}`);
+  for (const secret of ['Ân', user, 'HS-06', made.plate, made.digit, 'Giá đỡ', 'cua-nguoi-dung']) assert.ok(!sent.includes(secret), `Báo cáo để gửi lộ ${secret}`);
   // Trang "Bản đang chạy" phải nói cùng hai commit, và biết đã tự kiểm.
   await app('/api/diagnose', {});
   const { diagnosis } = await until('trang Bản đang chạy kiểm xong', async () => { const x = await app(); return x.diagnosis.text && !x.diagnosis.busy && x; });
@@ -172,12 +195,12 @@ try {
 
   // 4. Hồ sơ cũ dưới bản mới: chữ số được đối chiếu với đúng trace gốc trong kho cũ.
   const checks = {};
-  for (const [project, revision, sha] of [[made.plate, 'R1', rows[made.plate].exports.find(([r]) => r === 'R1')[1]], [made.plate, 'R2', rows[made.plate].exports.find(([r]) => r === 'R2')[1]], [made.digit, 'R1', made.flap], [made.light, 'R1', made.shell]]) {
+  for (const [project, revision, sha] of [[made.plate, 'R1', rows[made.plate].exports.find(([r]) => r === 'R1')[1]], [made.plate, 'R2', rows[made.plate].exports.find(([r]) => r === 'R2')[1]], [made.digit, 'R1', made.flap], [made.light, 'R1', made.shell], ...(made.model ? [[made.model, 'R1', made.five]] : [])]) {
     await app('/api/check', { project, revision, sha256: sha });
     const r = await until('kết quả kiểm', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
     checks[`${r.kind} ${revision}`] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
   }
-  assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null] });
+  assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null], ...(made.model && { 'parametric R1': [true, 'still', null] }) });
   await same('Sau khi kiểm hồ sơ');
   report.checks = checks;
   step('Hồ sơ xuất từ bản cũ, kiểm bằng bản mới: tấm và đèn đạt hình học, chữ số khớp trace gốc, đèn ghi chưa hỗ trợ trace');
