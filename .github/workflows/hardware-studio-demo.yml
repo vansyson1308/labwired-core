@@ -175,7 +175,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
-          retention-days: 7
+          retention-days: 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: driver
@@ -183,7 +183,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
-          retention-days: 7
+          retention-days: 2
 
   bo-cham:
     name: bộ chấm hình học và bộ kiểm động học tự thử (Open CASCADE)
@@ -281,7 +281,7 @@ jobs:
           path: ${{ runner.temp }}/giao
           if-no-files-found: error
           overwrite: true
-          retention-days: 30
+          retention-days: 2
 
   audit:
     name: đối chiếu và quét, không chạy gói (Windows)
@@ -331,7 +331,7 @@ jobs:
           name: bao-cao-doi-chieu
           path: ${{ runner.temp }}/bao-cao
           overwrite: true
-          retention-days: 30
+          retention-days: 2
 
   verify:
     name: thử gói trên máy khác, ${{ matrix.phep }} (Windows)
@@ -446,7 +446,7 @@ jobs:
             ${{ runner.temp }}/kiem-thu/*.png
             ${{ runner.temp }}/kiem-thu/*.zip
           overwrite: true
-          retention-days: 7
+          retention-days: 2
 
       - name: STEP, BOM và manifest của cụm tham số, tách khỏi bộ cài
         if: ${{ !cancelled() && matrix.phep == 'tham-so' }}
@@ -456,7 +456,7 @@ jobs:
           path: ${{ runner.temp }}/kiem-thu/hinh-hoc
           if-no-files-found: error
           overwrite: true
-          retention-days: 30
+          retention-days: 2
 
       - name: Tư thế, CSV, STEP ở từng góc và đề của Lab, tách khỏi bộ cài
         if: ${{ !cancelled() && matrix.phep == 'chuyen-dong' }}
@@ -466,7 +466,7 @@ jobs:
           path: ${{ runner.temp }}/kiem-thu/dong-hoc
           if-no-files-found: error
           overwrite: true
-          retention-days: 30
+          retention-days: 2
 
       - name: Đề, câu trả lời, hồ sơ và trace của bài vẽ, tách khỏi bộ cài
         if: ${{ !cancelled() && matrix.phep == 'duong' }}
@@ -476,7 +476,7 @@ jobs:
           path: ${{ runner.temp }}/kiem-thu/duong
           if-no-files-found: error
           overwrite: true
-          retention-days: 30
+          retention-days: 2
 
   cham-hinh:
     name: chấm STEP của cụm tham số (Open CASCADE)
@@ -512,7 +512,7 @@ jobs:
           name: cham-hinh-cum-tham-so
           path: ${{ runner.temp }}/kq
           overwrite: true
-          retention-days: 30
+          retention-days: 2
 
   kiem-dong-hoc:
     name: kiểm động học bằng công thức riêng và Open CASCADE
@@ -559,7 +559,7 @@ jobs:
           name: bang-chung-dong-hoc
           path: ${{ runner.temp }}/kq
           overwrite: true
-          retention-days: 30
+          retention-days: 2
 
   cham-bai-ve:
     name: chấm bài vẽ bằng đường tính lại từ STEP
@@ -619,7 +619,7 @@ jobs:
           name: bang-chung-bai-ve
           path: ${{ runner.temp }}/kq
           overwrite: true
-          retention-days: 30
+          retention-days: 2
 
   cham-lai:
     name: chấm lại từ bằng chứng đã tải, đúng lệnh trong hướng dẫn (${{ matrix.he }})

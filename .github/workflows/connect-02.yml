@@ -164,4 +164,4 @@ jobs:
         with:
           name: connect-02-ket-qua
           path: kq
-          retention-days: 30
+          retention-days: 2
