@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// MCP qua STDIO cho bài đèn của Mạch Lab. Không có logic bật tắt ở đây: mọi kết
+// quả đến từ tools/node-engine.mjs, tức đúng worker, WASM và ELF của bản web.
+//
+// Không nhận mã, đường dẫn hay lệnh từ client. Chỉ chạy ELF có trong danh mục.
+// stdout chỉ dành cho giao thức; mọi log ra stderr.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import * as z from 'zod/v4';
+import { changesOf } from '../src/core/observe.js';
+import { LIGHT_EXPERIMENT, TRACE_SCHEMA, TRACE_VERSION, captureLightTrace, lightPresets, parseLightTrace, presetName, verifyLightTrace } from '../src/data/light-trace.js';
+import { MAX_SAMPLES } from '../src/data/schema.js';
+import { readLab, sha256 } from '../tools/lab-files.mjs';
+import { nodeEngine } from '../tools/node-engine.mjs';
+import { EnginePool } from './pool.mjs';
+
+console.log = console.info = console.debug = console.error;
+
+export const API_VERSION = 1;
+const LIMITS = { maxSamples: MAX_SAMPLES, maxParallelRuns: 2, maxWaitingRuns: 8, timeoutSeconds: 20 };
+const SCALE = 'Mức 0 đến 100 là thang quy ước, đưa vào A0 thành 0 đến 5000 mV. Không phải lux.';
+
+let lab;
+try {
+  lab = readLab();
+} catch (error) {
+  console.error(`machlab-mcp: ${error.message}`);
+  process.exit(1);
+}
+const { release } = lab;
+const presets = lightPresets(release);
+const pool = new EnginePool(() => nodeEngine({ lab, watchdogMs: 15000 }), { size: LIMITS.maxParallelRuns, maxWaiting: LIMITS.maxWaitingRuns, timeoutMs: LIMITS.timeoutSeconds * 1000 });
+
+// ------------------------------------------------------------------ lược đồ
+const hash = z.string().regex(/^[0-9a-f]{64}$/);
+const bit = z.union([z.literal(0), z.literal(1)]);
+const version = z.literal(API_VERSION);
+const presetId = z.string().max(40).describe('id lấy từ lab_list_presets, ví dụ bat40-tat60');
+const samples = z.array(z.number().int().min(0).max(100)).min(1).max(MAX_SAMPLES).describe('Mức ánh sáng theo thứ tự, thang quy ước 0 đến 100');
+const preset = z.strictObject({ id: z.string(), onBelow: z.number().int(), offAtOrAbove: z.number().int(), onBelowAdc: z.number().int(), offAtOrAboveAdc: z.number().int(), elfSha256: hash });
+const runShape = {
+  preset, samples: z.array(z.number().int()), adc: z.array(z.number().int()), outputs: z.array(bit).describe('Mức PB5 sau từng mẫu, 1 là đèn sáng'),
+  changesAt: z.array(z.number().int()).describe('Số thứ tự các mẫu làm đèn đổi trạng thái, bắt đầu từ 1'),
+};
+const identity = { engineSha256: hash, boardSha256: hash };
+const trace = z.strictObject({
+  schema: z.literal(TRACE_SCHEMA), version: z.literal(TRACE_VERSION), source: z.enum(['fixture', 'labwired-wasm']), board: z.literal('arduino-nano'), signal: z.literal('PB5'), input: z.literal('ADC0'), timebase: z.literal('sample-index'),
+  engineSha256: hash, elfSha256: hash, boardSha256: hash, onBelow: z.number().int(), offAtOrAbove: z.number().int(), initial: z.literal(0), samples: z.array(z.number().int()), outputs: z.array(bit),
+});
+
+const publicPreset = (p) => ({ id: p.id, onBelow: p.onPct, offAtOrAbove: p.offPct, onBelowAdc: p.onCode, offAtOrAboveAdc: p.offCode, elfSha256: p.sha256 });
+const wanted = (id) => {
+  const found = presets.find((p) => p.id === id);
+  if (!found) throw Object.assign(new Error(`Không có cấu hình đèn "${id}". Gọi lab_list_presets để xem danh sách.`), { code: 'unknown-preset' });
+  return found;
+};
+const capture = (id, input, signal) => {
+  wanted(id);
+  return pool.run((engine, s) => captureLightTrace(engine, { experiment: LIGHT_EXPERIMENT, presetId: id, samples: input, signal: s }), signal);
+};
+const summary = (id, { trace: t, run }) => ({ preset: publicPreset(wanted(id)), samples: t.samples, adc: run.adc, outputs: t.outputs, changesAt: changesOf(t.outputs) });
+const identityOf = ({ trace: t }) => ({ engineSha256: t.engineSha256, boardSha256: t.boardSha256 });
+
+// ------------------------------------------------------------------ công cụ
+const server = new McpServer(
+  { name: 'machlab-light', version: '0.1.0' },
+  { instructions: 'Chạy bài đèn tự động của Mạch Lab bằng firmware ATmega328P thật trong engine LabWired. Kết quả là mô phỏng, chưa đối chiếu với bo thật. Mốc thời gian là số thứ tự mẫu, không phải giây.' },
+);
+
+function tool(name, description, input, output, run) {
+  server.registerTool(name, {
+    description,
+    inputSchema: z.strictObject(input),
+    outputSchema: z.strictObject({ apiVersion: version, ...output }),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (args, { signal }) => {
+    try {
+      const structuredContent = { apiVersion: API_VERSION, ...await run(args, signal) };
+      return { structuredContent, content: [{ type: 'text', text: JSON.stringify(structuredContent) }] };
+    } catch (error) {
+      if (!signal.aborted) console.error(`machlab-mcp: ${name}: ${error.message}`);
+      return { isError: true, content: [{ type: 'text', text: `${error.code ?? 'error'}: ${error.message}` }] };
+    }
+  });
+}
+
+const TOOLS = ['lab_capabilities', 'lab_list_presets', 'lab_run_light', 'lab_compare_light', 'lab_export_trace', 'lab_verify_trace'];
+
+tool('lab_capabilities', 'Bo, firmware, giới hạn và phiên bản hợp đồng mà máy chủ này hỗ trợ.', {}, {
+  board: z.literal('arduino-nano'), signal: z.literal('PB5'), input: z.literal('ADC0'), tools: z.array(z.string()),
+  contracts: z.array(z.strictObject({ schema: z.string(), version: z.number().int(), produces: z.boolean() })),
+  limits: z.strictObject({ maxSamples: z.number(), maxParallelRuns: z.number(), maxWaitingRuns: z.number(), timeoutSeconds: z.number() }),
+  engine: z.strictObject({ commit: z.string(), sha256: hash }), boardSha256: hash, scale: z.string(), notSupported: z.array(z.string()),
+}, async () => ({
+  board: 'arduino-nano', signal: 'PB5', input: 'ADC0', tools: TOOLS,
+  contracts: [{ schema: TRACE_SCHEMA, version: TRACE_VERSION, produces: true }],
+  limits: LIMITS, engine: { commit: release.engine.commit, sha256: release.engine.wasmSha256 }, boardSha256: release.boardSha256, scale: SCALE,
+  notSupported: ['Nạp mã hoặc firmware từ ngoài', 'Thời gian thực, độ trễ, nhấp nháy theo nhịp', 'Đối chiếu với bo thật'],
+}));
+
+tool('lab_list_presets', 'Các cặp ngưỡng có firmware biên dịch sẵn cho bài đèn: bật khi mức nhỏ hơn onBelow, tắt khi mức từ offAtOrAbove trở lên, ở giữa thì giữ nguyên.', {}, { presets: z.array(preset) },
+  async () => ({ presets: presets.map(publicPreset) }));
+
+tool('lab_run_light', 'Chạy firmware với một dãy mức ánh sáng, trả về ADC và mức PB5 đọc từ engine ở từng mẫu. Mỗi lần gọi là một máy mới, đèn tắt.', { preset: presetId, samples }, { ...runShape, ...identity }, async (args, signal) => {
+  const result = await capture(args.preset, args.samples, signal);
+  return { ...summary(args.preset, result), ...identityOf(result) };
+});
+
+tool('lab_compare_light', 'Chạy cùng một dãy trên hai cấu hình rồi chỉ ra những mẫu mà đèn khác nhau.', { presetA: presetId, presetB: presetId, samples }, { a: z.strictObject(runShape), b: z.strictObject(runShape), differsAt: z.array(z.number().int()), ...identity }, async (args, signal) => {
+  wanted(args.presetB);
+  const a = await capture(args.presetA, args.samples, signal);
+  const b = await capture(args.presetB, args.samples, signal);
+  return { a: summary(args.presetA, a), b: summary(args.presetB, b), differsAt: a.trace.outputs.flatMap((v, i) => (v === b.trace.outputs[i] ? [] : [i + 1])), ...identityOf(a) };
+});
+
+tool('lab_export_trace', 'Chạy firmware rồi đóng gói thành tín hiệu hsa.light-trace v1 cho CAD. Ghi nguyên văn "text" ra tệp UTF-8 thì sha256 khớp với tệp của dòng lệnh.', { preset: presetId, samples }, { fileName: z.string(), trace, text: z.string(), sha256: hash }, async (args, signal) => {
+  const result = await capture(args.preset, args.samples, signal);
+  return { fileName: `light-${presetName(wanted(args.preset))}.json`, trace: result.trace, text: result.text, sha256: sha256(result.text) };
+});
+
+tool('lab_verify_trace', 'Chạy lại firmware theo một tín hiệu hsa.light-trace v1 và so từng mẫu. Tệp mẫu (source: fixture) luôn bị từ chối.', { trace: z.record(z.string(), z.unknown()).describe('Nội dung tệp JSON, dạng đối tượng') }, {
+  ok: z.boolean(), status: z.enum(['match', 'other-engine', 'mismatch', 'wrong-thresholds', 'unknown-firmware', 'fixture', 'invalid']), message: z.string(),
+  presetId: z.string().optional(), outputs: z.array(bit).optional().describe('Kết quả chạy lại'), changesAt: z.array(z.number().int()).optional(), firstMismatch: z.number().int().optional(),
+}, async (args, signal) => {
+  let parsed;
+  try {
+    parsed = parseLightTrace(args.trace);
+  } catch (error) {
+    return { ok: false, status: 'invalid', message: error.message };
+  }
+  return pool.run((engine, s) => verifyLightTrace(engine, parsed, s), signal);
+});
+
+// ------------------------------------------------------------------- vòng đời
+const stop = () => { pool.dispose(); process.exit(0); };
+process.stdin.on('end', stop);
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
+const transport = new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 1024 * 1024 });
+server.server.onerror = (error) => console.error(`machlab-mcp: ${error.message}`);
+server.server.onclose = stop;
+await server.connect(transport);
+console.error(`machlab-mcp: sẵn sàng, ${presets.length} cấu hình, engine ${release.engine.wasmSha256.slice(0, 12)}`);
