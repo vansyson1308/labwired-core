@@ -65,7 +65,7 @@ Runtime cũ `de5f00f595e10316ffdb23b2a177d6b7601e3614` có lỗi: hủy một l�
 
 Commit cha của `434e8225` là `75a2e85a…`, commit bộ kiểm. Khác biệt mã chương trình so với `de5f00f5` chỉ nằm ở chính commit sửa; các commit ở giữa là bộ kiểm và tài liệu. Vì vậy bản ghim là commit sửa, không phải commit bộ kiểm.
 
-Phép đo: `node test/e2e-huy.mjs GÓI RA`, thêm `--runtime-da-sua` khi runtime đã có bản sửa; khi đó một bản nháp ra đời dù lệnh hủy tới trước lúc ghi là FAIL. Bản nháp đã ghi xong trước lệnh hủy thì ở lại, theo hợp đồng của agent CAD, và phải có dòng tương ứng trong nhật ký của máy chủ.
+Phép đo: `node test/e2e-huy.mjs GÓI RA`, thêm `--runtime-da-sua` khi runtime đã có bản sửa; khi đó một bản nháp ra đời dù lệnh hủy tới trước lúc ghi là FAIL. Bản nháp đã ghi xong trước lệnh hủy thì ở lại, theo hợp đồng của agent CAD, và nhận ra bằng dòng tương ứng trong nhật ký của máy chủ, hoặc bằng việc tệp dự án có tên trước lúc lệnh hủy được gửi. Lúc câu trả lời đã rời máy chủ mà chưa tới client thì không có dòng nào, và đó không phải lỗi; agent CAD chỉ ra điều này. Thêm `--quanh-luc-ghi` để hủy 24 lần sát lúc ghi.
 
 Im lặng sau khi hủy **không** có nghĩa là chưa ghi, kể cả với runtime đã sửa: theo giao thức, máy chủ không trả lời một lệnh đã hủy. Vì vậy cửa nối vẫn nói "chưa rõ" và chỉ cách đọc lại.
 
