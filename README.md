@@ -9,10 +9,10 @@
 > | | |
 > |---|---|
 > | Trạng thái | Ứng dụng cá nhân, chưa ký số, chưa phát hành. Không có bản tải sẵn |
-> | Ở nhánh nào | `claude/hardware-studio-r8`, có thêm thiết kế theo tham số; vòng 7.2 ở `claude/hardware-studio-demo`. Nhánh `main` **chưa có** ứng dụng này |
+> | Ở nhánh nào | `claude/hardware-studio-r9`, có thêm cụm chuyển động; bản trước đó ở `claude/hardware-studio-r8`. Nhánh `main` **chưa có** ứng dụng này |
 > | Bản tương thích | Commit [cad3d](https://github.com/vansyson1308/cad3d) ghi trong [`cad-sha.txt`](apps/hardware-demo/package/cad-sha.txt); không ghép với commit khác |
 > | Dữ liệu | Ở lại máy bạn. Ứng dụng không gọi mạng ngoài, không gọi AI |
-> | Đọc thêm | [Ứng dụng](apps/hardware-demo/README.md) · [Thiết kế theo tham số](docs/thiet-ke-tham-so.md) · [Kết quả thử và giới hạn](docs/round8-results.md) · [Vòng 7.2](docs/round7.2-results.md) · [Vòng 7.1](docs/round7.1-results.md) · [Lớp học Mạch Lab](apps/machlab/README.md) |
+> | Đọc thêm | [Ứng dụng](apps/hardware-demo/README.md) · [Thiết kế theo tham số](docs/thiet-ke-tham-so.md) · [Chuyển động](docs/chuyen-dong.md) · [Kết quả thử và giới hạn](docs/round9-results.md) · [Vòng 8](docs/round8-results.md) · [Vòng 7.2](docs/round7.2-results.md) · [Vòng 7.1](docs/round7.1-results.md) · [Lớp học Mạch Lab](apps/machlab/README.md) |
 
 <a href="https://labwired.com">
   <picture>

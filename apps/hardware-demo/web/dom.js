@@ -7,7 +7,7 @@ export const h = (tag, props = {}, ...kids) => {
   node.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
   return node;
 };
-const fixed = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
+const fixed = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3, signDisplay: 'negative' });
 export const number = (v) => fixed.format(v);
 export const short = (hash) => hash.slice(0, 12);
 export const when = (iso) => new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
@@ -24,17 +24,23 @@ export function paint(node, key, make) {
 /** Lần đọc kho mà trang đang hiện, gửi kèm mọi lệnh để ứng dụng biết trang có đang cũ không. */
 export const seen = { line: null };
 
-/** Gửi một lệnh tới ứng dụng. Hỏng thì hiện câu lỗi ở `wrong` và trả null. */
-export async function send(path, body = {}, headers = {}) {
+/** Gửi một lệnh tới ứng dụng; hỏng thì ném câu lỗi. */
+export async function request(path, body = {}, headers = {}) {
+  const raw = body instanceof Blob;
+  let answer;
+  let value;
+  try {
+    answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), headers: { ...(seen.line && { 'x-kho': seen.line }), ...(raw && { 'x-ten-tep': encodeURIComponent(body.name ?? '') }), ...headers } });
+    value = await answer.json();
+  } catch { throw new Error('Không gửi được tới ứng dụng.'); }
+  if (!answer.ok) throw new Error(value.error);
+  return value;
+}
+/** Như trên, nhưng hiện câu lỗi ở `wrong` và trả null. */
+export async function send(path, body, headers) {
   const wrong = $('wrong');
   wrong.hidden = true;
-  try {
-    const raw = body instanceof Blob;
-    const answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), headers: { ...(seen.line && { 'x-kho': seen.line }), ...(raw && { 'x-ten-tep': encodeURIComponent(body.name ?? '') }), ...headers } });
-    const value = await answer.json();
-    if (answer.ok) return value;
-    wrong.textContent = value.error;
-  } catch { wrong.textContent = 'Không gửi được tới ứng dụng.'; }
+  try { return await request(path, body, headers); } catch (error) { wrong.textContent = error.message; }
   wrong.hidden = false;
   return null;
 }

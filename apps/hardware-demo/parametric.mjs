@@ -12,7 +12,7 @@ export const NEEDED = {
   page: 'trang mô hình để xem và duyệt',
 };
 /** Trạng thái của CAD3D. Chỉ "ready" là không có gì chặn; lạ thì là "unknown", không phải đạt. */
-export const STATUSES = ['ready', 'interference', 'failed', 'invalid'];
+export const STATUSES = ['ready', 'interference', 'failed', 'invalid', 'unmet'];
 const CONTACT = ['apart', 'touching', 'overlapping'];
 
 const text = (v, most = 200) => (typeof v === 'string' && v ? v.slice(0, most) : null);
@@ -61,6 +61,26 @@ export function readPlacement(o) {
 
 export const readProblems = (all) => list(all).map((p) => ({ code: text(p.code, 60) ?? 'unknown', severity: ['error', 'warning', 'caution'].includes(p.severity) ? p.severity : 'unknown', path: text(p.path, 300), reason: text(p.reason, 600) ?? '', remedy: text(p.remedy, 600) }));
 
+const HOWS = { direct: 'stated', expression: 'derived' };
+/** Ai cho một số: chỉ theo lời CAD3D giữ kèm chứng cứ. Không có chứng cứ thì chưa rõ, không đoán từ trị hay tên client. */
+function giver(said) {
+  const { by, evidence: e } = said?.source ?? {};
+  if (!['user', 'agent'].includes(by) || !['page', 'told'].includes(e?.kind)) return null;
+  return e.kind === 'told' && !text(e.words) ? null : { by, kind: e.kind, words: text(e.words) };
+}
+
+const STATES = ['met', 'failed', 'unproven'];
+/** Yêu cầu mà mô hình tự khai về lỗ, rãnh và thành, cùng điều CAD3D thấy trên khối thật. Lạ thì là "unknown", không phải đạt. */
+function readRequirements(e) {
+  const said = e.requirements;
+  if (!said || typeof said !== 'object') return [];
+  return ['holes', 'walls'].flatMap((group) => Object.entries(said[group] ?? {}).slice(0, 64).map(([id, r]) => ({
+    id, group, name: text(r?.title) ?? id, part: text(r?.part, 80), kind: ['through_hole', 'blind_hole', 'slot'].includes(r?.kind) ? r.kind : null, required: r?.required !== false, state: STATES.includes(r?.state) ? r.state : 'unknown',
+    want: { count: whole(r?.expected?.count), diameter: num(r?.expected?.diameterMm), length: num(r?.expected?.lengthMm), edge: num(r?.expected?.edgeMm), least: num(r?.expected?.leastMm) }, found: whole(r?.found?.count),
+    limits: words(r?.limits), why: text(r?.why, 400),
+  })));
+}
+
 /** Phần riêng của một mô hình tham số trong câu trả lời của cad_open. */
 export function readModel(o, units = {}) {
   const e = o.evaluation ?? {};
@@ -70,10 +90,13 @@ export function readModel(o, units = {}) {
   const said = o.draft?.model?.parameters;
   return {
     status: STATUSES.includes(o.status) ? o.status : 'unknown',
-    parameters: Object.entries(said && typeof said === 'object' ? said : {}).map(([id, p]) => ({ id, name: text(p?.title) ?? id, value: num(o.figures?.[id]), unit: units[p?.kind] ?? '', min: num(p?.min), max: num(p?.max), origin: p?.value === undefined ? 'unknown' : plain(p.value) ? 'stated' : 'derived', formula: p?.value === undefined || plain(p.value) ? null : formula(p.value).slice(0, 400) })),
+    parameters: Object.entries(said && typeof said === 'object' ? said : {}).map(([id, p]) => ({ id, name: text(p?.title) ?? id, value: num(o.figures?.[id]), unit: units[p?.kind] ?? '', min: num(p?.min), max: num(p?.max), origin: HOWS[o.valueOrigins?.[`parameters.${id}`]?.how] ?? (p?.value === undefined ? 'unknown' : plain(p.value) ? 'stated' : 'derived'), by: giver(o.valueOrigins?.[`parameters.${id}`]), formula: p?.value === undefined || plain(p.value) ? null : formula(p.value).slice(0, 400) })),
     definitions,
     occurrences: list(e.occurrences).map((x) => ({ id: text(x.id, 80), of: names.get(x.part) ?? null, placement: readPlacement(x) })),
     problems: readProblems(e.problems),
+    requirements: readRequirements(e),
+    // CAD3D cũ không ghi ai cho từng số; khi đó trang nói đúng như vậy.
+    knowsGivers: Boolean(o.valueOrigins) && typeof o.valueOrigins === 'object',
     size: point(e.assembly?.size), solids: whole(e.assembly?.solids), volume: num(e.assembly?.volumeMm3),
     contacts: Object.fromEntries(CONTACT.map((c) => [c, pairs.filter((p) => p.contact === c).length])),
     locks: words(o.draft?.locks),
@@ -88,6 +111,9 @@ export function readDifference(c, units = {}) {
     values: list(d.values).map((v) => ({ id: text(v.id, 80), before: num(v.before), after: num(v.after), unit: unitOf(v.unit) })),
     parts: list(d.parts).map((p) => ({ id: text(p.id, 80), before: one(p.before), after: one(p.after) })),
     same: words(d.unchangedParts), places: whole(d.changesInAll),
+    // Chỗ đặt có thể đổi khi thể tích, hộp bao và số lượng đều như cũ.
+    places3d: list(d.occurrences).slice(0, 40).map((x) => ({ id: text(x.id, 80), change: ['added', 'removed', 'moved', 'turned', 'otherPart'].includes(x.change) ? x.change : 'unknown', moved: num(x.movedMm), turned: num(x.turnedDeg) })),
+    moreMoved: Math.max(0, (whole(d.occurrencesInAll) ?? 0) - 40),
     solids: [whole(c?.from?.occurrences), whole(c?.to?.occurrences)],
   };
 }

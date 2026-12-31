@@ -26,7 +26,7 @@ const page = (title, body) => `<!doctype html><html lang="vi"><meta charset="utf
 ${body}</html>
 `;
 
-const KINDS = { digit: 'Hồ sơ chữ số', lightdock: 'Hồ sơ vỏ đèn', plate: 'Hồ sơ tấm', parametric: 'Hồ sơ mô hình tham số' };
+const KINDS = { digit: 'Hồ sơ chữ số', lightdock: 'Hồ sơ vỏ đèn', plate: 'Hồ sơ tấm', parametric: 'Hồ sơ mô hình tham số', motion: 'Hồ sơ hành trình' };
 /** Báo cáo kiểm một ZIP: từng mức xác nhận đứng riêng. */
 export function packageReport(r) {
   const facts = [['Tên và mốc ghi trong gói', `${r.name ?? 'không rõ'}, ${r.revision ?? 'không rõ'}`], ['SHA-256 của ZIP', r.packageSha256], ['Mã nội dung', r.contentHash ?? 'không rõ'], ['Xuất lúc, theo gói', r.exportedAt ?? 'không rõ'], ['Kiểm lúc', r.at]];
