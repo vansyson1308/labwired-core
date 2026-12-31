@@ -123,6 +123,7 @@ Ca đầu và ca cuối là lượt trên gói ứng viên trước. Trên gói 
 
 - `e2e-launcher` trượt lần đầu vì bên này đưa gói 04 làm "bản cũ chưa có biên nhận", trong khi 04 đã có. Chạy lại với gói 03 thì đạt. Nhật ký lần trượt ở `bang-chung/linux/launcher-lan-1/`. Nâng cấp từ 04 đo bằng phép riêng.
 - Lần đầu dựng lại đúng theo README bàn giao thì hỏng: commit trong `cad-runtime.bundle` được nạp vào chỗ bước dựng không đọc tới. `Thu-Windows.cmd` có cùng lỗi, và sẽ dừng ở lần bấm đầu. Đã sửa cả hai và thêm phép thử ở mục trên.
+- Lệnh tổng kiểm trong README thiếu tham số và thiếu hai lệnh `npm ci`, nên người khác chép lại sẽ hỏng. Đã sửa. Lượt đo chạy từng dòng trên một clone mới, thêm hai lệnh `npm ci` ngay trong lượt đó: 12 ca đạt, 5 ca bị chặn vì thiếu chữ ký, tài khoản thường, gói của agent CAD, lệnh `claude` và gói bản trước; 0 ca hỏng. Kết quả ở `bang-chung/linux/dung-lai/`.
 - Ca âm "thêm một byte vào tệp đã cài" lần đầu không đổi được tệp vì chương trình đang chạy, nên bước kiểm báo đúng. Sửa cách thử: thay tệp, xác nhận mã đã khác, rồi mới kiểm.
 
 ## Chạy lại

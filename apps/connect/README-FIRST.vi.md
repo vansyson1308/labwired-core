@@ -35,7 +35,7 @@ Bộ này không kèm gói Windows dựng sẵn, vì gói chưa ký không đư�
 
 ## Dựng lại từ nguồn
 
-Runtime CAD lấy từ bundle, vì commit đó chưa có trên GitHub. Trong một clone của [labwired-core](https://github.com/vansyson1308/labwired-core), với hai tệp bundle đặt ở gốc clone:
+Cần Git, Node 22, Rust và mạng. Runtime CAD lấy từ bundle, vì commit đó chưa có trên GitHub. Trong một clone của [labwired-core](https://github.com/vansyson1308/labwired-core), với hai tệp bundle đặt ở gốc clone:
 
 ```
 git fetch connect-05.bundle feature/connect-05-owner-rc
@@ -44,6 +44,8 @@ git clone --no-checkout https://github.com/vansyson1308/cad3d ../cad3d-05
 git -C ../cad3d-05 fetch "$PWD/cad-runtime.bundle" '+refs/heads/*:refs/heads/bundle/*'
 cd ../connect-05
 node apps/connect/phat-hanh/ban-qa.mjs --out RA --cad-tu ../cad3d-05
+npm ci --ignore-scripts --prefix apps/machlab
+npm ci --ignore-scripts --prefix apps/machlab/mcp
 node apps/connect/tong-kiem/tong-kiem.mjs --goi GÓI.zip --goi-sha MÃ_GÓI --tien-ich RA/Hardware-AI-Studio.mcpb --out KẾT_QUẢ
 ```
 
