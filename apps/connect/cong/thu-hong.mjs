@@ -45,6 +45,12 @@ const chay = (id, from, command, limit = '20') => spawnSync(process.execPath, [j
 const wrote = (id) => JSON.parse(readFileSync(join(base, 'kq', `${id}.json`), 'utf8'));
 check('chet-giua-chung', 'phép thử không bao giờ xong thì bị ngắt và ghi FAIL', () => { chay('treo', resolve(v.tu), ['node', '-e', 'console.log("bắt đầu"); setInterval(() => {}, 1000)'], '3'); const r = wrote('treo'); assert.equal(r.status, 'FAIL'); assert.match(r.why, /Quá 3 giây/); });
 check('im-lang', 'mã 0 mà không ghi dòng nào thì là FAIL', () => { chay('im', resolve(v.tu), ['node', '-e', '']); assert.match(wrote('im').why, /Không ghi ra dòng nào/); });
+check('con-sot', 'chương trình phép thử để lại thì bị dừng trước phép sau, và được đếm', () => {
+  const leave = 'const c = require("node:child_process").spawn(process.argv[1], ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" }); c.unref(); console.log(`bỏ lại ${c.pid}`); setTimeout(() => process.exit(0), 500)';
+  chay('sot', resolve(v.tu), ['node', '-e', leave, '{node}']);
+  const r = wrote('sot');
+  assert.deepEqual([r.status, r.swept], ['PASS', 1]); // chay.mjs tự ghi FAIL khi còn sót lại một cái
+});
 check('doi-byte', 'đổi một byte giữa gói thì không chạy gì', () => {
   const at = join(base, 'goi');
   mkdirSync(at);

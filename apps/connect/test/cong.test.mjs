@@ -94,6 +94,14 @@ test('từng kiểu bằng chứng hỏng đều bị bắt', () => {
   fails(after1(({ edit }) => edit(tk, (x) => { x.rows.push(x.rows[0]); })), /tổng kiểm: .* có hai lần/);
 });
 
+test('máy CI đặt tên tài khoản là runner: khóa bị che vẫn đọc được, nhưng mã phải đúng bản đã ghim', () => {
+  const hide = (value) => after1(({ edit }) => edit('v5/summary.json', (x) => { const kept = x.runner; delete x.runner; x['<người dùng>'] = value ?? kept; }));
+  assert.equal(hide().errors.length, 0);
+  fails(hide(hex('9')), /đã ghim/);
+  fails(hide('không phải mã'), /mã không rõ/);
+  fails(after1(({ edit }) => edit('v5/summary.json', (x) => { x['<a>'] = x.runner; x['<b>'] = x.runner; delete x.runner; })), /mã không rõ/);
+});
+
 test('chưa chạy thì là còn mở, không phải đạt: thiếu trình duyệt, thiếu cột, thiếu một phép thử, bên CAD chưa duyệt', () => {
   const opens = (r, word) => { assert.equal(r.status, 'OPEN'); assert.ok(r.open.some((o) => word.test(`${o.status} ${o.id}`)), JSON.stringify(r.open)); };
   const noBrowser = after1(({ edit }) => edit('v5/codex/result.json', (x) => { const e = x.cases.find((c) => c.id === 'E12'); Object.assign(e, { status: 'NOT_RUN', why: 'không có trình duyệt' }); x.counts = { PASS: x.cases.length - 1, NOT_RUN: 1 }; }));

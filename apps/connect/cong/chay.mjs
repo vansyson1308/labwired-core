@@ -8,8 +8,8 @@
 // nén được đo lại sau khi chạy; phép thử nào sửa tệp của gói thì hỏng. Trong lệnh dùng được: {goi} gói đã giải nén, {zip},
 // {zipsha}, {mcpb}, {ti} tiện ích đã giải nén, {plugin}, {exe}, {node} Node của gói, {ra} thư mục ra mới, {tam} thư mục tạm, {kq}.
 // Mã thoát của lệnh: 0 PASS, 3 BLOCKED, còn lại hay bị ngắt là FAIL. Không ghi được gì ra màn hình thì cũng là FAIL.
-import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { release as osRelease, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -40,11 +40,32 @@ const end = (status, more) => {
   console.log(`${status.padEnd(8)} ${v.id} ${row.seconds ?? 0} giây ${row.why ?? ''}`.trimEnd());
   process.exitCode = { PASS: 0, BLOCKED: 3 }[status] ?? 1;
 };
+/** Tiến trình có chương trình nằm trong thư mục này. Studio cố ý sống tiếp khi trợ lý đóng, nên phép thử nào mở nó cũng có thể để lại. */
+function running(folder) {
+  if (windows) {
+    const list = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:HS_THU + "\\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.Id }'], { env: { ...process.env, HS_THU: folder }, encoding: 'utf8', windowsHide: true });
+    return (list.stdout ?? '').split(/\s+/).filter(Boolean).map(Number);
+  }
+  return readdirSync('/proc').filter((p) => /^\d+$/.test(p)).filter((p) => { try { return readlinkSync(`/proc/${p}/exe`).startsWith(`${folder}/`); } catch { return false; } }).map(Number);
+}
+/** Dừng đúng những tiến trình đó, không đụng tới gì khác, rồi xóa thư mục tạm. Phép sau bắt đầu trên máy trống. */
+async function tidy(folder) {
+  const mine = new Set();
+  let left = [];
+  for (let k = 0; k < 20; k += 1) {
+    left = running(folder);
+    if (!left.length) break;
+    for (const p of left) { mine.add(p); try { process.kill(p, k < 6 ? 'SIGTERM' : 'SIGKILL'); } catch { /* vừa tự dừng */ } }
+    await new Promise((done) => { setTimeout(done, 500); });
+  }
+  try { rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.error(`Chưa xóa được thư mục tạm: ${e.code}`); }
+  return { stopped: mine.size, left: left.length };
+}
 const wrong = differences(table, at);
 if (wrong.length) end('FAIL', { why: `Trước khi chạy, tệp đã khác bảng: ${wrong.join('; ')}` });
 else {
   // Đường dẫn ngắn: Windows còn giới hạn 260 ký tự ở nhiều nơi.
-  const own = mkdtempSync(join(tmpdir(), 'c-'));
+  const own = realpathSync.native(mkdtempSync(join(tmpdir(), 'c-')));
   const one = (test) => join(at.from, readdirSync(at.from).find((f) => test.test(f)));
   const zip = one(/-(win32|linux)-x64\.zip$/);
   const mcpb = one(/\.mcpb$/);
@@ -71,6 +92,7 @@ else {
   const report = join(put.ra, 'report.json');
   if (existsSync(report)) copyFileSync(report, join(kq, `${v.id}.report.json`));
   const after = [...differences(table, at), ...(JSON.stringify(treeOf(goi)) === JSON.stringify(measured) ? [] : ['cây tệp của gói đã giải nén đổi sau khi chạy'])];
-  const why = [late && `Quá ${v.han} giây`, typeof code === 'string' && `Bị ngắt bằng ${code}`, !said.trim() && 'Không ghi ra dòng nào', ...after.map((x) => `Sau khi chạy: ${x}`), ![0, 3].includes(code) && typeof code === 'number' && `Mã thoát ${code}`].filter(Boolean).map(hide);
-  end(why.length ? 'FAIL' : code === 3 ? 'BLOCKED' : 'PASS', { exitCode: code, seconds, tree: measured, command: hide(command.join(' ')), ...(why.length && { why: why.join('; ') }) });
+  const swept = await tidy(own);
+  const why = [late && `Quá ${v.han} giây`, typeof code === 'string' && `Bị ngắt bằng ${code}`, !said.trim() && 'Không ghi ra dòng nào', ...after.map((x) => `Sau khi chạy: ${x}`), swept.left && `Còn ${swept.left} tiến trình không dừng được`, ![0, 3].includes(code) && typeof code === 'number' && `Mã thoát ${code}`].filter(Boolean).map(hide);
+  end(why.length ? 'FAIL' : code === 3 ? 'BLOCKED' : 'PASS', { exitCode: code, seconds, tree: measured, swept: swept.stopped, command: hide(command.join(' ')), ...(why.length && { why: why.join('; ') }) });
 }

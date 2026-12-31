@@ -40,6 +40,15 @@ export const HUMAN = {
 
 const SUITES = ['v4', 'v5', 'v6'];
 const SCHEMA = { v4: 'hsa.cad-connect-review-summary/v4', v5: 'hsa.cad-connect-review-summary/v5', v6: 'hsa.cad-proof-summary/v6' };
+/**
+ * Mã của bộ kiểm. Máy CI của GitHub đặt tên tài khoản là `runner`, nên bộ che của v5 và v6 che luôn khóa `runner` thành một khóa dạng
+ * <…>. Chỉ khi không có khóa `runner` và có đúng một khóa như vậy mang 64 ký tự hex thì đọc nó; giá trị vẫn phải trùng mã đã ghim.
+ */
+export const runnerOf = (s) => {
+  if (s.runner !== undefined) return s.runner;
+  const hidden = Object.entries(s).filter(([k, v]) => /^<[^<>]+>$/.test(k) && /^[0-9a-f]{64}$/.test(v));
+  return hidden.length === 1 ? hidden[0][1] : undefined;
+};
 /** Một lượt v4, v5 hoặc v6. `rows` là mọi ca đã đọc; `wrong` là mọi lý do không dùng được lượt này. */
 export function review(folder, suite, candidate, cases = CASES) {
   const plan = cases[suite];
@@ -50,7 +59,7 @@ export function review(folder, suite, candidate, cases = CASES) {
   else {
     if (s.schema !== SCHEMA[suite]) wrong.push(`summary.json là ${s.schema}`);
     if (s.stopped) wrong.push(`lượt chạy dừng ngang: ${s.stopped.code ?? JSON.stringify(s.stopped)}`);
-    if (!plan.runner || s.runner !== plan.runner) wrong.push(`bộ kiểm có mã ${s.runner ?? 'không rõ'}, đã ghim ${plan.runner}`);
+    if (!plan.runner || runnerOf(s) !== plan.runner) wrong.push(`bộ kiểm có mã ${runnerOf(s) ?? 'không rõ'}, đã ghim ${plan.runner}`);
     if (s.package?.zipSha256 !== candidate.package) wrong.push(`chạy trên gói ${s.package?.zipSha256 ?? 'không rõ'}, ứng viên là ${candidate.package}`);
     if (s.package?.lab !== candidate.lab || s.package?.cad !== candidate.cad) wrong.push('nguồn Lab hoặc CAD của gói khác ứng viên');
     if (s.on?.platform !== candidate.platform.replace(/-x64$/, '')) wrong.push(`chạy trên ${s.on?.platform}, ứng viên là ${candidate.platform}`);
@@ -85,7 +94,7 @@ export function review(folder, suite, candidate, cases = CASES) {
     for (const id of must) if (!seen.has(id)) { put(id, 'NOT_RUN', 'không có trong kết quả'); wrong.push(`${column}: thiếu ca ${id}`); }
     if (r.counts) for (const k of STATES) { const n = list.filter((x) => x.status === k).length; if ((r.counts[k] ?? 0) !== n) wrong.push(`${column}: tự đếm ${r.counts[k]} ${k}, trong danh sách có ${n}`); }
   }
-  return { suite, rows, wrong, at: s?.begun ?? null, seconds: s?.seconds ?? null, runner: s?.runner ?? null, ci: s?.on?.ci ?? null, launch: s?.package?.signed ?? null };
+  return { suite, rows, wrong, at: s?.begun ?? null, seconds: s?.seconds ?? null, runner: (s && runnerOf(s)) ?? null, ci: s?.on?.ci ?? null, launch: s?.package?.signed ?? null };
 }
 
 const count = (rows) => ({ of: rows.length, ...Object.fromEntries(STATES.map((k) => [k, rows.filter((r) => r.status === k).length])) });
