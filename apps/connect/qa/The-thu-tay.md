@@ -50,7 +50,7 @@ Không ca nào ở đây được tính thay cho ca khác.
 
 | Mã | Làm gì | Phải thấy |
 |---|---|---|
-| `hai-host` | Mở cùng lúc Claude và Codex, nhờ mỗi bên tạo một bản nháp trùng tên | Studio có hai bản, hai ID. Mỗi trợ lý đọc được bản của bên kia |
+| `hai-host` | Mở cùng lúc Claude và Codex, nhờ mỗi bên tạo một bản nháp, rồi nhờ bên thứ hai tạo thêm một bản trùng tên bên thứ nhất | Hai bản, hai ID, bên nào cũng đọc được bản của bên kia. Lần trùng tên bị từ chối và chỉ đúng bản đã có |
 | `msix` | Làm bài thử chung trên Claude Desktop cài từ bản MSIX | Phần xem máy ghi “bản MSIX”; bảy bước đạt |
 | `cowork` | Làm bài thử chung trong Cowork bằng plugin | Bảy bước đạt, hoặc chép nguyên câu báo nếu Cowork không nạp được máy chủ cục bộ |
 | `hai-tai-khoan` | Đăng nhập Windows bằng tài khoản thứ hai, cài và tạo một bản nháp, rồi quay lại tài khoản đầu | Tài khoản này không thấy bản nháp của tài khoản kia |

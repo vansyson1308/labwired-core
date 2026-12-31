@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Mất câu trả lời của một lệnh ghi ngay trong trang Studio, và hai bản nháp trùng tên.
+// Mất câu trả lời của một lệnh ghi ngay trong trang Studio, và tạo bản nháp trùng tên.
 //
 //   node e2e-chua-ro.mjs GÓI_ĐÃ_GIẢI_NÉN TIỆN_ÍCH_ĐÃ_GIẢI_NÉN THƯ_MỤC_RA
 //
@@ -25,7 +25,7 @@ const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 function picture(width, height, tone) {
   const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]); const n = Buffer.alloc(4); n.writeUInt32BE(data.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(body)); return Buffer.concat([n, body, c]); };
   const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head.set([8, 0, 0, 0, 0], 8);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height, tone))), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => Buffer.concat([Buffer.from([0]), Buffer.alloc(width, tone)]))))), chunk('IEND', Buffer.alloc(0))]);
 }
 const FIGURES = { 'plate.width': 100, 'plate.height': 70, 'plate.thickness': 4, 'a.diameter': 5, 'a.pitchX': 80, 'a.pitchY': 50, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 3, 'b.pitchX': 30, 'b.pitchY': 20, 'b.centerX': 2, 'b.centerY': 1 };
 
@@ -41,23 +41,26 @@ try {
   const all = async () => (await session.call('cad_list_projects')).projects;
   const named = async (name) => (await all()).filter((x) => x.name === name);
 
-  // 1. Hai bản nháp trùng tên: hai ID, hai dòng, không bản nào đè bản nào.
+  // 1. Trùng tên: kho từ chối và chỉ đúng bản đã có. Nhờ vậy gửi lại một lệnh tạo đã ghi cũng không đẻ ra bản thứ hai.
   const TWIN = 'Trùng tên';
   const one = await session.call('cad_create_plate', { name: TWIN, set: FIGURES });
-  const two = await session.call('cad_create_plate', { name: TWIN, set: { ...FIGURES, 'plate.width': 110 } });
+  const refused = await session.call('cad_create_plate', { name: TWIN, set: { ...FIGURES, 'plate.width': 110 } }).then(() => null, (e) => e.message);
+  assert.ok(refused?.includes('nameTaken') && refused.includes(one.project), String(refused));
+  assert.deepEqual((await named(TWIN)).map((x) => x.project), [one.project]);
+  const two = await session.call('cad_create_plate', { name: `${TWIN} 2`, set: { ...FIGURES, 'plate.width': 110 } });
   assert.notEqual(one.project, two.project);
   setup('start');
   browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(15000);
   await page.goto(`${url()}/#/du-an`);
-  for (const x of [one, two]) {
+  for (const [x, name] of [[one, TWIN], [two, `${TWIN} 2`]]) {
     const row = page.locator(`#project-list tr[data-project="${x.project}"]`);
     await row.waitFor();
-    assert.deepEqual([await row.locator('a').first().textContent(), await row.locator('code').first().textContent()], [TWIN, x.project]);
+    assert.deepEqual([await row.locator('a').first().textContent(), await row.locator('code').first().textContent()], [name, x.project]);
   }
   await page.screenshot({ path: join(out, 'trung-ten.png') });
-  step('Hai bản nháp cùng tên: hai ID khác nhau, cả hai đều hiện, kèm ID', { ids: [one.project, two.project] });
+  step('Trùng tên: kho từ chối, chỉ đúng ID của bản đã có, bản cũ còn nguyên; đổi tên thì ra ID mới và Studio hiện cả hai kèm ID', [one.project, two.project].join(', '));
 
   // 2 và 3. Cắt câu trả lời của lệnh tạo, sau khi ứng dụng đã ghi, rồi trước khi lệnh tới ứng dụng.
   const posts = [];
@@ -93,7 +96,7 @@ try {
   await page.click('#see-projects');
   await page.locator(`#project-list tr[data-project="${made.project}"]`).waitFor();
   assert.deepEqual((await all()).map((x) => x.project).filter((x) => x !== made.project).sort(), before.sort());
-  step('Đã ghi nhưng mất câu trả lời: nói chưa xác định, không gửi lại, bấm Xem dự án thấy đúng một bản', { project: made.project });
+  step('Đã ghi nhưng mất câu trả lời: nói chưa xác định, không gửi lại, bấm Xem dự án thấy đúng một bản', made.project);
 
   const lost = await create('chua-toi', 200, (route) => route.abort('connectionreset'));
   await pause(4000);
@@ -106,7 +109,15 @@ try {
 
   // 4. Lưu mốc rồi mất câu trả lời.
   await page.goto(`${url()}/#/du-an/${made.project}`);
-  await page.locator('#save-revision').waitFor();
+  // Vai người bấm duyệt trên trang CAD của dự án thử, đúng nút mà người dùng bấm. Không có đường nào khác để lưu mốc.
+  await page.locator('#save-revision[disabled]').waitFor();
+  const [cad] = await Promise.all([page.context().waitForEvent('page'), page.click('#review')]);
+  await cad.locator('#state[data-state="pending"]').waitFor();
+  for (const box of await cad.locator('input[data-confirm]').all()) await box.check();
+  await cad.click('#approve');
+  await cad.locator('#state[data-state="approved"]').waitFor();
+  await cad.close();
+  await page.locator('#save-revision:not([disabled])').waitFor();
   posts.length = 0;
   await page.route('**/api/revision', async (route) => { await route.fetch(); await route.abort('connectionreset'); });
   await page.click('#save-revision');
