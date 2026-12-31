@@ -16,7 +16,7 @@ import { atWork } from './at-work.mjs';
 import { lastWrites } from './clients.mjs';
 import { installHome, packageRoot } from './layout.mjs';
 
-export const CLIENT = { claude: 'Claude Code', desktop: 'Claude Desktop', codex: 'Codex CLI', tay: 'không dùng AI, tự nhập số' };
+export const CLIENT = { claude: 'Claude Code', desktop: 'Claude Desktop', codex: 'Codex', tay: 'không dùng AI, tự nhập số' };
 const UNKNOWN = 'chưa xác định';
 /** Hồ sơ mẫu để rời từng tệp: ứng dụng không mang ZIP nào trong mình, ai cũng mở ra đọc được. */
 const SAMPLE = join(import.meta.dirname, 'ho-so-mau');

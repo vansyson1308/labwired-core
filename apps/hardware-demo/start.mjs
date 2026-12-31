@@ -55,7 +55,7 @@ try {
     process.exit(0);
   }
   // Chỉ nạp phần còn lại sau khi có khóa, để lần mở thứ hai trả lời ngay.
-  const [{ Studio }, { serve }, { Workshop }, { Connect }, { atWork }, { Diagnosis }] = await Promise.all(['studio', 'http', 'workshop', 'connect', 'at-work', 'diagnose'].map((n) => import(`./${n}.mjs`)));
+  const [{ Studio }, { serve }, { Workshop }, { Connect }, { atWork }, { Diagnosis }, { Trial }] = await Promise.all(['studio', 'http', 'workshop', 'connect', 'at-work', 'diagnose', 'thu-ket-noi'].map((n) => import(`./${n}.mjs`)));
   const session = join(home, `phien-${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`);
   mkdirSync(session);
   // Mở xong thì chỉ ghi vào nhật ký: bôi chữ trong cửa sổ dòng lệnh Windows làm lệnh ghi ra đó
@@ -77,7 +77,9 @@ try {
     servers: { lab: { command: process.execPath, args: [LAB_SERVER] }, cad: { ...own.cad, args: ['--data-dir', join(session, 'cad')] }, store: own.cad },
   });
   const workshop = new Workshop({ programs: programsOf(manifest()), studio, place, verifier: studioProgram(values.cad) });
-  const connect = new Connect({ workshop, servers: own, home: session, program: studioProgram(values.cad) });
+  const made = manifest();
+  const trial = new Trial({ workshop, studio, build: made ? `${made.labwired?.sha ?? ''} ${made.cad3d?.sha ?? ''}` : 'mã nguồn' });
+  const connect = new Connect({ trial, workshop, servers: own, home: session, program: studioProgram(values.cad) });
   const diagnosis = new Diagnosis({ studio, workshop, connect, verifier: studioProgram(values.cad) });
   let was = '';
   studio.on('change', () => {
@@ -126,13 +128,13 @@ try {
   web.server.on('pages', (count) => {
     clearTimeout(idle);
     clearInterval(looking);
-    if (count) looking = setInterval(() => { if (studio.parts.store.status === 'ready') workshop.refresh(); }, LOOK_MS);
+    if (count) looking = setInterval(() => { if (studio.parts.store.status === 'ready') workshop.refresh().then(() => trial.waiting && trial.look()); }, LOOK_MS);
     else leave();
   });
   lock.ready(web.port);
   console.log(`Hardware Studio AI đang chạy tại ${web.url}\nNhật ký: ${join(session, 'nhat-ky.txt')}\n\nĐóng cửa sổ này, hoặc bấm “Tắt ứng dụng” trên trang, là tắt. Dự án đã lưu vẫn còn.`);
   quiet = true;
-  show(web.url);
+  show(connect.fresh ? `${web.url}#/ket-noi` : web.url);
   await studio.open();
 } catch (error) {
   giveUp(error);

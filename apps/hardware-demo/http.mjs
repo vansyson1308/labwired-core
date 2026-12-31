@@ -10,7 +10,7 @@ import { Problem } from './problem.mjs';
 import { packageReport } from './report.mjs';
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', png: 'image/png', csv: 'text/csv; charset=utf-8', zip: 'application/zip' };
-const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'parametric.js', 'motion.js', 'drive.js', 'way.js', 'pham-vi.js', 'ask-pose.js', 'curve.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
+const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'parametric.js', 'motion.js', 'drive.js', 'way.js', 'pham-vi.js', 'ask-pose.js', 'curve.js', 'connect.js', 'ket-noi.js', 'loi-nhac.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
 const SAFE = {
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
@@ -79,6 +79,8 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
       '/api/client': (body) => connect.check(body),
       '/api/way': (body) => connect.choose(body),
       '/api/ready': () => connect.ready(),
+      '/api/noi': (body) => connect.join(body),
+      '/api/thu': (body) => connect.tryOut(body),
       '/api/old': () => connect.findOld(),
       '/api/import': (body) => connect.import(body),
       '/api/open-old': (body) => connect.openOld(body),
@@ -135,6 +137,8 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
         }
         return;
       }
+      const tried = connect?.trial && /^\/thu-ket-noi\/(claude|desktop|codex)-(\d)\.png$/.exec(path);
+      if (tried) { send(200, 'png', await connect.trial.picture(tried[1], Number(tried[2]))); return; }
       const travel = workshop && /^\/hanh-trinh\/([0-9a-f]{24})\.(csv|json)$/.exec(path);
       const table = travel && (travel[2] === 'csv' ? workshop.csv(travel[1]) : workshop.schedule(travel[1]));
       if (table) { send(200, travel[2], table.text, { 'content-disposition': `attachment; filename="${table.name}"` }); return; }

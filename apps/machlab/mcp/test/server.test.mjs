@@ -51,6 +51,7 @@ describe('máy chủ thật, client viết tay', () => {
       assert.equal(t.inputSchema.additionalProperties, false, t.name);
       assert.equal(t.outputSchema.additionalProperties, false, t.name);
       assert.equal(t.annotations.readOnlyHint, true, t.name);
+      assert.ok(t.title && t.title === t.annotations.title && t.title !== t.name, `${t.name}: thiếu tên cho người đọc`);
       assert.doesNotMatch(JSON.stringify(t.inputSchema.properties ?? {}), /"(path|file|command|url|code|firmware)"/, `${t.name}: không nhận đường dẫn hay mã`);
     }
   });

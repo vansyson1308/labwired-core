@@ -1,0 +1,20 @@
+{
+  "note": "Kết quả firmware thật do bộ thử e2e-lightdock.mjs ghi lại; hai ảnh cắt từ khung CAD3D của mẫu 2 và mẫu 4.",
+  "preset": "40/60",
+  "samples": [
+    80,
+    51,
+    20,
+    51,
+    80
+  ],
+  "outputs": [
+    0,
+    0,
+    1,
+    1,
+    0
+  ],
+  "trace": "t-984ec72061c12608",
+  "sha256": "984ec72061c1260839719a0d1c1d92b46ed1f1cbba5baba663e43063c300490f"
+}

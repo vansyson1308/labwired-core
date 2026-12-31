@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+{{robots}}<title>{{title}}</title>
+<meta name="description" content="{{note}}">
+<link rel="icon" href="{{root}}icon.svg">
+<link rel="stylesheet" href="{{root}}trang.css">
+</head>
+<body>
+<header><b><img src="{{root}}icon.svg" alt="" width="28" height="28">Hardware AI Studio</b><a href="{{otherHref}}" lang="{{otherCode}}" id="lang">{{otherLang}}</a></header>
+{{banner}}<main>
+<section class="hero">
+  <div>
+    <h1>{{title}}</h1>
+    <p class="lead">{{note}}</p>
+    <div class="main" id="main">
+      <button type="button" data-client="codex" aria-expanded="false" aria-controls="panel"><b>{{openCodex}}</b><span>{{openCodexNote}}</span></button>
+      <button type="button" data-client="claude" aria-expanded="false" aria-controls="panel"><b>{{openClaude}}</b><span>{{openClaudeNote}}</span></button>
+    </div>
+    <h2 class="small" id="other">{{other}}</h2>
+    <div class="others" role="group" aria-labelledby="other">
+      <button type="button" data-client="codex-cli" aria-expanded="false" aria-controls="panel">Codex CLI</button>
+      <button type="button" data-client="claude-cli" aria-expanded="false" aria-controls="panel">Claude Code CLI</button>
+      <button type="button" data-client="manual" aria-expanded="false" aria-controls="panel">{{manual}}</button>
+    </div>
+    <noscript><p class="banner">{{noscript}} <a href="{{sourceGuide}}">PERSONAL-SETUP.md</a></p></noscript>
+  </div>
+  <figure>
+    <div class="lamp"><img id="lamp-off" src="{{root}}anh/tat.webp" width="960" height="712" alt="{{altOff}}" hidden><img id="lamp-on" src="{{root}}anh/sang.webp" width="960" height="712" alt="{{altOn}}"></div>
+    <figcaption>
+      <div class="levels" id="levels" role="group" aria-label="{{lampAria}}">{{levels}}</div>
+      <h2>{{lampTitle}}</h2>
+      <p>{{lampSay}}</p>
+      <p class="hint">{{lampNote}}</p>
+    </figcaption>
+  </figure>
+</section>
+<section id="panel" tabindex="-1" hidden></section>
+<section class="two">
+  <div><h2>{{dataTitle}}</h2>{{data}}</div>
+  <div><h2>{{faqTitle}}</h2>{{faq}}</div>
+</section>
+</main>
+<footer><p>{{version}} {{id}} · <a href="{{labLink}}">{{sourceCode}} Mạch Lab {{labShort}}</a> · <a href="{{cadLink}}">CAD3D {{cadShort}}</a> · <a href="{{sourceGuide}}">{{guide}}</a></p></footer>
+<p id="say" role="status" aria-live="polite"></p>
+<script type="module" src="{{root}}trang.js"></script>
+</body>
+</html>
