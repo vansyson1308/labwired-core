@@ -16,7 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: connect-06-${{ github.ref }}
+  # Theo commit: lần đẩy sau không cắt ngang lượt đang chạy, mỗi lượt trả lời cho đúng commit của nó.
+  group: connect-06-${{ github.sha }}
   cancel-in-progress: true
 
 env:
