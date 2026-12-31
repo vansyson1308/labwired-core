@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Hỏi SignTool từng tệp .exe trong một gói đã giải nén. Không ký, không sửa gì, không thêm gốc tin cậy.
+// Hỏi SignTool từng tệp .exe trong một thư mục: gói đã giải nén, chỗ để tệp cài, hoặc bản đã cài. Không ký, không sửa gì,
+// không thêm gốc tin cậy. Chuỗi chứng thư do `signtool verify /pa` xét; ở đây chỉ nhận khi chính người ký, không phải bên
+// cấp chứng thư hay bên đóng dấu giờ, mang đúng tên nhà phát hành.
 //
-//   node kiem-chu-ky.mjs GÓI_ĐÃ_GIẢI_NÉN [--signtool "C:\…\signtool.exe"] [--nha-phat-hanh "CN=…"] [--ra TỆP.json]
+//   node kiem-chu-ky.mjs THƯ_MỤC [--signtool "C:\…\signtool.exe"] [--nha-phat-hanh "CN=…"] [--ra TỆP.json]
 //
 // Mã thoát: 0 mọi tệp đạt; 1 có chữ ký hỏng, sai người ký hoặc thiếu dấu thời gian; 3 SIGNING_BLOCKED: chưa ký, hoặc không phải Windows.
 import { spawnSync } from 'node:child_process';
@@ -13,7 +15,7 @@ import { embedded } from './chu-ky-pe.mjs';
 import { sha256 } from './mo-zip.mjs';
 
 /** Tệp nào do ai ký. node.exe giữ chữ ký của OpenJS Foundation và không bao giờ bị ký đè. */
-const OURS = /^(cad3d-mcp|plate-studio|hardware-ai-studio-mcp)\.exe$/;
+const OURS = /^(cad3d-mcp|plate-studio|hardware-ai-studio-mcp|Hardware-AI-Studio-Setup-[\w.-]+|go-cai-dat)\.exe$/;
 const NODE = /OpenJS Foundation/;
 
 export function findSigntool(env = process.env) {
@@ -22,15 +24,18 @@ export function findSigntool(env = process.env) {
   return readdirSync(kits).filter((v) => /^10\./.test(v)).sort().reverse().map((v) => join(kits, v, 'x64/signtool.exe')).find((f) => existsSync(f)) ?? null;
 }
 const ask = (signtool, path) => { const r = spawnSync(signtool, ['verify', '/pa', '/v', '/all', path], { encoding: 'utf8', windowsHide: true }); return { code: r.status, said: r.stdout + r.stderr }; };
-/** Đọc đầu ra của signtool verify /pa /v. */
-export const readVerify = ({ code, said }) => ({ valid: code === 0, signers: [...new Set([...said.matchAll(/^\s*Issued to: (.+?)\s*$/gm)].map((m) => m[1]))], timestamped: /The signature is timestamped/i.test(said) });
+/** Đọc đầu ra của signtool verify /pa /v. Trong mỗi chuỗi, chứng thư gốc đứng đầu và người ký đứng cuối. */
+export function readVerify({ code, said }) {
+  const chains = [...said.matchAll(/Signing Certificate Chain:([\s\S]*?)(?=The signature is timestamped|File is not timestamped|Timestamp Verified by|Signature Index|Successfully verified|SignTool Error|$)/g)].map((m) => [...m[1].matchAll(/^\s*Issued to: (.+?)\s*$/gm)].map((x) => x[1])).filter((c) => c.length);
+  return { valid: code === 0, signers: [...new Set(chains.map((c) => c.at(-1)))], roots: [...new Set(chains.map((c) => c[0]))], timestamped: chains.length > 0 && (said.match(/The signature is timestamped/gi) ?? []).length >= chains.length };
+}
 
 export function judge(files, { verify, publisher }) {
   return files.map(({ name, bytes, path }) => {
     const row = { name, sha256: sha256(bytes), embedded: embedded(bytes) };
     if (row.embedded === 'không có') return { ...row, status: OURS.test(name) ? 'SIGNING_BLOCKED' : 'FAIL', why: OURS.test(name) ? 'Chưa ký: chưa có danh tính nhà phát hành' : 'Tệp của bên thứ ba mất chữ ký gốc' };
     const seen = readVerify(verify(path));
-    const who = OURS.test(name) ? publisher && seen.signers.includes(publisher) : name === 'node.exe' && seen.signers.some((s) => NODE.test(s));
+    const who = OURS.test(name) ? publisher && seen.signers.length > 0 && seen.signers.every((x) => x === publisher) : name === 'node.exe' && seen.signers.some((s) => NODE.test(s));
     const why = !seen.valid ? 'SignTool không chấp nhận chữ ký' : !seen.timestamped ? 'Không có dấu thời gian' : !who ? `Người ký không phải bên được chờ: ${seen.signers.join(', ')}` : null;
     return { ...row, ...seen, status: why ? 'FAIL' : 'PASS', ...(why && { why }) };
   });

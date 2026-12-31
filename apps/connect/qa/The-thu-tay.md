@@ -2,6 +2,8 @@
 
 Phần máy tự kiểm đã xong khi có tệp `Ket-qua-Hardware-AI-Studio-….zip`. Thẻ này dành cho phần chỉ người làm được: đăng nhập trợ lý, bấm gửi, bấm cho phép. Thử một kênh là đủ cho kênh đó; kênh khác vẫn ghi NOT_RUN.
 
+Muốn được dẫn từng bước thì bấm đúp `Thu-Windows.cmd` thay vì thẻ này. Thẻ này dành cho người muốn tự ghi, và cho các ca ở cuối trang.
+
 Dùng tài khoản Windows và dự án thử. Đừng mở bản vẽ thật. Khi chụp màn hình, che tên tài khoản và hội thoại khác.
 
 ## Trước khi thử
@@ -41,6 +43,18 @@ Trợ lý kể xong mà Studio không đổi thì ghi FAIL.
 | | | | | | | | | |
 
 Chỉ khi cả bảy bước đạt mới ghi CLIENT_VERIFIED, cho đúng bản Studio và đúng kênh vừa thử.
+
+## Các ca riêng, mỗi ca ghi một dòng
+
+Không ca nào ở đây được tính thay cho ca khác.
+
+| Mã | Làm gì | Phải thấy |
+|---|---|---|
+| `hai-host` | Mở cùng lúc Claude và Codex, nhờ mỗi bên tạo một bản nháp, rồi nhờ bên thứ hai tạo thêm một bản trùng tên bên thứ nhất | Hai bản, hai ID, bên nào cũng đọc được bản của bên kia. Lần trùng tên bị từ chối và chỉ đúng bản đã có |
+| `msix` | Làm bài thử chung trên Claude Desktop cài từ bản MSIX | Phần xem máy ghi “bản MSIX”; bảy bước đạt |
+| `cowork` | Làm bài thử chung trong Cowork bằng plugin | Bảy bước đạt, hoặc chép nguyên câu báo nếu Cowork không nạp được máy chủ cục bộ |
+| `hai-tai-khoan` | Đăng nhập Windows bằng tài khoản thứ hai, cài và tạo một bản nháp, rồi quay lại tài khoản đầu | Tài khoản này không thấy bản nháp của tài khoản kia |
+| `mat-tra-loi` | Bấm Dừng trong trợ lý ngay sau khi cho phép tạo bản nháp | Trợ lý hoặc Studio nói chưa rõ đã lưu hay chưa và xem danh sách dự án trước. Không có hai bản |
 
 ## Dọn
 

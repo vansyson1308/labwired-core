@@ -103,7 +103,10 @@ export class Studio extends EventEmitter {
     const session = this.#sessions[name];
     need(session && this.parts[name].status === 'ready', 'not-ready', `${NAMES[name]} chưa sẵn sàng.`);
     try { return await session.call(tool, args); } catch (error) {
-      if (!(error instanceof Refused)) throw new Problem('lost', `${NAMES[name]} không trả lời: ${error.message}`);
+      if (!(error instanceof Refused)) {
+        const say = `${NAMES[name]} không trả lời: ${error.message}.`.replace(/\.\.$/, '.');
+        throw session.writes.has(tool) ? new Problem('unsure', say) : new Problem('lost', say);
+      }
       throw Object.assign(new Problem('refused', saidBy(error)), { why: /"code":"(\w+)"/.exec(error.body)?.[1] });
     }
   }
@@ -270,7 +273,7 @@ export class Studio extends EventEmitter {
     const check = await this.#ask(run, 'verify', 'lab_verify_segment_trace', { trace });
     series.verify = { ok: check.ok, status: check.status, message: check.message, ...(check.firstMismatch && { firstMismatch: check.firstMismatch }) };
     // Tín hiệu vừa tạo thì phải khớp. Tệp đưa từ ngoài thì hiện đúng như tệp, kèm kết quả kiểm.
-    need(check.ok || !own, 'verify', check.message);
+    need(check.status === 'match' || !own, 'verify', check.message);
     for (let sample = 1; sample <= trace.masks.length; sample += 1) {
       this.#say(run, `CAD3D đang dựng mẫu ${sample}/${trace.masks.length}`);
       const began = performance.now();
@@ -299,7 +302,7 @@ export class Studio extends EventEmitter {
       const file = await this.#ask(run, 'firmware', 'lab_export_trace', { preset: preset.id, samples });
       need(sha256(file.text) === file.sha256 && isDeepStrictEqual(file.trace.samples, samples), 'trace', 'Mạch Lab trả tín hiệu của dãy khác.');
       const check = await this.#ask(run, 'verify', 'lab_verify_trace', { trace: file.trace });
-      need(check.ok, 'verify', check.message);
+      need(check.status === 'match', 'verify', check.message); // other-engine cũng ok: true, nhưng không phải máy vừa chạy
       const kept = await this.#ask(run, 'import', 'cad_import_light_trace', { json: file.text, sha256: file.sha256 });
       run.series.push({ name, ...want, trace: kept.trace, sha256: file.sha256, file: this.#keep(run, `tin-hieu-${name}.json`, file.text), source: file.trace.source, outputs: file.trace.outputs, engineSha256: file.trace.engineSha256, elfSha256: file.trace.elfSha256, verify: { ok: true, status: check.status, message: check.message }, frames: [] });
     }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="{{csp}}">
 <meta name="referrer" content="no-referrer">
 {{robots}}<title>{{title}}</title>
 <meta name="description" content="{{note}}">
@@ -11,33 +11,88 @@
 <link rel="stylesheet" href="{{root}}trang.css">
 </head>
 <body>
+<a class="skip" href="#mo-phong">{{demo.see}}</a>
 <header><b><img src="{{root}}icon.svg" alt="" width="28" height="28">Hardware AI Studio</b><a href="{{otherHref}}" lang="{{otherCode}}" id="lang">{{otherLang}}</a></header>
 {{banner}}<main>
 <section class="hero">
-  <div>
-    <h1>{{title}}</h1>
-    <p class="lead">{{note}}</p>
-    <div class="main" id="main">
-      <button type="button" data-client="codex" aria-expanded="false" aria-controls="panel"><b>{{openCodex}}</b><span>{{openCodexNote}}</span></button>
-      <button type="button" data-client="claude" aria-expanded="false" aria-controls="panel"><b>{{openClaude}}</b><span>{{openClaudeNote}}</span></button>
-    </div>
-    <h2 class="small" id="other">{{other}}</h2>
-    <div class="others" role="group" aria-labelledby="other">
-      <button type="button" data-client="codex-cli" aria-expanded="false" aria-controls="panel">Codex CLI</button>
-      <button type="button" data-client="claude-cli" aria-expanded="false" aria-controls="panel">Claude Code CLI</button>
-      <button type="button" data-client="manual" aria-expanded="false" aria-controls="panel">{{manual}}</button>
-    </div>
-    <noscript><p class="banner">{{noscript}} <a href="{{sourceGuide}}">PERSONAL-SETUP.md</a></p></noscript>
+  <div class="say">
+    <h1>{{demo.hero}}</h1>
+    <p class="lead">{{demo.lead}}</p>
+    <div class="main"><a class="button go" id="xem" href="#mo-phong">{{demo.see}}</a><a class="button" id="noi" href="#ket-noi">{{demo.connect}}</a></div>
+    <p class="hint">{{demo.facts}}</p>
   </div>
   <figure>
-    <div class="lamp"><img id="lamp-off" src="{{root}}anh/tat.webp" width="960" height="712" alt="{{altOff}}" hidden><img id="lamp-on" src="{{root}}anh/sang.webp" width="960" height="712" alt="{{altOn}}"></div>
-    <figcaption>
-      <div class="levels" id="levels" role="group" aria-label="{{lampAria}}">{{levels}}</div>
-      <h2>{{lampTitle}}</h2>
-      <p>{{lampSay}}</p>
-      <p class="hint">{{lampNote}}</p>
-    </figcaption>
+    <div class="stage night" id="hero-stage" data-gl="off"><img src="{{root}}anh/sang-20.webp" width="960" height="720" alt="{{altOn}}"></div>
+    <figcaption><b class="replay">{{demo.replay}}</b> <span id="hero-label"></span><span class="nogl"></span></figcaption>
   </figure>
+</section>
+
+<section class="scene" id="mo-phong" tabindex="-1">
+  <div class="head"><h2>{{demo.s1}}</h2><p>{{demo.s1say}}</p></div>
+  <p class="notice" id="mo-phong-thieu" role="alert" hidden>{{demo.missing}}</p>
+  <div class="split">
+    <figure>
+      <div class="stage" id="mo-phong-stage" data-gl="off" data-level="51"><img src="{{root}}anh/tat-51.webp" width="960" height="720" alt="{{altOff}}"></div>
+      <figcaption><b class="replay">{{demo.replay}}</b> <strong class="frame" id="frame-label" data-lamp="0"></strong><span class="nogl"></span></figcaption>
+      <div class="tools" id="mo-phong-tools">{{tools}}</div>
+    </figure>
+    <div>
+      <div class="twins" role="group" aria-label="{{demo.twin}}">
+        <button type="button" data-twin="2" aria-pressed="true" disabled>{{bulbOff}}<span><b>{{demo.off}}</b>{{demo.twin1}}</span></button>
+        <button type="button" data-twin="4" aria-pressed="false" disabled>{{bulbOn}}<span><b>{{demo.on}}</b>{{demo.twin2}}</span></button>
+      </div>
+      <p class="why" id="vi-sao" aria-live="polite">{{why2}}</p>
+      <div class="chart" role="img" aria-label="{{demo.chart}}">{{chart}}</div>
+      <label class="slider" for="keo">{{demo.drag}}</label>
+      <input type="range" id="keo" min="1" max="5" step="1" value="2" disabled>
+      <div class="levels" id="levels" role="group" aria-label="{{lampAria}}">{{levels}}</div>
+      <div class="row"><button type="button" class="primary" id="phat" disabled>{{demo.play}}</button></div>
+    </div>
+  </div>
+  <details class="more"><summary>{{demo.proof}}</summary><p class="hint">{{demo.proofSay}}</p><p class="hint" id="ma"></p><dl id="chung-cu"></dl></details>
+</section>
+
+<section class="scene tint" id="thu-vo" tabindex="-1">
+  <div class="head"><h2>{{demo.s2}}</h2><p>{{demo.s2say}}</p></div>
+  <p class="notice" id="thu-vo-thieu" role="alert" hidden>{{demo.missing}}</p>
+  <div class="split other">
+    <div>
+      <div class="shells" role="group" aria-label="{{demo.shellsAria}}">
+        <button type="button" data-shell="goc" aria-pressed="true" disabled>{{demo.shells.goc}}</button>
+        <button type="button" data-shell="hep" aria-pressed="false" disabled>{{demo.shells.hep}}</button>
+        <button type="button" data-shell="sua" aria-pressed="false" disabled>{{demo.shells.sua}}</button>
+      </div>
+      <div class="verdict" id="ket-luan" role="status"></div>
+      <dl class="figures" id="so-do"></dl>
+      <h3>{{demo.levelsTitle}}</h3>
+      <ul class="checks">
+        <li data-state="now"><b>{{demo.levels.draft}}</b><span>{{demo.levels.draftSay}}</span></li>
+        <li data-state="done"><b>{{demo.levels.geometry}}</b><span id="vo-geometry"></span></li>
+        <li data-state="done"><b>{{demo.levels.firmware}}</b><span>{{demo.levels.firmwareSay}}</span></li>
+        <li data-state="none"><b>{{demo.levels.bench}}</b><span>{{demo.levels.benchSay}}</span></li>
+        <li data-state="none"><b>{{demo.levels.make}}</b><span>{{demo.levels.makeSay}}</span></li>
+      </ul>
+    </div>
+    <figure>
+      <div class="stage" id="thu-vo-stage" data-gl="off" data-level="80"><img src="{{root}}anh/vo-80.webp" width="960" height="720" alt="{{altOff}}"></div>
+      <figcaption><b class="replay">{{demo.replay2}}</b> <span id="thu-vo-label"></span><span class="nogl"></span></figcaption>
+      <div class="tools" id="thu-vo-tools">{{tools}}<button type="button" id="nap" aria-pressed="false" disabled>{{demo.lid}}</button><button type="button" id="dat-lai" disabled>{{demo.back}}</button></div>
+    </figure>
+  </div>
+  <details class="more"><summary>{{demo.proof2}}</summary><dl id="vo-chung-cu"></dl></details>
+</section>
+
+<section class="scene" id="ket-noi" tabindex="-1">
+  <div class="head"><h2>{{hosts.title}}</h2><p>{{hosts.say}}</p></div>
+  <div class="hosts" role="group" aria-label="{{hosts.aria}}">{{hostTabs}}</div>
+  <div id="host"></div>
+  <h3 class="small" id="other">{{other}}</h3>
+  <div class="others" role="group" aria-labelledby="other">
+    <button type="button" data-client="codex-cli" aria-expanded="false" aria-controls="panel">Codex CLI</button>
+    <button type="button" data-client="claude-cli" aria-expanded="false" aria-controls="panel">Claude Code CLI</button>
+    <button type="button" data-client="manual" aria-expanded="false" aria-controls="panel">{{manual}}</button>
+  </div>
+  <noscript><p class="banner">{{noscript}} <a href="{{sourceGuide}}">PERSONAL-SETUP.md</a></p></noscript>
 </section>
 <section id="panel" tabindex="-1" hidden></section>
 <section class="two">
@@ -46,6 +101,7 @@
 </section>
 </main>
 <footer><p>{{version}} {{id}} · <a href="{{labLink}}">{{sourceCode}} Mạch Lab {{labShort}}</a> · <a href="{{cadLink}}">CAD3D {{cadShort}}</a> · <a href="{{sourceGuide}}">{{guide}}</a></p></footer>
+<div id="anh" hidden>{{pictures}}</div>
 <p id="say" role="status" aria-live="polite"></p>
 <script type="module" src="{{root}}trang.js"></script>
 </body>

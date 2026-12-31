@@ -8,6 +8,19 @@ import { readZip } from '../../hardware-demo/package/audit-zip.mjs';
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 export const FULL = /^[0-9a-f]{64}$/;
 
+/** Tên những mục mà chính ZIP ghi là chạy được. Chỉ gọi sau khi readZip đã thấy mục lục sạch. */
+function runnable(zip) {
+  let end = zip.length - 22;
+  while (zip.readUInt32LE(end) !== 0x06054b50) end -= 1;
+  const out = new Set();
+  for (let at = zip.readUInt32LE(end + 16), left = zip.readUInt16LE(end + 10); left; left -= 1) {
+    const name = zip.readUInt16LE(at + 28);
+    if ((zip.readUInt32LE(at + 38) >>> 16) & 0o111) out.add(zip.toString('utf8', at + 46, at + 46 + name));
+    at += 46 + name + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+  }
+  return out;
+}
+
 /** @returns {{sha256: string, files: number, top: string}} `top` là thư mục duy nhất trong ZIP, hoặc chính `to`. */
 export function openZip(zip, to, want) {
   const need = String(want ?? '').trim().toLowerCase();
@@ -21,11 +34,12 @@ export function openZip(zip, to, want) {
   const root = resolve(to);
   mkdirSync(root, { recursive: true });
   const files = entries.filter((e) => !e.dir);
+  const runs = runnable(bytes);
   for (const e of files) {
     const at = resolve(root, e.name);
     if (!at.startsWith(root + sep)) throw new Error(`${e.name} thoát ra ngoài thư mục`);
     mkdirSync(dirname(at), { recursive: true });
-    writeFileSync(at, e.data, { flag: 'wx', mode: 0o755 });
+    writeFileSync(at, e.data, { flag: 'wx', mode: runs.has(e.name) ? 0o755 : 0o644 });
   }
   const tops = [...new Set(entries.map((e) => e.name.split('/')[0]))];
   return { sha256: got, files: files.length, top: tops.length === 1 && files.every((e) => e.name.includes('/')) ? join(root, tops[0]) : root };

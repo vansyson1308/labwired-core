@@ -36,7 +36,7 @@ export function inputs(folder) {
 }
 
 /** Desktop thật của tài khoản, kể cả khi OneDrive đã chuyển nó đi. */
-function desktop() {
+export function desktop() {
   if (!windows) return join(homedir(), 'Desktop');
   const said = spawnSync(join(process.env.SystemRoot, 'System32/reg.exe'), ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders', '/v', 'Desktop'], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
   const path = /REG_\w+\s+(.+)/.exec(said)?.[1].trim().replace(/%([^%]+)%/g, (all, n) => process.env[n] ?? all);
@@ -44,19 +44,20 @@ function desktop() {
 }
 
 const KEEP = [['tong-kiem.json'], ['TONG-KIEM.md'], ['chu-ky.json'], ['QUYEN-PHAN-PHOI.md'], ['b-result.json'], ['b-hop-dong.txt'], ['b-probe.txt'], ['b-chuan-bi-adapter.txt']];
-/** Chép đúng các tệp chữ được phép, thay mọi thứ còn chỉ ra người hay máy. Trả lại tên các tệp đã lấy. */
-export function collect(from, to, { user = userInfo().username, host = hostname(), home = homedir() } = {}) {
+const word = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Bỏ mọi thứ còn chỉ ra người hay máy khỏi một đoạn chữ. */
+export function mask(said, { user = userInfo().username, host = hostname(), home = homedir() } = {}) {
+  let text = [[home, '<nhà>'], [home.replaceAll('\\', '/'), '<nhà>'], [home.replaceAll('\\', '\\\\'), '<nhà>']].reduce((t, [a, b]) => t.replaceAll(a, b), said);
+  text = text.replace(/([A-Za-z]:(?:\\\\|\\|\/)Users(?:\\\\|\\|\/))[^\\/\s"<>|]+/g, '$1<người dùng>').replace(/(\/home\/)[^/\s"]+/g, '$1<người dùng>');
+  text = text.replace(/[^\s@<>"'()]+@[^\s@<>"'()]+\.[^\s@<>"'().]+/g, '<email>');
+  for (const [name, put] of [[user, '<người dùng>'], [host, '<máy>']]) if (name.length > 2) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_-])${word(name)}(?![\\p{L}\\p{N}_-])`, 'giu'), put);
+  return text;
+}
+/** Chép đúng các tệp chữ được phép, đã qua `mask`. Trả lại tên các tệp đã lấy. */
+export function collect(from, to, who) {
   mkdirSync(join(to, 'a'), { recursive: true });
   const files = [...KEEP.map(([f]) => f).filter((f) => existsSync(join(from, f))), ...(existsSync(join(from, 'a')) ? readdirSync(join(from, 'a')).filter((f) => /\.(txt|json|md)$/.test(f)).map((f) => join('a', f)) : []), ...(existsSync(join(from, 'cai-exe.txt')) ? ['cai-exe.txt'] : [])];
-  const word = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const hide = [[home, '<nhà>'], [home.replaceAll('\\', '/'), '<nhà>'], [home.replaceAll('\\', '\\\\'), '<nhà>']];
-  for (const f of files) {
-    let text = hide.reduce((t, [a, b]) => t.replaceAll(a, b), readFileSync(join(from, f), 'utf8'));
-    text = text.replace(/([A-Za-z]:(?:\\\\|\\|\/)Users(?:\\\\|\\|\/))[^\\/\s"<>|]+/g, '$1<người dùng>').replace(/(\/home\/)[^/\s"]+/g, '$1<người dùng>');
-    if (user.length > 2) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_-])${word(user)}(?![\\p{L}\\p{N}_-])`, 'giu'), '<người dùng>');
-    if (host.length > 2) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_-])${word(host)}(?![\\p{L}\\p{N}_-])`, 'giu'), '<máy>');
-    writeFileSync(join(to, f), text);
-  }
+  for (const f of files) writeFileSync(join(to, f), mask(readFileSync(join(from, f), 'utf8'), who));
   return files;
 }
 

@@ -45,9 +45,13 @@ const launcher = await stage('Dịch lệnh mở cửa nối', async () => {
   const native = join(import.meta.dirname, '../native');
   const channel = made.channel;
   const { env } = await rust(home, channel, log);
-  const how = cadRust(native, { ...env, RUSTUP_TOOLCHAIN: env.RUSTUP_TOOLCHAIN ?? channel, CARGO_TARGET_DIR: join(home, 'target-native') });
+  // Chỗ dịch mang mã của nguồn. Dùng chung một chỗ cho hai bản nguồn thì cargo, vốn so theo giờ tệp, trả lại lệnh của bản kia.
+  const source = createHash('sha256');
+  for (const f of readdirSync(native, { recursive: true }).map((x) => x.replaceAll('\\', '/')).filter((x) => /^(Cargo\.(toml|lock)|build\.rs|src\/.+)$/.test(x) && statSync(join(native, x)).isFile()).sort()) source.update(`${f}\0`).update(readFileSync(join(native, f)));
+  const target = join(home, `target-native-${source.digest('hex').slice(0, 16)}`);
+  const how = cadRust(native, { ...env, RUSTUP_TOOLCHAIN: env.RUSTUP_TOOLCHAIN ?? channel, CARGO_TARGET_DIR: target });
   await long('cargo', ['build', '--release', '--locked', '--manifest-path', join(native, 'Cargo.toml')], { env: how.env, log });
-  const file = join(home, 'target-native/release', `hardware-ai-studio-mcp${process.platform === 'win32' ? '.exe' : ''}`);
+  const file = join(target, 'release', `hardware-ai-studio-mcp${process.platform === 'win32' ? '.exe' : ''}`);
   if (v['ky-exe']) sign([file], readConfig(resolve(v['ky-exe'])));
   return file;
 });

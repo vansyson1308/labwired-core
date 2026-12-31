@@ -60,6 +60,13 @@ await step('cài im lặng, kèm lệnh cho plugin', () => {
   assert.match(readFileSync(join(home, 'nhat-ky-cai/bo-cai-exe.txt'), 'utf8'), /KẾT QUẢ: PASS/);
   return `${r.seconds} giây`;
 });
+// Bảng của lần dựng: THANH_PHAN, THANH_PHAN_SHA (mã của chính bảng, đưa từ nơi khác) và THANH_PHAN_GOI (gói ZIP cùng lần dựng).
+if (process.env.THANH_PHAN) await step('bản đã cài trùng từng byte với gói trong bảng thành phần', () => {
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '../phat-hanh/thanh-phan.mjs'), 'da-cai', '--bang', process.env.THANH_PHAN, '--bang-sha', process.env.THANH_PHAN_SHA, '--goi', process.env.THANH_PHAN_GOI, '--goc', home], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  return r.stdout.trim().split('\n').at(-1);
+});
+else console.log('NOT_RUN  bản đã cài trùng từng byte với gói: không được đưa bảng thành phần');
 await step('mục trong Settings, Apps và Path của riêng tài khoản', () => {
   const said = reg('query', KEY);
   for (const k of ['DisplayName', 'DisplayVersion', 'Publisher', 'UninstallString', 'QuietUninstallString']) assert.match(said, new RegExp(`${k}\\s+REG_SZ\\s+\\S`));
@@ -121,7 +128,8 @@ await step('gỡ: hết ứng dụng, lối tắt, Path như cũ; bản vẽ cò
   times.remove = r.seconds;
   // Trình gỡ của NSIS tự chép ra chỗ tạm rồi mới làm, nên tệp gốc biến mất là dấu hiệu đã xong.
   for (const until = Date.now() + 90000; Date.now() < until && (existsSync(join(home, 'go/go-cai-dat.exe')) || reg('query', KEY)); await pause(500));
-  assert.equal(reg('query', KEY), null, 'còn mục trong Settings, Apps');
+  const said = join(home, 'nhat-ky-cai/go-cai-dat.txt'); // trình gỡ dừng giữa chừng thì lý do nằm ở đây, không ở nhật ký cài
+  assert.equal(reg('query', KEY), null, `còn mục trong Settings, Apps. Trình gỡ nói: ${existsSync(said) ? readFileSync(said, 'utf8').slice(-1500) : 'chưa ghi gì'}`);
   for (const d of ['bin', 'cong-cu', 'go']) assert.ok(!existsSync(join(home, d)), `còn thư mục ${d}`);
   assert.equal(readFileSync(mine, 'utf8'), 'của tôi');
   assert.equal(userPath(), before, 'Path không trở lại như trước khi cài');

@@ -1,83 +1,84 @@
 // SPDX-License-Identifier: MIT
-// Gom bộ bàn giao CONNECT-04 vào một thư mục mới:
-//   node ban-giao.mjs --out THƯ_MỤC --bang-chung THƯ_MỤC [--tien-ich TỆP.mcpb] [--b connect-handoff-v2.zip] [--kiem-cheo CÂU]
-// Bằng chứng nằm ngoài mọi gói đã đo. THƯ_MỤC bằng chứng được chép nguyên, chỉ nhận tệp chữ, ảnh và clip.
-// Chỉ gom thứ dựng được từ commit đang đứng. Không kèm gói cài nào: gói Windows phải dựng bằng installer/dung.mjs trên Windows.
+// Gom hai phần bàn giao không có thông tin riêng vào một thư mục mới:
+//   node ban-giao.mjs --out THƯ_MỤC --bang-chung THƯ_MỤC --report report.json --tom-tat TỆP.md --clip THƯ_MỤC --tien-ich TỆP.mcpb [--b connect-handoff-v2.zip]
+//
+//   1-Xem-demo.zip      bấm đúp một tệp HTML là xem được, không cần mạng; kèm clip, ảnh, bản mô tả
+//   2-Bo-kiem-thu.zip   Thu-Windows.cmd ở ngay gốc, tài liệu, bằng chứng, bộ đọc độc lập
+//   README-FIRST.vi.md, report.json, SHA256SUMS   để rời, mở được trước khi giải nén
+//
+// Phần thứ ba, hồ sơ của chủ dự án, gom ở ngoài git. Không kèm gói cài hay tệp .exe nào. Kết quả nằm ngoài mọi gói đã đo,
+// và chỉ lấy từ report.json do cong/doc.mjs viết ra: tệp này không tự kết luận gì.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { CLIENTS, KINDS, openLink, prompt } from '../hardware-demo/web/loi-nhac.js';
-import { graph } from './installer/phu-thuoc.mjs';
+import { CLIENTS, KINDS, prompt } from '../hardware-demo/web/loi-nhac.js';
 import { zipFolder } from './installer/zip.mjs';
 import { all } from './plugins/dung.mjs';
 import { render } from './site/dung.mjs';
 
-const { values: v } = parseArgs({ options: { out: { type: 'string' }, 'bang-chung': { type: 'string' }, 'tien-ich': { type: 'string' }, b: { type: 'string' }, 'kiem-cheo': { type: 'string' } } });
-const BASE = '29cc9ba70408c34067c1c6f1c98c45b575fa8622'; // đã có trên GitHub, nhánh feature/connect-03-directory
-const BRANCH = 'feature/connect-04-directory-rc';
+const { values: v } = parseArgs({ options: Object.fromEntries(['out', 'bang-chung', 'report', 'tom-tat', 'clip', 'tien-ich', 'b'].map((k) => [k, { type: 'string' }])) });
+const BASE = 'f3dda0becd2541f7bd7792871393263e00452074';
+const BRANCH = 'feature/connect-06-launch';
 const HERE = import.meta.dirname;
-const out = resolve(v.out ?? '');
-if (!v.out || (existsSync(out) && readdirSync(out).length)) throw new Error('--out phải là thư mục mới');
+for (const k of ['out', 'bang-chung', 'report', 'tom-tat', 'clip', 'tien-ich']) if (!v[k]) throw new Error(`Thiếu --${k}`);
+const out = resolve(v.out);
+if (existsSync(out) && readdirSync(out).length) throw new Error('--out phải là thư mục mới');
 const git = (...a) => execFileSync('git', ['-C', HERE, ...a], { encoding: 'utf8' }).trim();
 if (git('status', '--porcelain')) throw new Error('Cây mã còn thay đổi chưa commit');
-const node = (file, ...a) => execFileSync(process.execPath, [join(HERE, file), ...a], { encoding: 'utf8' });
+const head = git('rev-parse', 'HEAD');
+if (git('rev-parse', BRANCH) !== head) throw new Error(`Phải đứng ở đầu ${BRANCH}`);
 const release = JSON.parse(readFileSync(join(HERE, 'release.json'), 'utf8'));
+const put = (from, to) => { mkdirSync(dirname(to), { recursive: true }); cpSync(from, to, { recursive: true }); };
+const list = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(dir, join(f.parentPath, f.name)).replaceAll('\\', '/')).sort();
+const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
 mkdirSync(out, { recursive: true });
 
-render({ out: join(out, 'trang-xem-thu'), release, kind: 'preview' });
-render({ out: join(out, 'trang-du-lieu-mau'), release, kind: 'fixture' });
-copyFileSync(join(HERE, 'site/xem-thu.mjs'), join(out, 'xem-thu.mjs'));
+// 1. Demo.
+const demo = join(out, '1-Xem-demo');
+const web = join(out, '.trang');
+render({ out: web, release, kind: 'preview', oneFile: demo });
+rmSync(web, { recursive: true, force: true });
+for (const [lang, name] of [['vi', 'Clip'], ['en', 'Clip.en']]) for (const [f, to] of [[`demo.${lang}.mp4`, 'mp4'], [`demo.${lang}.srt`, 'srt'], [`poster.${lang}.png`, 'poster.png']]) put(join(resolve(v.clip), lang, f), join(demo, `${name}.${to}`));
+put(join(HERE, 'site/anh'), join(demo, 'anh'));
+put(join(HERE, 'docs/MO-TA-DEMO.md'), join(demo, 'MO-TA-DEMO.md'));
+put(join(HERE, '../../LICENSE'), join(demo, 'LICENSE'));
 
-for (const lang of ['vi', 'en']) {
-  const dir = join(out, 'loi-nhac', lang);
-  mkdirSync(dir, { recursive: true });
-  for (const client of Object.keys(CLIENTS)) for (const kind of KINDS) {
-    const text = prompt(kind, { lang, client, release });
-    writeFileSync(join(dir, `${client}-${kind}.txt`), text ? `${text}\n` : 'Chưa có gói cài đã kiểm, nên chưa sinh lời nhắc này.\n');
-    const link = openLink(client, text);
-    if (link) writeFileSync(join(dir, `${client}-${kind}.url.txt`), `${link}\n`);
-  }
-}
-node('mcpb/dong-goi.mjs', out);
-rmSync(join(out, 'mcpb'), { recursive: true, force: true });
-// Bộ kiểm cho máy Windows: phép thử, lệnh dựng từ nguồn, đúng các commit chưa có trên GitHub, và ZIP của agent CAD.
-node('test/dong-runner.mjs', out);
+// 2. Bộ kiểm.
+execFileSync(process.execPath, [join(HERE, 'test/dong-runner.mjs'), out], { stdio: 'ignore' });
 rmSync(join(out, 'Kiem-thu-Connect.zip'));
 const kit = join(out, 'Kiem-thu-Connect');
-writeFileSync(join(kit, 'Dung-tu-nguon.cmd'), readFileSync(join(HERE, 'qa/Dung-tu-nguon.cmd'), 'utf8').replace(/\r?\n/g, '\r\n'));
-writeFileSync(join(kit, 'commit.txt'), `${git('rev-parse', 'HEAD')}\r\n`);
+writeFileSync(join(kit, 'commit.txt'), `${head}\r\n`);
 execFileSync('git', ['-C', HERE, 'bundle', 'create', join(kit, 'nguon.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
-if (v.b) copyFileSync(resolve(v.b), join(kit, 'dau-vao/connect-handoff-v2.zip'));
-await zipFolder(kit, `${kit}.zip`, { under: 'Kiem-thu-Connect' });
-rmSync(kit, { recursive: true, force: true });
-all(join(out, 'plugin'));
-cpSync(join(HERE, 'submissions'), join(out, 'submissions'), { recursive: true, filter: (f) => !f.endsWith('.mjs') });
-cpSync(join(HERE, 'docs'), join(out, 'docs'), { recursive: true });
-copyFileSync(join(HERE, 'README-FIRST.md'), join(out, 'README-FIRST.md'));
-mkdirSync(join(out, 'phat-hanh'));
-copyFileSync(join(HERE, 'phat-hanh/KY-SO.md'), join(out, 'phat-hanh/KY-SO.md'));
-copyFileSync(join(HERE, 'release.json'), join(out, 'release.json'));
-// Tiện ích đã đi qua phép thử thì đưa đúng tệp đó, không dựng lại.
-if (v['tien-ich']) copyFileSync(resolve(v['tien-ich']), join(out, 'Hardware-AI-Studio.mcpb'));
-if (v['bang-chung']) {
-  const from = resolve(v['bang-chung']);
-  for (const f of readdirSync(from, { recursive: true, withFileTypes: true }).filter((x) => x.isFile())) {
-    const at = relative(from, join(f.parentPath, f.name));
-    if (!/\.(json|md|txt|png|mp4|srt)$/.test(f.name)) throw new Error(`Bằng chứng có tệp không cho phép: ${at}`);
-    mkdirSync(join(out, 'bang-chung', dirname(at)), { recursive: true });
-    copyFileSync(join(from, at), join(out, 'bang-chung', at));
-  }
+if (v.b) put(resolve(v.b), join(kit, 'dau-vao/connect-handoff-v2.zip'));
+const doc = join(kit, 'tai-lieu');
+for (const d of ['docs', 'phat-hanh', 'msix']) put(join(HERE, d), join(doc, d));
+cpSync(join(HERE, 'submissions'), join(doc, 'submissions'), { recursive: true, filter: (f) => !f.endsWith('.mjs') });
+put(join(HERE, 'release.json'), join(doc, 'release.json'));
+put(resolve(v['tien-ich']), join(doc, 'Hardware-AI-Studio.mcpb'));
+all(join(doc, 'plugin'));
+for (const lang of ['vi', 'en']) for (const client of Object.keys(CLIENTS)) for (const kind of KINDS) {
+  const text = prompt(kind, { lang, client, release });
+  if (text) { mkdirSync(join(doc, 'loi-nhac', lang), { recursive: true }); writeFileSync(join(doc, 'loi-nhac', lang, `${client}-${kind}.txt`), `${text}\n`); }
 }
-// Adapter cho phép kiểm của agent CAD: lớp giữa và đúng những tệp nó cần, đứng riêng được.
-const REPO = resolve(HERE, '../..');
-for (const f of graph(join(HERE, 'test/lop-giua.mjs'))) { const to = join(out, 'adapter', relative(REPO, f)); mkdirSync(dirname(to), { recursive: true }); copyFileSync(f, to); }
-writeFileSync(join(out, 'adapter/adapter.json'), `${JSON.stringify({ command: 'node', args: ['<thư mục này>/apps/connect/test/lop-giua.mjs', '{cad}', '--data-dir', '{data}'], prefix: '' }, null, 2)}\n`);
-execFileSync('git', ['-C', HERE, 'bundle', 'create', join(out, 'connect-04.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
+const proof = resolve(v['bang-chung']);
+for (const f of list(proof)) {
+  if (!/\.(json|md|txt|png|mp4|srt)$/.test(f)) throw new Error(`Bằng chứng có tệp không cho phép: ${f}`);
+  put(join(proof, f), join(kit, 'bang-chung', f));
+}
 
-const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(out, join(f.parentPath, f.name)).replaceAll('\\', '/')).sort();
-const sha = (f) => createHash('sha256').update(readFileSync(join(out, f))).digest('hex');
-writeFileSync(join(out, 'BAN-GIAO.json'), `${JSON.stringify({ schema: 'hardware-studio.connect-handoff', version: 1, source: git('rev-parse', 'HEAD'), branch: BRANCH, base: BASE, lab: release.lab.sha, cad: release.cad.sha, id: release.id, channel: release.channel, status: 'RC_INTERNAL', blocked: ['SIGNING_BLOCKED', 'CLIENT_VERIFIED: NOT_RUN', 'PORTAL_VALIDATION_NOT_RUN', 'ELIGIBILITY_BLOCKED: OpenAI'], crossChecked: v['kiem-cheo'] ?? null, files: files.length }, null, 2)}\n`);
-writeFileSync(join(out, 'SHA256SUMS'), [...files, 'BAN-GIAO.json'].map((f) => `${sha(f)}  ${f}\n`).join(''));
+// Hai tệp đọc trước, giống nhau ở ngoài và trong bộ kiểm.
+const readme = readFileSync(join(HERE, 'README-FIRST.vi.md'), 'utf8').replace('@@KET-QUA@@', () => readFileSync(resolve(v['tom-tat']), 'utf8').trim()).replaceAll('@@COMMIT@@', head);
+if (/@@/.test(readme)) throw new Error('README-FIRST còn ô chưa điền');
+for (const dir of [out, kit]) { writeFileSync(join(dir, 'README-FIRST.vi.md'), readme); copyFileSync(resolve(v.report), join(dir, 'report.json')); }
+
+const none = [...list(demo), ...list(kit)].filter((f) => /\.(exe|dll|msix|pfx|pem|p12)$/i.test(f));
+if (none.length) throw new Error(`Có tệp không được giao: ${none.join(', ')}`);
+for (const [dir, name] of [[demo, '1-Xem-demo'], [kit, '2-Bo-kiem-thu']]) {
+  writeFileSync(join(dir, 'SHA256SUMS'), list(dir).filter((f) => f !== 'SHA256SUMS').map((f) => `${sha(join(dir, f))}  ${f}\n`).join(''));
+  await zipFolder(dir, join(out, `${name}.zip`), { under: name });
+  rmSync(dir, { recursive: true, force: true });
+}
+writeFileSync(join(out, 'SHA256SUMS'), list(out).filter((f) => f !== 'SHA256SUMS').map((f) => `${sha(join(out, f))}  ${f}\n`).join(''));
 console.log(out);

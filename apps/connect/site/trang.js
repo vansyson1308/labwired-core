@@ -3,6 +3,7 @@
 import { RELEASE, KIND } from './ban.js';
 import { TEXT } from './chu.js';
 import { clientName, openLink, prompt } from './loi-nhac.js';
+import { start } from './trinh-dien.js';
 
 const lang = document.documentElement.lang === 'en' ? 'en' : 'vi';
 const t = TEXT[lang];
@@ -51,6 +52,9 @@ const mb = (bytes) => `${(bytes / 1e6).toLocaleString(lang, { maximumFractionDig
 const outside = (url, text) => h('a', { href: url, rel: 'noreferrer', textContent: text });
 const file = (f) => [h('code', { textContent: f.name }), f.sha256 && [h('br'), 'SHA-256 ', h('code', { textContent: f.sha256 }), `, ${f.signature ? t.signed : t.unsigned}`], f.url && [h('br'), KIND === 'fixture' ? h('span', { textContent: f.url }) : outside(f.url, t.download)]];
 
+/** Commit chưa có trên GitHub thì chỉ dẫn tới kho. */
+const tree = (r) => (r.public === false ? r.repo : `${r.repo}/tree/${r.sha}`);
+
 function facts() {
   const { client, task, way } = at;
   const making = task === 'new';
@@ -58,7 +62,7 @@ function facts() {
   const main = exe ? RELEASE.setup : RELEASE.installer;
   const rows = [[t.facts.status, t.status[RELEASE.clients[client].status]]];
   rows.push([t.facts.need, making ? `${source ? t.needSource : t.needNew}${source && client.startsWith('codex') ? ` ${t.needSourceCodex}` : ''}` : t.needHave]);
-  if (source) rows.push([t.facts.from, [outside(`${RELEASE.lab.repo}/tree/${RELEASE.lab.sha}`, 'Mạch Lab'), ' ', h('code', { textContent: RELEASE.lab.sha }), h('br'), outside(`${RELEASE.cad.repo}/tree/${RELEASE.cad.sha}`, 'CAD3D'), ' ', h('code', { textContent: RELEASE.cad.sha })]], [t.facts.size, t.sizeSource]);
+  if (source) rows.push([t.facts.from, [outside(tree(RELEASE.lab), 'Mạch Lab'), ' ', h('code', { textContent: RELEASE.lab.sha }), h('br'), outside(tree(RELEASE.cad), 'CAD3D'), ' ', h('code', { textContent: RELEASE.cad.sha })]], [t.facts.size, t.sizeSource]);
   else if (making) rows.push(...(exe ? [[t.setupFile, file(RELEASE.setup)]] : []), [t.installerFile, file(RELEASE.installer)], [t.facts.size, main.bytes ? mb(main.bytes) : t.sizeNone], [t.facts.publisher, main.signature?.subject ?? t.publisherNone]);
   if (making && client === 'claude-chat') rows.push([t.extension, RELEASE.extension.url ? file(RELEASE.extension) : [file(RELEASE.extension), h('br'), t.extensionNone]]);
   rows.push([t.facts.version, RELEASE.id], [t.facts.permission, making ? (source ? t.permNew : t.permPackage) : task === 'check' ? t.permCheck : t.permHave], ...(making ? [[t.facts.cost, t.cost]] : []), [t.facts.client, outside(RELEASE.official[client.endsWith('cli') ? client : client.split('-')[0]].url, t.official)]);
@@ -85,7 +89,7 @@ const bodies = {
     const left = way === 'package'
       ? [get.url && KIND !== 'fixture' ? h('div', { className: 'row' }, h('a', { className: 'button primary', href: get.url, rel: 'noreferrer', textContent: `${t.download} ${get.name}` })) : h('p', { className: 'notice', textContent: t.noPackage }),
         steps(short(client, true)), ofChat(), text && more(t.helpInstall, filled('prompt', text, { copyName: t.copyPrompt }), steps(t.steps[client]))]
-      : [filled('prompt', text, { copyName: t.copyPrompt }), h('h3', { className: 'small', textContent: t.after }), steps(t.steps[client])];
+      : !text ? [h('p', { className: 'notice', textContent: t.noSource })] : [filled('prompt', text, { copyName: t.copyPrompt }), h('h3', { className: 'small', textContent: t.after }), steps(t.steps[client])];
     return [client !== 'claude-chat' && pick(t.sourcesAria, t.sources, way, (k) => { at.way = k; draw(); }, 'way'), h('div', { className: 'work' }, h('div', {}, left), facts())];
   },
   have: () => [h('div', { className: 'work' }, h('div', {}, steps(short(at.client, false)), ofChat(), at.client !== 'claude-chat' && more(t.helpConnect, filled('prompt', prompt('connect', { lang, client: at.client, release: RELEASE })), steps(t.steps[at.client]))), facts())],
@@ -100,6 +104,7 @@ const bodies = {
 function draw() {
   const { client, task } = at;
   for (const b of document.querySelectorAll('[data-client]')) b.setAttribute('aria-expanded', String(Boolean(client) && (b.dataset.client === client || (b.dataset.client === 'claude' && ['claude-code', 'claude-chat'].includes(client)))));
+  if (hostOf(client) && hostOf(client) !== shown) host(hostOf(client));
   const panel = $('panel');
   panel.hidden = !client;
   if (!client) return panel.replaceChildren();
@@ -112,16 +117,35 @@ function draw() {
   return panel.replaceChildren(h('h2', { textContent: clientName(client, lang) }), pick(t.tasksAria, t.tasks, task, (k) => go(client, k), 'task'), ...bodies[task]().filter(Boolean));
 }
 
-function lamp(button) {
-  const on = button.classList.contains('on');
-  $('lamp-on').hidden = !on;
-  $('lamp-off').hidden = on;
-  for (const b of $('levels').children) b.setAttribute('aria-pressed', String(b === button));
+/** Mỗi trợ lý là một đường riêng; chỉ hiện nút làm được thật. */
+const HOSTS = { chat: 'claude-chat', code: 'claude-code', codex: 'codex', antigravity: null };
+const hostOf = (client) => ({ 'claude-chat': 'chat', 'claude-code': 'code', 'claude-cli': 'code', codex: 'codex', 'codex-cli': 'codex' })[client];
+export const samplePrompt = (host, x = t) => `${x.hosts.start[host]}\n\n${x.hosts.prompt}\n\n${x.hosts.guard}`;
+let shown = 'chat';
+function host(id) {
+  shown = id;
+  const x = t.hosts.list[id];
+  const w = t.hosts;
+  for (const b of document.querySelectorAll('[data-host]')) b.setAttribute('aria-pressed', String(b.dataset.host === id));
+  const client = HOSTS[id];
+  const field = h('textarea', { id: 'cau-thu', readOnly: true, value: samplePrompt(id), rows: 11, spellcheck: false });
+  const get = exe ? RELEASE.setup : RELEASE.installer;
+  const row = (state, name, text) => h('li', { data: { state } }, h('b', { textContent: name }), h('span', { textContent: text }));
+  $('host').replaceChildren(h('div', { className: 'work' },
+    h('div', {}, h('h3', { textContent: x.name }),
+      h('ul', { className: 'checks wide' }, row('way', w.way, x.way), row('done', w.tried, x.tried), row('none', w.untried, x.untried), row('need', w.need, x.need), row('gone', w.remove, x.remove)),
+      x.stepsList && h('div', {}, h('h4', { textContent: w.steps }), steps(x.stepsList)),
+      h('div', { className: 'row' },
+        client && h('button', { type: 'button', className: 'primary', data: { client }, 'aria-expanded': String(at.client === client), 'aria-controls': 'panel', textContent: w.steps, onclick: () => go(client) }),
+        get.url && KIND !== 'fixture' ? h('a', { className: 'button', href: get.url, rel: 'noreferrer', textContent: w.get }) : h('button', { type: 'button', disabled: true, 'aria-describedby': 'chua-tai', textContent: w.get })),
+      !(get.url && KIND !== 'fixture') && h('p', { className: 'hint', id: 'chua-tai', textContent: w.noGet }),
+      h('p', { className: 'hint', textContent: w.confirm })),
+    h('div', {}, h('label', { htmlFor: 'cau-thu', textContent: w.ask }), h('p', { className: 'hint', textContent: w.askHint }), field, h('div', { className: 'row' }, h('button', { type: 'button', data: { copy: 'cau-thu' }, textContent: w.copy, onclick: () => copy(field) })))));
 }
 
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 for (const b of document.querySelectorAll('[data-client]')) b.onclick = () => go(b.dataset.client);
-for (const b of $('levels').children) b.onclick = () => lamp(b);
+for (const b of document.querySelectorAll('[data-host]')) b.onclick = () => host(b.dataset.host);
 $('lang').addEventListener('click', (e) => { e.currentTarget.hash = location.hash; });
 window.addEventListener('hashchange', () => {
   const before = at.client;
@@ -129,5 +153,17 @@ window.addEventListener('hashchange', () => {
   draw();
   if (at.client && at.client !== before) { $('panel').scrollIntoView({ block: 'start' }); $('panel').focus({ preventScroll: true }); }
 });
+// Không mở được ứng dụng thì trình duyệt không báo gì. Sau vài giây mà trang vẫn đang ở trước mặt thì nhắc đường sao chép.
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('a[data-open]')) return;
+  let left = false;
+  const gone = () => { left = true; };
+  window.addEventListener('blur', gone, { once: true });
+  setTimeout(() => { window.removeEventListener('blur', gone); if (!left && !document.hidden) say(t.hosts.openFailed); }, 2500);
+});
 read();
+host('chat');
 draw();
+const demo = await import('./mau.js').then((m) => m.DEMO, () => null);
+await start({ demo, t: t.demo, lang, h });
+document.documentElement.dataset.ready = '1';

@@ -1,0 +1,205 @@
+# CONNECT-05, BẢN NHÁP: chỉ chạy khi chủ dự án tự bấm. Chưa từng chạy, nên chưa có kết quả Windows nào của vòng 05.
+#
+# Dựng đúng MỘT lần bằng chính Thu-Windows.cmd mà người thử sẽ bấm, rồi mọi phép thử dùng đúng thư mục đó, nối tiếp trong
+# một job. Trước mỗi phép thử, từng tệp được so lại với bảng thành phần; mã của bảng nằm ở biến của job, không nằm cạnh bảng.
+# Không đưa gói hay tệp cài ra làm artifact, không ký, không phát hành, không đăng nhập client, không có bí mật.
+# Máy CI là Windows Server: không thay được Windows 11 desktop và không bao giờ là CLIENT_VERIFIED.
+name: connect-05
+
+on:
+  workflow_dispatch:
+    inputs:
+      duyet:
+        description: "Bốn SHA-256 đã được agent CAD duyệt, cách nhau bằng dấu cách: plugin claude, antigravity, openai, rồi .mcpb"
+        required: true
+        type: string
+      cad_kiem:
+        description: "SHA bộ kiểm v4 của agent CAD. Không phải runtime."
+        required: true
+        default: "75a2e85ac0892d656531fff26a448d14e49c9039"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connect-05-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  mot-ban:
+    name: Dựng một lần, rồi mọi phép thử trên đúng bản đó
+    runs-on: windows-2025
+    timeout-minutes: 330
+    env:
+      R11: f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4
+      MOC_03: 29cc9ba70408c34067c1c6f1c98c45b575fa8622
+      MOC_04: f3dda0becd2541f7bd7792871393263e00452074
+      DUYET: ${{ inputs.duyet }}
+      CAD_KIEM: ${{ inputs.cad_kiem }}
+    steps:
+      - name: Đầu vào phải là SHA đủ độ dài
+        run: |
+          if (@(-split $env:DUYET | Where-Object { $_ -cmatch '^[0-9a-f]{64}$' }).Count -ne 4 -or @(-split $env:DUYET).Count -ne 4) { throw 'duyet cần đúng bốn SHA-256' }
+          if ($env:CAD_KIEM -cnotmatch '^[0-9a-f]{40}$') { throw 'cad_kiem cần SHA đủ 40 ký tự' }
+          git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Phụ thuộc của phép thử, và phép thử không cần gói
+        run: |
+          npm ci --prefix apps/machlab/mcp --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE) { exit 1 }
+          npm ci --prefix apps/machlab --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE) { exit 1 }
+          node --test (Get-ChildItem apps/connect/test/*.test.mjs).FullName (Get-ChildItem apps/hardware-demo/test/*.test.mjs | Where-Object Name -in 'codex-file.test.mjs', 'ket-noi.test.mjs', 'agent-view.test.mjs', 'relay.test.mjs', 'personal.test.mjs').FullName
+          exit $LASTEXITCODE
+      - name: Bộ chạy, đúng như gói giao cho người thử
+        run: |
+          node apps/connect/test/dong-runner.mjs "$env:RUNNER_TEMP\runner"
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive "$env:RUNNER_TEMP\runner\Kiem-thu-Connect.zip" "$env:RUNNER_TEMP\bo"
+          $bo = "$env:RUNNER_TEMP\bo\Kiem-thu-Connect"
+          $sha = git rev-parse HEAD
+          git branch -f ban-thu HEAD
+          git bundle create "$bo\nguon.bundle" ban-thu "^$env:MOC_04"
+          if ($LASTEXITCODE) { exit 1 }
+          [IO.File]::WriteAllText("$bo\commit.txt", "$sha`n")
+      - name: DỰNG MỘT LẦN bằng Thu-Windows.cmd
+        run: |
+          $bo = "$env:RUNNER_TEMP\bo\Kiem-thu-Connect"
+          # Người thử bấm C một lần, rồi một phím ở cuối.
+          "C`r`n`r`n`r`n" | & "$env:SystemRoot\System32\cmd.exe" /d /c "`"$bo\Thu-Windows.cmd`""
+          if ($LASTEXITCODE) { Get-Content "$bo\Bao-loi.txt" -ErrorAction SilentlyContinue; exit 1 }
+          $noi = "$env:SystemDrive\hs-dung\$((git rev-parse HEAD).Substring(0, 8))\san-sang"
+          $vao = "$noi\dau-vao"
+          $goi = (Get-Item "$vao\*-win32-x64.zip").FullName
+          Expand-Archive $goi "$env:RUNNER_TEMP\Giải nén thử"
+          Expand-Archive -Path (Copy-Item "$vao\Hardware-AI-Studio.mcpb" "$env:RUNNER_TEMP\tien-ich.zip" -PassThru).FullName "$env:RUNNER_TEMP\tien-ich"
+          @{ VAO = $vao; PL = "$noi\plugin"; GOI = $goi; EXE = (Get-Item "$vao\*.exe").FullName; MO = (Get-ChildItem "$env:RUNNER_TEMP\Giải nén thử" -Directory).FullName; TI = "$env:RUNNER_TEMP\tien-ich"
+             BANG = "$vao\thanh-phan.json"; BANG_SHA = (Get-FileHash "$vao\thanh-phan.json").Hash.ToLower(); GOI_SHA = (Get-FileHash $goi).Hash.ToLower() }.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }
+          # Bước nào cũng gọi tệp này trước: tệp trên đĩa phải còn là tệp đã dựng.
+          'node apps/connect/phat-hanh/thanh-phan.mjs kiem --bang $env:BANG --bang-sha $env:BANG_SHA --tu $env:VAO --plugin $env:PL --exe $env:EXE; if ($LASTEXITCODE) { exit 1 }' | Set-Content "$env:RUNNER_TEMP\so.ps1" -Encoding utf8
+          Get-Content "$vao\thanh-phan.json" -Encoding utf8
+      - name: Gọi lại Thu-Windows.cmd thì dùng lại, không dựng lần hai
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          $truoc = (Get-Item $env:GOI).LastWriteTimeUtc
+          "`r`n" | & "$env:SystemRoot\System32\cmd.exe" /d /c "`"$env:RUNNER_TEMP\bo\Kiem-thu-Connect\Thu-Windows.cmd`""
+          if ($LASTEXITCODE -or (Get-Item $env:GOI).LastWriteTimeUtc -ne $truoc) { exit 1 }
+      - name: Đối chiếu gói với git, bằng bộ kiểm độc lập
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          node apps/connect/phat-hanh/kiem-phat-hanh.mjs $env:GOI --sha256 $env:GOI_SHA --tam "$env:RUNNER_TEMP\xem" --nguon . --ra "$env:RUNNER_TEMP\kiem-phat-hanh.json"
+          if ($LASTEXITCODE -notin 0, 3) { exit 1 } # 3: đúng nhưng chưa ký
+          exit 0
+      - name: Bản cũ, chỉ để thử nâng cấp
+        run: |
+          $d = "$env:RUNNER_TEMP\d"
+          git worktree add --detach "$env:RUNNER_TEMP\lab03" $env:MOC_03
+          node "$env:RUNNER_TEMP\lab03\apps\connect\installer\dung.mjs" --out "$env:RUNNER_TEMP\cu03" --cho-dung $d
+          if ($LASTEXITCODE) { exit 1 }
+          node apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\cu11" --cho-dung $d --lab $env:R11
+          if ($LASTEXITCODE) { exit 1 }
+          node apps/connect/exe/dung-exe.mjs --nhanh --goi (Get-ChildItem "$env:RUNNER_TEMP\cu11" -Directory -Filter 'Hardware-AI-Studio-*').FullName --out "$env:RUNNER_TEMP\exe-cu" --cho-dung $d
+          exit $LASTEXITCODE
+      - name: Trang tương tác lấy mức từ firmware thật, bằng Edge
+        if: ${{ !cancelled() }}
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          $env:CHROME = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          node apps/connect/test/e2e-firmware-trang.mjs $env:MO "$env:RUNNER_TEMP\ft"
+          exit $LASTEXITCODE
+      - name: Cấu hình cũ còn lộ đường dẫn, chuyển khi người dùng đồng ý
+        if: ${{ !cancelled() }}
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          $env:CHROME = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          node apps/connect/test/e2e-cau-hinh-cu.mjs $env:MO $env:TI "$env:RUNNER_TEMP\chc"
+          exit $LASTEXITCODE
+      - name: Buổi thử 10 phút, vai người và vai trợ lý do máy đóng nên kết quả là NOT_RUN
+        if: ${{ !cancelled() }}
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          node apps/connect/test/e2e-buoi-thu.mjs $env:GOI "$env:VAO\Hardware-AI-Studio.mcpb" "$env:RUNNER_TEMP\bt"
+          exit $LASTEXITCODE
+      - name: Lệnh mở cửa nối và bảng tool từng tổ hợp
+        if: ${{ !cancelled() }}
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          node apps/connect/test/e2e-launcher.mjs $env:MO "$env:RUNNER_TEMP\lc"
+          if ($LASTEXITCODE) { exit 1 }
+          node apps/connect/test/e2e-to-hop.mjs $env:MO $env:TI "$env:RUNNER_TEMP\th"
+          exit $LASTEXITCODE
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          repository: vansyson1308/cad3d
+          ref: ${{ inputs.cad_kiem }}
+          path: kiem
+          persist-credentials: false
+      - name: Lệnh claude chưa đăng nhập, và phần nối với Edge có sẵn
+        if: ${{ !cancelled() }}
+        run: |
+          npm install -g --prefix "$env:RUNNER_TEMP\cli" --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --prefix "$env:RUNNER_TEMP\pw" --ignore-scripts --no-audit --no-fund "playwright-core@1.63.0"
+          exit $LASTEXITCODE
+      - name: Bộ v4 của agent CAD, đủ tám cột cố định, trên cùng gói
+        if: ${{ !cancelled() }}
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          $node = "$env:MO\ung-dung\app\node\node.exe"
+          $claude = (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter claude.exe | Select-Object -First 1).FullName
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $pl = 'claude', 'antigravity', 'openai' | ForEach-Object { '--plugin'; "$env:PL\$_\hardware-ai-studio" }
+          $cu = 'cu03', 'cu11' | ForEach-Object { '--old-package'; (Get-ChildItem "$env:RUNNER_TEMP\$_" -Directory -Filter 'Hardware-AI-Studio-*').FullName }
+          $duyet = -split $env:DUYET | ForEach-Object { '--approve'; $_ }
+          $cot = 'claude-plugin,antigravity,codex-plugin,mcpb,codex,stdio'
+          & $node kiem/apps/cad3d-mcp/review4/review.mjs --package $env:MO --package-sha256 $env:GOI_SHA --temp $env:RUNNER_TEMP --out v4 @pl --plugin "$env:VAO\Hardware-AI-Studio.mcpb" @duyet @cu --claude $claude --playwright "$env:RUNNER_TEMP\pw" --browser msedge --only $cot
+          "Mã thoát của bộ kiểm: $LASTEXITCODE. Cổng đọc lại bằng luật riêng rồi mới kết luận."
+          & $node kiem/apps/cad3d-mcp/review4/gate.mjs --run v4 --columns "$cot,trang,v2" --package-sha256 $env:GOI_SHA --out v4/gate.json
+          exit $LASTEXITCODE
+      - name: Đóng gói MSIX thử, chưa ký, không cài
+        if: ${{ !cancelled() }}
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          $nha = "$env:RUNNER_TEMP\msix-nha"
+          $env:LOCALAPPDATA = $nha; $env:APPDATA = "$nha\r"; $env:HARDWARE_STUDIO_NO_OPEN = '1'
+          New-Item -ItemType Directory $env:APPDATA | Out-Null
+          & "$env:MO\ung-dung\app\node\node.exe" "$env:MO\bo-cai\apps\connect\installer\cai.mjs" install
+          if ($LASTEXITCODE) { exit 1 }
+          node apps/connect/msix/dong-msix.mjs --da-cai "$nha\HardwareStudioAI" --out "$env:RUNNER_TEMP\msix"
+          exit $LASTEXITCODE
+      - name: Cài .exe thật trên máy CI; bản đã cài trùng từng byte với gói; nâng cấp, quay lại, gỡ
+        if: ${{ !cancelled() }}
+        run: |
+          . "$env:RUNNER_TEMP\so.ps1"
+          $env:THANH_PHAN = $env:BANG; $env:THANH_PHAN_SHA = $env:BANG_SHA; $env:THANH_PHAN_GOI = $env:GOI
+          node apps/connect/test/e2e-exe.mjs $env:EXE "$env:RUNNER_TEMP\thu-exe" (Get-Item "$env:RUNNER_TEMP\exe-cu\*.exe").FullName | Tee-Object "$env:RUNNER_TEMP\cai-exe.txt"
+          exit $LASTEXITCODE
+      - name: Sau mọi phép thử, bản dựng vẫn nguyên từng byte
+        if: ${{ !cancelled() }}
+        run: . "$env:RUNNER_TEMP\so.ps1"
+      - name: Gom kết quả, không có ứng dụng
+        if: always()
+        run: |
+          New-Item -ItemType Directory kq | Out-Null
+          Copy-Item "$env:VAO\thanh-phan.json", "$env:VAO\ban.json", "$env:VAO\chuan-bi.json", "$env:RUNNER_TEMP\kiem-phat-hanh.json", "$env:RUNNER_TEMP\lc\bang.json", "$env:RUNNER_TEMP\th\BANG-TOOL.md", "$env:RUNNER_TEMP\thu-exe\thoi-gian.json", "$env:RUNNER_TEMP\cai-exe.txt", "$env:RUNNER_TEMP\msix\ket-qua-msix.json" kq -ErrorAction SilentlyContinue
+          if (Test-Path v4) { Copy-Item v4 kq\v4 -Recurse }
+          Get-ChildItem kq -Recurse -File | Where-Object Extension -notin '.json', '.txt', '.md' | Remove-Item
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: connect-05-ket-qua
+          path: kq
+          retention-days: 30
