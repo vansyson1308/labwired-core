@@ -2,7 +2,7 @@
 // Thử ba cảnh của trang demo, trên bản có máy chủ và trên tệp HTML mở thẳng từ ổ đĩa: node e2e-demo.mjs THƯ_MỤC_RA.
 // Số kỳ vọng viết tay từ yêu cầu và phép tính tay, không đọc từ mã của trang.
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -25,14 +25,21 @@ const file = (f) => pathToFileURL(join(alone, f)).href;
 const browser = await launch();
 report.browser = browser.version();
 
-const open = async (url, { init, route, viewport = { width: 1440, height: 900 }, ...options } = {}) => {
+// Tổng kiểm chạy phép này song song với các phép mở ứng dụng, và trên Windows CI có lần hệ điều hành không cấp nổi một kết nối
+// (net::ERR_NO_BUFFER_SPACE): yêu cầu chưa tới máy chủ của trang. Đường mạng thật được đo ở lượt đầu và ở e2e-trang.mjs.
+// Các ca còn lại đo trang, nên nhận đúng những tệp đó thẳng từ ổ đĩa.
+const fromDisk = (r) => { const { pathname } = new URL(r.request().url()); const f = join(out, 'trang', pathname.endsWith('/') ? `${pathname}index.html` : pathname); return existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404 }); };
+const lost = [];
+const open = async (url, { init, route, wire = false, viewport = { width: 1440, height: 900 }, ...options } = {}) => {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce', ...options });
+  if (!wire) await context.route(`${new URL(site.url).origin}/**`, fromDisk);
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   page.errors = []; page.asked = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text()));
   page.on('request', (r) => /^(data|blob):/.test(r.url()) || page.asked.push(r.url()));
+  page.on('requestfailed', (r) => lost.push(`${new URL(r.url()).pathname.split('/').at(-1)} ${r.failure()?.errorText}`));
   if (init) await page.addInitScript(init);
   if (route) await page.route('**/mau.js', route);
   await page.goto(url);
@@ -56,7 +63,7 @@ const label = (page) => page.locator('#frame-label').innerText();
 try {
   for (const [where, url] of [['máy chủ', site.url], ['tệp mở từ ổ đĩa, không mạng', file('Xem-demo.html')]]) {
     const local = url.startsWith('file:');
-    const page = await open(url, { offline: local });
+    const page = await open(url, { offline: local, wire: true });
     // Cảnh 1.
     const seen = [];
     for (let i = 1; i <= 5; i += 1) { await page.locator('#keo').fill(String(i)); seen.push([await label(page), (await pixels(page, 'mo-phong-stage')).glow > 20]); }
@@ -215,7 +222,7 @@ try {
   }
   step('360, 768 và 1440 điểm, hai ngôn ngữ, không tràn');
   report.status = 'passed';
-} catch (error) { console.log('HỎNG ', error); report.error = String(error.message); process.exitCode = 1; } finally {
+} catch (error) { console.log('HỎNG ', error, 'Yêu cầu không tới nơi:', lost); report.error = String(error.message); process.exitCode = 1; } finally {
   await browser.close();
   await site.close();
   rmSync(resolve(alone, '..'), { recursive: true, force: true });
