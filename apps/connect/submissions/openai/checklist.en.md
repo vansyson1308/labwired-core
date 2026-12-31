@@ -13,6 +13,7 @@ Sources: [desktop-only plugins](https://developers.openai.com/plugins/deploy/des
 | Server **and its dependencies** in the package | **Not met by design**, see below |
 | One MCP server per plugin | Met |
 | No hooks | Met |
+| Every tool states `readOnlyHint`, `destructiveHint` and `openWorldHint` as true or false (guideline 6.3) | **Partly.** 25 of 39 state all three. 14 read-only tools leave out `destructiveHint`: 13 in the CAD server and the status tool. To add before any submission; the CAD side owns 13 of them |
 | Exactly five positive and three negative cases | Ready, `shared/test-cases.json` |
 | Recording, website, support, privacy and terms at HTTPS addresses | **Missing**, owner |
 | Display name and short description at most 30 characters | Met |

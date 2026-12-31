@@ -41,7 +41,7 @@ git fetch connect-05.bundle feature/connect-05-owner-rc
 git worktree add --detach ../connect-05 FETCH_HEAD
 cd ../connect-05
 node apps/connect/phat-hanh/ban-qa.mjs --out RA
-node apps/connect/test/tong-kiem.mjs
+node apps/connect/tong-kiem/tong-kiem.mjs
 ```
 
 `ban-qa.mjs` dựng một lần và luôn ghi UNSIGNED. ZIP mang giờ dựng nên mã của nó đổi mỗi lần; `.mcpb` và ba plugin thì phải ra đúng mã trong `SHA256SUMS`. So một bản dựng với bảng: `node apps/connect/phat-hanh/thanh-phan.mjs kiem`.
