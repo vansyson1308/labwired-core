@@ -3,16 +3,18 @@
 // nâng lên commit đang thử, đổi client, đổi phạm vi, quay lại, và đi tới lần nữa. Mọi thứ nằm
 // trong một hồ sơ người dùng tạm; không đụng bản cài, kho hay cấu hình nào của máy đang chạy.
 //
-//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2|8]
+//   node nang-cap.mjs REPO THƯ_MỤC_RA THƯ_MỤC_CÓ_LỆNH_CLAUDE [7.1|7.2|8|9]
 //
 // Client đầu là Claude Desktop, sau đó thêm Claude Code. Không đăng nhập, không gọi AI. Trang
 // duyệt của CAD3D do phép thử bấm thay người. Cần playwright-core, xem harness.mjs.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
+import { R1, joints, shape } from './co-cau.mjs';
 import { angle, stand } from './mo-hinh.mjs';
+import { pack as travel, withMotion } from './noi-cad.mjs';
 import { profile, sha256, windows } from './profile.mjs';
 
 /** Các cặp đã bàn giao cho chủ dự án. `trace` là plate-studio của cặp đó có đối chiếu được trace không. */
@@ -20,6 +22,7 @@ const PAIRS = {
   7.1: { lab: '41f516f940a881a39a83770f684300ede842a3b5', cad: '722e364c94152e11e545f2a4bf0257655f45578c', trace: false },
   7.2: { lab: '038826f247bd25e55fc877fb0a5c1f9a2433d9e1', cad: 'bb2e5b8cb6cc6799dff623092983e37ce004f59f', trace: true },
   8: { lab: 'f6e00575c08fbc3f93c141d07b7d2fcf5de717ee', cad: '1ee641896dc4c731adff2a60ca924a8215c6e637', trace: true, model: true },
+  9: { lab: 'ebd8803df77f19732e8b12c89035b798795f3c97', cad: '7627a2774b43c6f652308255710e2e666381e238', trace: true, model: true, motion: true },
 };
 const HOLES = { 'plate.width': 140, 'plate.height': 90, 'plate.thickness': 6, 'a.diameter': 6, 'a.pitchX': 100, 'a.pitchY': 60, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 4, 'b.pitchX': 64, 'b.pitchY': 36, 'b.centerX': 5, 'b.centerY': 3 };
 
@@ -51,14 +54,17 @@ async function until(what, check) {
   for (const end = Date.now() + 20000; Date.now() < end; await new Promise((r) => { setTimeout(r, 150); })) { const v = await check(); if (v) return v; }
   throw new Error(`Hết giờ chờ: ${what}`);
 }
+/** Từ vòng 10, lời duyệt đi kèm nguồn số và giả định. Bản nháp duyệt trước đó được hỏi lại; mốc đã lưu thì không. */
+const CU = 'duyệt trước khi có nguồn số';
 /** Bảng mốc và hồ sơ của các dự án, đọc qua MCP. */
 const table = (ids) => store(async (s) => {
   const rows = {};
-  for (const id of ids) { const o = await s.call('cad_open', { project: id }); rows[id] = { version: o.version, contentHash: o.contentHash, approval: o.approval?.state, revisions: o.revisions.map((r) => [r.id, r.contentHash, r.approval?.state]), exports: o.exports.map((e) => [e.revision, e.packageSha256]) }; }
+  for (const id of ids) { const o = await s.call('cad_open', { project: id }); rows[id] = { version: o.version, contentHash: o.contentHash, approval: o.approval?.reason === 'sourcesUnseen' ? CU : o.approval?.state, revisions: o.revisions.map((r) => [r.id, r.contentHash, r.approval?.state]), exports: o.exports.map((e) => [e.revision, e.packageSha256]) }; }
   return rows;
 });
 const timed = async (name, ...args) => { const r = await expect(...args); report.times[name] = r.ms; return r; };
 
+let browser;
 try {
   execFileSync('git', ['clone', '-q', '-c', 'core.longpaths=true', from, code]);
   const now = git('rev-parse', 'HEAD');
@@ -82,7 +88,7 @@ try {
   const png = readFileSync(join(a.root, 'Ban-ve-mau/HS-06.png'));
   const { drawing } = await app('/api/drawing', png);
   const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright-core');
-  const browser = await chromium.launch(windows ? { channel: 'msedge' } : { executablePath: '/opt/pw-browsers/chromium' });
+  browser = await chromium.launch(windows ? { channel: 'msedge' } : { executablePath: '/opt/pw-browsers/chromium' });
   // Ứng dụng chỉ đọc lại kho khi có trang đang mở, nên mở trang như người dùng.
   await (await browser.newPage()).goto(`http://127.0.0.1:${lock().port}/`);
   const approve = async (id) => {
@@ -99,7 +105,7 @@ try {
   const approveModel = async (id) => {
     const page = await browser.newPage();
     await page.goto(`${(await app()).workshop.url}model.html#project=${id}&approve=draft`);
-    await page.locator('#approve:enabled').waitFor({ timeout: 30000 });
+    await page.locator('#approve:enabled').waitFor({ timeout: 120000 }); // có khớp thì CAD3D quét cả hành trình trước
     await page.click('#approve');
     await page.locator('#approval-state[data-state="approved"]').waitFor({ timeout: 30000 });
     await page.close();
@@ -139,10 +145,16 @@ try {
     await approveModel(model);
     await save(model, 'Bảy ống');
     await pack(model, 'R2');
-    return { plate, digit, light, model, five: five.sha256, trace: kept.trace, flap: flap.sha256, shell: shell.sha256 };
+    const old = { plate, digit, light, model, five: five.sha256, trace: kept.trace, flap: flap.sha256, shell: shell.sha256 };
+    if (!OLD.motion) return old;
+    // Cặp vòng 9 đã có khớp: một cơ cấu có mốc đã duyệt và hồ sơ hành trình.
+    const mover = (await s.call('cad_create_model', { name: 'Hai con trượt của Ân', model: withMotion(shape(R1), joints(R1)) })).project;
+    await approveModel(mover);
+    await save(mover, 'Mốc đầu');
+    const { contentHash } = await s.call('cad_open', { project: mover });
+    return { ...old, mover, trip: (await travel(s, { project: mover, contentHash }, { revision: 'R1', steps: [0, 37.5] })).sha256 };
   });
-  await browser.close();
-  const ids = [made.plate, made.digit, made.light, ...(made.model ? [made.model] : [])];
+  const ids = [made.plate, made.digit, made.light, ...(made.model ? [made.model] : []), ...(made.mover ? [made.mover] : [])];
   await until('ảnh được gắn với dự án', async () => (await app()).workshop.drawings.find((d) => d.id === drawing)?.project === made.plate);
   const rows = await table(ids);
   assert.deepEqual(rows[made.plate].revisions.map(([r, , approval]) => [r, approval]), [['R1', 'approved'], ['R2', 'approved']]);
@@ -151,7 +163,7 @@ try {
   const original = Object.entries(files).find(([p, sha]) => p.includes('/segment-traces/') && sha === signal.sha256);
   assert.ok(original, 'Kho cũ không giữ trace đúng từng byte');
   report.before = { rows, files };
-  step(`Kho của cặp cũ có dữ liệu thật: ảnh gắn dự án, HS-06 R1 và R2, chữ số có trace, vỏ đèn${made.model ? ', cụm tham số R1 và R2, sáu hồ sơ' : ', bốn hồ sơ'}`, `${Object.keys(files).length} tệp`);
+  step(`Kho của cặp cũ có dữ liệu thật: ảnh gắn dự án, HS-06 R1 và R2, chữ số có trace, vỏ đèn${made.model ? `, cụm tham số R1 và R2${made.mover ? ', cơ cấu có khớp, bảy' : ', sáu'} hồ sơ` : ', bốn hồ sơ'}`, `${Object.keys(files).length} tệp`);
 
   // 3. Nâng cấp: chỉ đổi commit rồi chạy Setup.
   git('checkout', '-q', '--detach', now);
@@ -167,10 +179,15 @@ try {
   });
   const b = state().current;
   assert.deepEqual([b.lab, b.cad, state().previous.id], [now, cadNow, a.id]);
-  const same = async (what) => {
+  // Chỉ bản nháp có tham số mới có thể bị hỏi lại, và chỉ vì đúng lý do đó. Bản cũ thì phải y nguyên.
+  const modelled = [made.model, made.mover].filter(Boolean);
+  const asksAgain = (await table(modelled))[modelled[0]]?.approval === CU;
+  const after = Object.fromEntries(Object.entries(rows).map(([id, r]) => [id, asksAgain && modelled.includes(id) ? { ...r, approval: CU } : r]));
+  report.asksAgain = asksAgain;
+  const same = async (what, want = after) => {
     const have = design(kho);
     for (const [p, sha] of Object.entries(files)) assert.equal(have[p], sha, `${what}: ${p} đã đổi hoặc mất`);
-    assert.deepEqual(await table(ids), rows, what);
+    assert.deepEqual(await table(ids), want, what);
     const shop = (await app()).workshop;
     assert.equal(shop.drawings.find((d) => d.id === drawing)?.project, made.plate, `${what}: mất liên kết ảnh`);
     assert.equal(sha256(readFileSync(shop.drawings.find((d) => d.id === drawing).path)), sha256(png));
@@ -200,7 +217,14 @@ try {
     const r = await until('kết quả kiểm', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
     checks[`${r.kind} ${revision}`] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
   }
-  assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null], ...(made.model && { 'parametric R1': [true, 'still', null] }) });
+  if (made.mover) {
+    // Hồ sơ hành trình không nằm trong danh sách xuất của dự án, nên kiểm bằng cách đưa tệp vào.
+    const zip = Object.keys(files).find((p) => files[p] === made.trip);
+    const { package: sha } = await app('/api/package', readFileSync(join(kho, zip)));
+    const r = await until('kết quả kiểm hồ sơ hành trình', async () => (await app()).workshop.evidence.list.find((x) => x.packageSha256 === sha));
+    checks[`${r.kind} R1`] = [r.geometryVerified, r.traceStatus, r.trace?.sha256 ?? null];
+  }
+  assert.deepEqual(checks, { 'plate R1': [true, 'plate', null], 'plate R2': [true, 'plate', null], 'digit R1': [true, 'match', signal.sha256], 'lightdock R1': [true, 'unsupported', null], ...(made.model && { 'parametric R1': [true, 'still', null] }), ...(made.mover && { 'motion R1': [true, 'moving', null] }) });
   await same('Sau khi kiểm hồ sơ');
   report.checks = checks;
   step('Hồ sơ xuất từ bản cũ, kiểm bằng bản mới: tấm và đèn đạt hình học, chữ số khớp trace gốc, đèn ghi chưa hỗ trợ trace');
@@ -264,7 +288,7 @@ try {
   assert.deepEqual(design(snapshot), files, 'Bản sao lưu lúc nâng cấp không đúng từng byte');
   const wentBack = await timed('rollback', 0, 'Rollback', { who: null });
   assert.deepEqual([state().current.id, state().previous.id], [a.id, b.id]);
-  await same('Sau khi quay lại');
+  await same('Sau khi quay lại', rows);
   assert.ok(!existsSync(join(kho, 'v1/cad/projects', `${later.project}.json`)), 'Bản cũ đang mở kho mà bản mới đã ghi');
   const listed = await store((s) => s.call('cad_list_projects'));
   for (const gone of [later, model]) assert.ok(!gone || !listed.projects.some((p) => p.project === gone.project), 'Bản cũ thấy dự án của bản mới');
@@ -288,6 +312,33 @@ try {
   untouched();
   sameMachine();
   step(`Rollback lần nữa: về bản mới với đúng kho của nó, dự án làm sau còn nguyên${model ? ', kể cả mô hình tham số' : ''}`, `${report.times.forward} ms`);
-  cpSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));
+
+  // 9. Duyệt lại bằng bản mới: tệp dự án sang dạng mới, tệp dạng cũ được giữ nguyên từng byte trước khi ghi.
+  if (asksAgain) {
+    const id = made.mover ?? made.model;
+    const name = Object.keys(files).find((p) => p.endsWith(`/models/${id}.json`) && !p.includes('/backup/'));
+    await (await browser.newPage()).goto(`http://127.0.0.1:${lock().port}/`);
+    await approveModel(id);
+    const now2 = (await table([id]))[id];
+    assert.deepEqual([now2.approval, now2.contentHash, now2.revisions], ['approved', rows[id].contentHash, rows[id].revisions]);
+    const have = design(kho);
+    assert.notEqual(have[name], files[name]);
+    const keptAt = Object.keys(have).find((p) => p.includes('/backup/models/') && p.includes(id));
+    assert.equal(have[keptAt], files[name], 'Tệp dạng cũ không được giữ nguyên trước khi ghi dạng mới');
+    log(`      đã duyệt lại; tệp dạng cũ nằm ở ${keptAt}`);
+    // Phục hồi trên một bản chép: tệp cũ đặt về chỗ cũ là đúng tệp mà cặp cũ đã ghi. Chép từng tệp thiết kế:
+    // tệp khóa của bàn làm việc đang mở thì Windows không cho đọc, và cpSync đệ quy không đáng tin với đường dẫn có dấu.
+    const copy = join(out, 'phuc-hoi');
+    for (const p of Object.keys(have)) { mkdirSync(dirname(join(copy, p)), { recursive: true }); copyFileSync(join(kho, p), join(copy, p)); }
+    copyFileSync(join(copy, keptAt), join(copy, name));
+    assert.equal(design(copy)[name], files[name]);
+    for (const [p, sha] of Object.entries(files)) assert.equal(design(copy)[p], sha, `phục hồi: ${p}`);
+    step('Duyệt lại một dự án cũ: tệp dạng cũ được giữ nguyên trong kho trước lần ghi đầu; chép về chỗ cũ trên một bản sao thì đủ từng byte', keptAt);
+  }
+  await browser.close();
+  copyFileSync(desktop.configFile, join(out, 'cau-hinh-desktop.json.txt'));
   finish();
-} catch (error) { finish(error); }
+} catch (error) {
+  finish(error);
+  await browser?.close(); // trình duyệt còn mở thì tiến trình không thoát, và lỗi chỉ hiện ra lúc hết giờ
+}

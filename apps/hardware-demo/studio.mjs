@@ -18,7 +18,7 @@ const LIGHT_PRESETS = [{ onBelow: 50, offAtOrAbove: 50 }, { onBelow: 40, offAtOr
 const MAX_FILE = 64 * 1024;
 const PAGE = /^http:\/\/127\.0\.0\.1:(\d{1,5})\/(digit|dock)\.html#project=[\w-]+&trace=[\w-]+&sample=\d+$/;
 const TOOLS = {
-  lab: ['lab_list_presets', 'lab_export_trace', 'lab_verify_trace', 'lab_export_segment_trace', 'lab_verify_segment_trace'],
+  lab: ['lab_list_presets', 'lab_export_trace', 'lab_verify_trace', 'lab_export_segment_trace', 'lab_verify_segment_trace', 'lab_run_axis', 'lab_read_axis_run'],
   cad: ['cad_capabilities', 'cad_open', 'cad_create_digit', 'cad_import_segment_trace', 'cad_digit_frame', 'cad_create_lightdock', 'cad_import_light_trace', 'cad_light_frame'],
 };
 /** Công cụ mà kho thiết kế và client ngoài cần, cho cả hai máy chủ. */

@@ -14,7 +14,7 @@ const APP = resolve(import.meta.dirname, '../..');
 const SAMPLES = [80, 49, 51, 48, 52, 20, 51, 49, 52, 48, 80];
 const WIDE = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0];
 const FLICKER = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0];
-const TOOLS = ['lab_capabilities', 'lab_compare_light', 'lab_export_segment_trace', 'lab_export_trace', 'lab_list_presets', 'lab_run_digit', 'lab_run_light', 'lab_verify_segment_trace', 'lab_verify_trace'];
+const TOOLS = ['lab_capabilities', 'lab_compare_light', 'lab_export_segment_trace', 'lab_export_trace', 'lab_list_presets', 'lab_read_axis_run', 'lab_report_axis_run', 'lab_run_axis', 'lab_run_digit', 'lab_run_light', 'lab_verify_axis_run', 'lab_verify_segment_trace', 'lab_verify_trace'];
 const sha = (x) => createHash('sha256').update(x).digest('hex');
 
 describe('máy chủ thật, client viết tay', () => {
@@ -55,10 +55,43 @@ describe('máy chủ thật, client viết tay', () => {
     }
   });
 
+  test('trục mô phỏng: chạy, đọc từng trang, đối chiếu mã; lỗi mất bước không lộ ra trong lệnh', async () => {
+    const config = { stepsPerTurn: 800, speedDegPerS: 720, program: [{ do: 'home' }, { do: 'turn', degrees: 90 }] };
+    const good = await ok('lab_run_axis', config);
+    assert.deepEqual([good.results.map((r) => r.outcome), good.final.homed, good.final.modelDegMod360, good.audit.lostSteps, good.physicallyMeasured], [['homed', 'done'], true, 90, 0, false]);
+    assert.ok(good.rows.length <= 26 && good.counts.steps === 400);
+    const bad = await ok('lab_run_axis', { ...config, fault: { kind: 'lost_steps', afterPulse: 50, count: 1 } });
+    assert.deepEqual([bad.commandSha256, bad.final.modelDegMod360, bad.audit.controller.noticed], [good.commandSha256, 89.55, false]);
+    assert.notEqual(bad.run, good.run);
+    const all = [];
+    for (let offset = 0; offset !== null;) { const page = await ok('lab_read_axis_run', { run: good.run, what: 'steps', offset, limit: 150 }); all.push(...page.rows); offset = page.next; }
+    assert.equal(all.length, 400);
+    const angles = await ok('lab_read_axis_run', { run: good.run, what: 'angles', every: 50, limit: 400 });
+    assert.deepEqual(angles.rows.flat(), [0, 22.5, 45, 67.5, 90], 'kể cả chỗ trục đứng trước lượt quay');
+    // Báo cáo: gửi tư thế làm hai lần thì cộng dồn; chưa đủ thì nói thiếu; thiếu bằng chứng cơ khí thì không đạt.
+    const need = (await ok('lab_read_axis_run', { run: bad.run, what: 'angles', limit: 400 })).rows.flat();
+    const poses = need.map((d) => [d, 12 * Math.cos((d * Math.PI) / 180), 0, 0]);
+    const mechanism = { contentHash: 'c'.repeat(64) };
+    const half = await ok('lab_report_axis_run', { run: bad.run, mechanism, poses: poses.slice(0, 100) });
+    assert.deepEqual([half.layers.stepLoss.state, half.angles, half.missing.length], ['INCONCLUSIVE', { asked: need.length, missing: need.length - 100 }, 10]);
+    const full = await ok('lab_report_axis_run', { run: bad.run, mechanism, poses: poses.slice(100) });
+    assert.ok(Math.abs(full.layers.stepLoss.worst.mm - 0.09425) < 5e-6);
+    assert.deepEqual([full.layers.stepLoss.state, full.layers.mechanical.state, full.overall, full.angles.missing, full.trace, full.integration], ['PASS', 'BLOCKED', 'BLOCKED', 0, null, null]);
+    assert.equal((await ok('lab_report_axis_run', { run: bad.run, mechanism: { contentHash: 'd'.repeat(64) } })).angles.missing, need.length, 'tư thế của cơ cấu khác không được dùng lẫn');
+    const named = await ok('lab_report_axis_run', { run: bad.run, mechanism: { ...mechanism, targetSha256: 'e'.repeat(64), proofSha256: 'f'.repeat(64), packageSha256: '1'.repeat(64), revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: '2'.repeat(64) } });
+    assert.deepEqual([named.trace.schema, named.integration.schema, named.integration.overall, named.integration.traces[0].sha256], ['hsa.drive-trace/v1', 'hsa.path-integration/v1', 'BLOCKED', named.trace.sha256]);
+    await refused('lab_report_axis_run', { run: bad.run, mechanism, target: { schema: 'hsa.path-target/v2' } }, /bad-target/);
+    assert.equal((await ok('lab_verify_axis_run', { ...config, run: good.run })).status, 'match');
+    assert.equal((await ok('lab_verify_axis_run', { ...config, speedDegPerS: 700, run: good.run })).status, 'mismatch');
+    await refused('lab_read_axis_run', { run: 'a'.repeat(64), what: 'steps' }, /run-gone/);
+    await refused('lab_run_axis', { ...config, program: [{ do: 'turn', degrees: 0.1 }] }, /bad-config/);
+    await refused('lab_run_axis', { ...config, port: 'COM3' }, /port/);
+  });
+
   test('khả năng và danh sách cấu hình', async () => {
     const caps = await ok('lab_capabilities');
     assert.deepEqual(caps.tools.toSorted(), TOOLS);
-    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }, { schema: 'hsa.segment-trace', version: 1, produces: true }]);
+    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }, { schema: 'hsa.segment-trace', version: 1, produces: true }, { schema: 'machlab.axis-run', version: 1, produces: true }, { schema: 'hsa.drive-trace/v1', version: 1, produces: true }, { schema: 'hsa.path-target/v1', version: 1, produces: false }, { schema: 'hsa.path-integration/v1', version: 1, produces: true }]);
     assert.deepEqual([caps.digit.order, caps.digit.pins, caps.digit.activeHigh, caps.digit.maxDigits], ['abcdefg', ['PD2', 'PD3', 'PD4', 'PD5', 'PD6', 'PD7', 'PB0'], true, 24]);
     assert.match(caps.digit.status, /Thử nghiệm.*không phải bo thật/);
     assert.equal(caps.digit.elfSha256, sha(readFileSync(join(APP, 'morph-one/firmware/prebuilt/chu-so.elf'))));
@@ -187,7 +220,7 @@ test('thiếu engine: thoát với lỗi rõ ở stderr, không in gì ra stdout
   const dir = mkdtempSync(join(tmpdir(), 'mcp-thieu-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const app = join(dir, 'apps/machlab');
-  for (const part of ['src', 'tools', 'firmware', 'morph-one', 'package.json', 'mcp']) cpSync(join(APP, part), join(app, part), { recursive: true });
+  for (const part of ['src', 'tools', 'firmware', 'morph-one', 'truc', 'package.json', 'mcp']) cpSync(join(APP, part), join(app, part), { recursive: true });
   // Worker nhập engine/ khi chạy, còn máy chủ phải dừng trước đó.
   const c = new RawClient(process.execPath, [join(app, 'mcp/server.mjs')]);
   assert.equal((await c.exited).code, 1);

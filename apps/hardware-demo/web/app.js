@@ -5,6 +5,7 @@ import * as demo from './demo.js';
 import * as design from './design.js';
 import * as parametric from './parametric.js';
 import * as motion from './motion.js';
+import * as drive from './drive.js';
 import * as connect from './connect.js';
 import * as evidence from './evidence.js';
 import * as diagnose from './diagnose.js';
@@ -19,7 +20,7 @@ let online = false;
 /** Địa chỉ màn: #/du-an/p-… . Tải lại trang hay mở lại ứng dụng vẫn về đúng dự án. */
 function place() {
   const [, view = '', id = ''] = location.hash.split('/');
-  return { '': ['home'], 'ban-ve': [id ? 'drawing' : 'design', id], 'du-an': [id ? 'project' : 'projects', id], 'tham-so': [id ? 'parametric' : 'parametrics', id], 'chuyen-dong': ['motion', id], 'ket-noi': ['connect'], 'kiem-ho-so': ['examine', id], 'ban-dang-chay': ['running'], 'chu-so': ['demo', 'digit'], den: ['demo', 'light'] }[view] ?? ['home'];
+  return { '': ['home'], 'ban-ve': [id ? 'drawing' : 'design', id], 'du-an': [id ? 'project' : 'projects', id], 'tham-so': [id ? 'parametric' : 'parametrics', id], 'chuyen-dong': ['motion', id], truc: ['drive', id], 'ket-noi': ['connect'], 'kiem-ho-so': ['examine', id], 'ban-dang-chay': ['running'], 'chu-so': ['demo', 'digit'], den: ['demo', 'light'] }[view] ?? ['home'];
 }
 
 function parts() {
@@ -51,6 +52,7 @@ function draw() {
   design.show(state, view, id);
   parametric.show(state, view, id);
   motion.show(state, view, id);
+  drive.show(state, view, id);
   connect.show(state, view);
   evidence.show(state, view, id);
   diagnose.show(state, view);
