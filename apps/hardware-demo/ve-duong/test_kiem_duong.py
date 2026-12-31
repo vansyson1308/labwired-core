@@ -84,6 +84,8 @@ class ThuKiemDuong(unittest.TestCase):
             tep = kd.mo(self.goi)
             p = json.loads(tep["path-proof.json"])
             p["status"] = st
+            for tang in p["layers"].values():  # khớp với nhau: chỉ sửa một chỗ thì đã bị bắt vì tự nói ngược
+                tang["status"] = st
             tep["path-proof.json"] = json.dumps(p).encode()
             kd.bam_lai(tep)
             z = kd.dong(tep)
