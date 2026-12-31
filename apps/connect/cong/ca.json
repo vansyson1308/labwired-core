@@ -785,8 +785,8 @@
   }
  },
  "v6": {
-  "testSha": "c7ca61effade59cb96941616792a227fe9e5a97d",
-  "runner": "47b4edc1df1de4aefc8f85993d2af7442c57de65d747418db28fba9e48b642d6",
+  "testSha": "989da5c7ecfa315dd64072b21c6d205067d14937",
+  "runner": "ec7eac3231023a86c68945ec450cc2f7619d1f62e28be455e284fe3ab8d29434",
   "columns": {
    "direct": {
     "required": [
@@ -925,6 +925,11 @@
   "sha256": "0c7151ebc7c0266b1f28aa9e6365644f31012f6e22141484264cf86ac72e4179"
  },
  "replaces": {
+  "from": {
+   "commit": "989da5c7ecfa315dd64072b21c6d205067d14937",
+   "path": "apps/cad3d-mcp/proof6/replaced.json",
+   "sha256": "6129307f359a9d7b6aca538a92d3f6863f28f9dae206bd724a7e3c0f91ceb415"
+  },
   "suite": "v4",
   "columns": [
    "claude-plugin",

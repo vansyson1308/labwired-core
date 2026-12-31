@@ -147,6 +147,9 @@ test('ca.json đúng bằng bảng ở kho CAD, khi máy có clone', { skip: !pr
   const verdict = raw(CASES.verdict.commit, CASES.verdict.path);
   assert.equal(createHash('sha256').update(verdict).digest('hex'), CASES.verdict.sha256);
   assert.deepEqual(approved(JSON.parse(readFileSync(new URL('../phat-hanh/can-duyet.json', import.meta.url), 'utf8')), JSON.parse(verdict), null).no, []);
+  const swap = raw(CASES.replaces.from.commit, CASES.replaces.from.path);
+  assert.equal(createHash('sha256').update(swap).digest('hex'), CASES.replaces.from.sha256);
+  assert.deepEqual(Object.fromEntries(JSON.parse(swap).rows.map((r) => [r.from, r.to])), CASES.replaces.ids);
   const [four, five] = [at(CASES.v4.testSha, 'review4/profiles.json'), at(CASES.v5.testSha, 'review5/profiles.json')];
   for (const [k, c] of Object.entries(four.columns)) assert.deepEqual(CASES.v4.columns[k].required, c.required);
   assert.deepEqual([CASES.v4.columns.trang.required, CASES.v4.columns.v2.required, CASES.v4.runner], [four.page, four.v2.required, five.v4.runner]);
@@ -166,4 +169,10 @@ test('bảng thành phần sai mã thì không đọc tiếp', () => {
   assert.equal(run(hex('0')).status, 1);
   assert.equal(run('abc').status, 2);
   assert.notEqual(run(createHash('sha256').update(readFileSync(file)).digest('hex')).status, 2);
+});
+
+test('bộ đọc của bên CAD không nhận kết quả không có lượt CI, và không đọc báo cáo cũ', () => {
+  const run = (...a) => spawnSync(process.execPath, [new URL('../cong/doc-b.mjs', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'), '--kq', good, '--bang', 'x', '--bang-sha', hex('0'), '--kiem6', 'x', ...a], { encoding: 'utf8' });
+  const url = 'https://github.com/a/b/actions/runs/1';
+  assert.deepEqual([run('--ra', join(base, 'moi')).status, run('--ra', base, '--ci', url).status, run('--ra', join(base, 'moi'), '--ci', 'tại máy').status], [2, 2, 2]);
 });
