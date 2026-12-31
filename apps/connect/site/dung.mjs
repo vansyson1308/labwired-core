@@ -20,13 +20,19 @@ const hex = (v, n) => new RegExp(`^[0-9a-f]{${n}}$`).test(v ?? '');
 const FAKE = /example\.|\.test\b|\.invalid|\.local\b|localhost|127\.0\.0\.1|placeholder|todo|your-|xxx/i;
 const realUrl = (v) => { try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.search && !u.hash && u.hostname.includes('.') && !FAKE.test(v); } catch { return false; } };
 
+/** Commit chưa có trên GitHub thì chỉ dẫn tới kho, không dẫn tới một trang 404. */
+const tree = (x) => (x.public === false ? x.repo : `${x.repo}/tree/${x.sha}`);
+
 /** Mọi lý do khiến một bản phát hành chưa được dựng thành trang công khai. Rỗng mới được dựng. */
 export function publicProblems(r, origin) {
   const no = [];
   const need = (ok, text) => { if (!ok) no.push(text); };
   need(realUrl(origin), 'Chưa có địa chỉ HTTPS thật của trang (--goc)');
   need(r.channel === 'public', `Kênh phát hành đang là ${r.channel}, không phải public`);
-  for (const k of ['lab', 'cad']) need(hex(r[k]?.sha, 40) && realUrl(r[k]?.repo), `${k}: thiếu kho hoặc SHA đủ 40 ký tự`);
+  for (const k of ['lab', 'cad']) {
+    need(hex(r[k]?.sha, 40) && realUrl(r[k]?.repo), `${k}: thiếu kho hoặc SHA đủ 40 ký tự`);
+    need(r[k]?.public !== false, `${k}: commit chưa có trên GitHub`);
+  }
   need(r.id === `${r.id?.split('-')[0]}-${r.lab?.sha?.slice(0, 8)}-${r.cad?.sha?.slice(0, 8)}`, 'Mã bản không khớp hai SHA');
   need(realUrl(r.guide) && /\/[0-9a-f]{40}\//.test(r.guide), 'Hướng dẫn chưa ghim vào một commit');
   need(realUrl(r.sourceGuide) && r.sourceGuide.includes(r.lab?.sha), 'Hướng dẫn dựng từ nguồn chưa ghim đúng SHA');
@@ -94,7 +100,7 @@ export function render({ out, release, kind, origin, folder }) {
       levels: light.samples.map((v, i) => `<button type="button" class="${light.outputs[i] ? 'on' : ''}" aria-pressed="${i === 3}" aria-label="${esc(`${t.level} ${v}, ${light.outputs[i] ? t.on : t.off}`)}"><b>${v}</b><span>${light.outputs[i] ? t.on : t.off}</span></button>`).join(''),
       data: t.data.map((p) => `<p>${esc(p)}</p>`).join(''),
       faq: t.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join(''),
-      labLink: `${r.lab.repo}/tree/${r.lab.sha}`, cadLink: `${r.cad.repo}/tree/${r.cad.sha}`, labShort: r.lab.sha.slice(0, 8), cadShort: r.cad.sha.slice(0, 8), sourceGuide: r.sourceGuide,
+      labLink: tree(r.lab), cadLink: tree(r.cad), labShort: r.lab.sha.slice(0, 8), cadShort: r.cad.sha.slice(0, 8), sourceGuide: r.sourceGuide,
     };
     const html = page.replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in values)) throw new Error(`Thiếu chữ ${k}`); return values[k]; });
     writeFileSync(join(root, lang === 'vi' ? '' : 'en', 'index.html'), html);

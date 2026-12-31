@@ -30,10 +30,12 @@ export class Session {
     await this.client.connect(this.transport, { timeout: this.timeoutMs });
     this.pid = this.transport.pid;
     this.tools = [];
+    this.writes = new Set(); // công cụ không tự khai là chỉ đọc
     let cursor;
     do {
       const page = await this.client.listTools({ cursor }, { timeout: this.timeoutMs });
       this.tools.push(...page.tools.map((t) => t.name));
+      for (const t of page.tools) if (t.annotations?.readOnlyHint !== true) this.writes.add(t.name);
       cursor = page.nextCursor;
     } while (cursor);
     return this.client.getServerVersion();

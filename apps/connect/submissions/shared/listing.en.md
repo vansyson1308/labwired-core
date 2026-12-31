@@ -1,6 +1,6 @@
 # Listing text, draft
 
-**Status: DRAFT.** Not submitted anywhere. The owner decides the publisher name, category, audience and every URL. Label it **Technical preview** until a signed-in client has completed the whole workflow on Windows.
+**Status: DRAFT.** Not submitted anywhere. The publisher name, contact and audience come from the owner's private file, the category and every URL are still open. Label it **Technical preview** until a signed-in client has completed the whole workflow on Windows.
 
 **Name:** Hardware AI Studio
 

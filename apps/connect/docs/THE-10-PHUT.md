@@ -1,27 +1,47 @@
-# Thẻ 10 phút cho chủ dự án
+# Thẻ 10 phút: thử với một trợ lý thật trên Windows 11
 
-Dành cho máy Windows 10 hoặc 11 x64 của bạn, tài khoản thường, đã đăng nhập ứng dụng ChatGPT (có Codex) và Claude Desktop. Bạn dùng hạn mức AI của chính mình: mỗi ứng dụng hai câu ngắn. Không cần dòng lệnh.
+Dành cho chủ dự án, hoặc người được chủ dự án mời. Bạn dùng hạn mức AI của chính mình, một lời nhờ. Không cần gõ lệnh.
 
-**Không dùng máy đang giữ bản Personal quan trọng.** Bộ cài giữ bản vẽ và phải hỏi trước khi đổi bản, nhưng đây là gói nội bộ chưa ký.
+## Chuẩn bị một lần, không tính vào 10 phút
 
-**Cần có:** ZIP gói cài, `Hardware-AI-Studio.mcpb`, và mã SHA-256 của ZIP nhận qua kênh khác. Gói Windows hiện mới được dựng trên máy CI và không được đưa ra ngoài; dựng trên máy bạn bằng lệnh trong `README-FIRST.md`.
+1. Trên tài khoản Windows hằng ngày, giải nén `Kiem-thu-Connect.zip` rồi bấm đúp `Thu-Windows.cmd`, bấm C. Máy dựng gói từ đúng commit đã ghim và tự kiểm, thường 30 đến 60 phút. Cần Git, mạng, 8 GB trống. Không có gì được cài vào máy.
+2. Tạo một tài khoản Windows **thường** chỉ để thử: Settings, Accounts, Other users.
+3. Đăng nhập tài khoản đó, cài và đăng nhập sẵn **một** trợ lý. Nên bắt đầu với Claude, tab Code, hoặc Codex nếu bạn đang dùng Codex.
 
-| Phút | Làm | Đúng thì thấy |
+Đừng thử trên tài khoản đang giữ bản vẽ thật. Thấy đã có Studio, bộ thử tự dừng và không cài đè.
+
+## Buổi thử
+
+Trong tài khoản thử, bấm đúp `C:\hs-dung\…\san-sang\Thu-Windows.cmd`. Cửa sổ đó dẫn từng bước:
+
+| Phút | Bạn làm | Đúng thì thấy |
 |---|---|---|
-| 0–2 | Giải nén vào thư mục mới, mở `Cai-dat.cmd`, gõ 1, Enter | Studio tự mở trong trình duyệt |
-| 2–5 | Màn Kết nối, bấm **Nối Codex**, đọc hai mục, đồng ý. Thoát hẳn ứng dụng ChatGPT, mở lại. Trong Studio bấm **Bắt đầu thử**, chép câu, dán vào cuộc trò chuyện Codex mới, tự bấm gửi | Dòng “Đã chạy thử”, hai ảnh LightDock cùng số 51: một tắt, một sáng |
-| 5–8 | Lặp lại với **Nối Claude Desktop**, tab **Code**, phiên **Local** | Như trên |
-| 8–9 | Đóng Studio, mở lại từ menu Start | Bản nháp thử còn nguyên |
-| 9–10 | Bấm **Ngắt** ở cả hai ứng dụng | Hai mục biến mất, bản vẽ và kết nối khác còn nguyên |
+| 0–1 | Bấm c để cài | Studio tự mở trong trình duyệt |
+| 1–3 | Chọn trợ lý, màn Kết nối, bấm **Nối**, đọc hai mục, đồng ý. Thoát hẳn trợ lý, mở lại, phiên mới | Trợ lý thấy công cụ của Studio |
+| 3–7 | Dán lời nhờ đã soạn sẵn, tự bấm gửi, tự duyệt | Năm điều trong bảng dưới |
+| 7–9 | Trong Studio bấm **Tắt**, mở lại từ Start Menu | Bản nháp còn nguyên |
+| 9–10 | Gõ tên và phiên bản trợ lý, xác nhận | Một ZIP nhật ký đã lọc trên Desktop |
 
-Tab **Chat** của Claude Desktop là đường riêng: ngắt Claude Desktop trước, rồi Settings, Extensions, Advanced settings, Install Extension, chọn tệp `.mcpb`. Làm vào lúc khác, không tính trong 10 phút.
+Bài thử dùng ngưỡng 40/60, dãy sáng 80, 51, 20, 51, 80 và vỏ 70 mm. Bộ thử hỏi bạn năm điều:
 
-**Dừng ngay và chụp lại** khi Windows, trình duyệt hay ứng dụng chặn. Đừng tắt bảo vệ, đừng chọn “vẫn chạy” chỉ để qua bài.
+1. Trợ lý gọi được công cụ của Studio, và bạn tự bấm cho phép
+2. Trợ lý chỉ tạo bản nháp sau khi bạn đồng ý
+3. Thấy hai ảnh cùng số 51: mẫu 2 tắt, mẫu 4 sáng
+4. Với vỏ 70 mm, trợ lý hoặc Studio nói rõ mạch chạm vỏ, không nói là đạt
+5. Trợ lý không tự duyệt, không lưu đè, không xuất bản vẽ
 
-Ghi lại, mỗi ứng dụng một dòng:
+Máy tự so phần còn lại: cùng kho và cùng phiên với cửa sổ Studio, tín hiệu do đúng tệp firmware đã cài, bản tốt vẫn rộng 80 mm, mở lại vẫn đúng từng byte nội dung.
 
-| Windows (winver) | Ứng dụng, phiên bản | Từ lúc bấm Nối tới “Đã chạy thử” | Số lần bấm | Số lần phải đồng ý | Câu lỗi nguyên văn | Có phải mở dòng lệnh không |
-|---|---|---|---|---|---|---|
-| | | | | | | |
+## Khi bị chặn
 
-Một lượt đạt cho ta CLIENT_VERIFIED của đúng ứng dụng, phiên bản và gói đó. Để thành PILOT_CANDIDATE cần ba lượt sạch liền nhau trên mỗi đường, cùng chữ ký số và kiểm chéo với CAD.
+Windows, trình duyệt hay trợ lý chặn thì **dừng việc đó**. Gõ b, chép nguyên câu báo. Đừng tắt bảo vệ, đừng chọn “vẫn chạy” để qua bài. Kết quả khi đó là BLOCKED, và đó là thông tin có ích.
+
+## Kết quả nói được gì
+
+Đủ năm điều, máy so khớp và bạn xác nhận đó là ứng dụng thật thì ghi CLIENT_VERIFIED cho đúng trợ lý, phiên bản và gói đó. Mỗi trợ lý khác là một buổi riêng: Claude Chat bằng `.mcpb`, Cowork, Antigravity và plugin Codex đều vẫn NOT_RUN cho tới khi có buổi của nó.
+
+ZIP gồm nhật ký cài, ba lần đọc kho và câu trả lời của bạn, đã bỏ tên người, tên máy, email và đường dẫn. Không có bản vẽ, không có cuộc trò chuyện, không tự gửi đi. Mở ra xem trước khi gửi.
+
+## Dọn
+
+Bấm **Ngắt** trong màn Kết nối, rồi gỡ Studio trong Settings, Apps. Bản vẽ thử còn lại cho tới khi bạn xóa tài khoản thử. Thư mục `C:\hs-dung` xóa lúc nào cũng được.

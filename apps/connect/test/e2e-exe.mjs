@@ -60,6 +60,13 @@ await step('cài im lặng, kèm lệnh cho plugin', () => {
   assert.match(readFileSync(join(home, 'nhat-ky-cai/bo-cai-exe.txt'), 'utf8'), /KẾT QUẢ: PASS/);
   return `${r.seconds} giây`;
 });
+// Bảng của lần dựng: THANH_PHAN, THANH_PHAN_SHA (mã của chính bảng, đưa từ nơi khác) và THANH_PHAN_GOI (gói ZIP cùng lần dựng).
+if (process.env.THANH_PHAN) await step('bản đã cài trùng từng byte với gói trong bảng thành phần', () => {
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '../phat-hanh/thanh-phan.mjs'), 'da-cai', '--bang', process.env.THANH_PHAN, '--bang-sha', process.env.THANH_PHAN_SHA, '--goi', process.env.THANH_PHAN_GOI, '--goc', home], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  return r.stdout.trim().split('\n').at(-1);
+});
+else console.log('NOT_RUN  bản đã cài trùng từng byte với gói: không được đưa bảng thành phần');
 await step('mục trong Settings, Apps và Path của riêng tài khoản', () => {
   const said = reg('query', KEY);
   for (const k of ['DisplayName', 'DisplayVersion', 'Publisher', 'UninstallString', 'QuietUninstallString']) assert.match(said, new RegExp(`${k}\\s+REG_SZ\\s+\\S`));

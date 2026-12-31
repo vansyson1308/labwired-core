@@ -10,11 +10,15 @@ import { launch } from './trinh-duyet.mjs';
 
 const out = resolve(process.argv[2]);
 mkdirSync(out, { recursive: true });
-const release = JSON.parse(readFileSync(new URL('../release.json', import.meta.url), 'utf8'));
+const real = JSON.parse(readFileSync(new URL('../release.json', import.meta.url), 'utf8'));
+// Hai trang đầu coi như mọi commit đã công khai, để thử đủ mọi lời nhắc; trang thứ ba nói thật khi chưa.
+const published = (r, is) => ({ ...r, lab: { ...r.lab, public: is }, cad: { ...r.cad, public: is } });
+const release = published(real, true);
 const report = { steps: [], status: 'failed', measured: {} };
 const step = (s) => { report.steps.push(s); console.log(`ĐẠT  ${s}`); };
 const sites = {};
 for (const kind of ['preview', 'fixture']) { render({ out: join(out, kind), release, kind }); sites[kind] = await serve(join(out, kind)); }
+render({ out: join(out, 'kin'), release: published(real, false), kind: 'preview' }); sites.kin = await serve(join(out, 'kin'));
 const browser = await launch();
 report.browser = browser.version();
 
@@ -164,6 +168,13 @@ try {
   page = await open('', { javaScriptEnabled: false });
   assert.equal(await page.locator('noscript a').getAttribute('href'), release.sourceGuide);
   step('Đèn, đổi ngôn ngữ, và khi tắt JavaScript');
+
+  page = await open('#codex/new', { kind: 'kin' });
+  await page.locator('[data-way=source]').click();
+  await page.getByText('chưa có trên GitHub').waitFor();
+  assert.equal(await page.locator('#panel textarea').count(), 0);
+  assert.equal(await page.locator(`a[href*="${real.lab.sha}"], a[href*="${real.cad.sha}"]`).evaluateAll((a) => a.filter((x) => !x.href.includes('PERSONAL-SETUP')).length), 0);
+  step('Commit chưa có trên GitHub: không lời nhắc dựng, không liên kết 404');
 
   page = await open('#codex/new', { kind: 'fixture' });
   assert.match(await page.locator('#banner').innerText(), /không có thật/);

@@ -84,6 +84,7 @@ export function prompt(kind, { lang = 'vi', client, release } = {}) {
   const c = CLIENTS[client];
   if (say.length && !c) throw new Error(`Không biết client ${client}`);
   if (say.length && kind === 'install' && !/^[0-9a-f]{64}$/.test(release?.installer?.sha256 ?? '')) return null; // chưa có gói thì chưa có lời nhắc cài
+  if (kind === 'source' && [release?.lab, release?.cad].some((x) => x?.public === false)) return null; // người ngoài không lấy được commit đó
   return say(release, c && clientName(client, lang), c).join('\n\n');
 }
 

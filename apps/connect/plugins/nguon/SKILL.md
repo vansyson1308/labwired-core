@@ -41,7 +41,9 @@ For 80, 51, 20, 51, 80 the lamp is off, off, on, on, off. Samples 2 and 4 both r
 
 The lamp has none. For any other project, when you report `cad_motion_scan` or `cad_motion_solve`: PASS means that the parts that were drawn do not run into each other and that the declared joints can be solved. It does not say that the parts are there which carry the motion. Before you call a mechanism working, look at every joint: is there a real part at that joint, and does it touch the part it is fixed to (`evaluation.pairs.near`)? If you have not checked this, say that the load path has not been checked.
 
-If the user stops a call right after it starts, call `cad_list_projects` before you try again: a very early stop can be missed and leave a draft behind.
+## If a call is stopped or gets no answer
+
+A call that writes may have finished before the stop reached it. Do not repeat it and do not say that nothing changed. Call `studio_connection_status`: `unsettledWrites` lists such calls, as `completed` or `unknown`. Then read `cad_list_projects` or `cad_open`, compare `version` and `contentHash` with what you had, and tell the user what is really there. Repeat the call only after the user agrees.
 
 ## What to report
 

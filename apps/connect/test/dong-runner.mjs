@@ -92,9 +92,10 @@ exit /b 2
 echo Tong-kiem.cmd GOI.zip SHA256 TIEN_ICH.mcpb THU_MUC_RA_MOI [B.zip SHA256] [--adapter TEP.json]
 exit /b 2
 `.replace(/\n/g, '\r\n'));
-// Cửa vào cho người kiểm: bấm đúp một lần, kết quả đã lọc ra Desktop.
-writeFileSync(join(root, 'Bat-dau.cmd'), readFileSync(join(REPO, 'apps/connect/qa/Bat-dau.cmd'), 'utf8').replace(/\r?\n/g, '\r\n'));
+// Cửa vào cho người kiểm: Thu-Windows.cmd dẫn từ dựng tới buổi thử 10 phút; Bat-dau.cmd chỉ cho máy tự kiểm lại gói đã có.
+for (const f of ['Thu-Windows.cmd', 'Bat-dau.cmd']) writeFileSync(join(root, f), readFileSync(join(REPO, 'apps/connect/qa', f), 'utf8').replace(/\r?\n/g, '\r\n'));
 copyFileSync(join(REPO, 'apps/connect/qa/The-thu-tay.md'), join(root, 'The-thu-tay.md'));
+copyFileSync(join(REPO, 'apps/connect/docs/THE-10-PHUT.md'), join(root, 'THE-10-PHUT.md'));
 mkdirSync(join(root, 'dau-vao'));
 writeFileSync(join(root, 'dau-vao/DAT-GOI-VAO-DAY.txt'), 'Goi *-win32-x64.zip, Hardware-AI-Studio.mcpb, connect-handoff-v2.zip, tep cai .exe neu co, va SHA256SUMS.txt.\r\n');
 // Cùng tổng kiểm trên Linux, bằng node của chính gói. Gói Linux chỉ để thử, không phải bản giao cho người dùng.
