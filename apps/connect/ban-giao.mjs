@@ -56,7 +56,7 @@ all(join(out, 'plugin'));
 cpSync(join(HERE, 'submissions'), join(out, 'submissions'), { recursive: true, filter: (f) => !f.endsWith('.mjs') });
 cpSync(join(HERE, 'docs'), join(out, 'docs'), { recursive: true });
 copyFileSync(join(HERE, 'README-FIRST.vi.md'), join(out, 'README-FIRST.vi.md'));
-for (const d of ['phat-hanh', 'msix']) cpSync(join(HERE, d), join(out, d), { recursive: true });
+for (const d of ['phat-hanh', 'msix', 'native']) cpSync(join(HERE, d), join(out, d), { recursive: true });
 cpSync(join(HERE, 'submissions/ho-tro'), join(out, 'submissions/ho-tro'), { recursive: true });
 copyFileSync(join(HERE, 'release.json'), join(out, 'release.json'));
 // Tiện ích đã đi qua phép thử thì đưa đúng tệp đó, không dựng lại.

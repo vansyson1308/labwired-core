@@ -24,7 +24,7 @@ Bộ này không kèm gói Windows dựng sẵn, vì gói chưa ký không đư�
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Tiến độ một trang, việc chưa chạy, việc làm tiếp |
 | [docs/CONNECT-05.md](docs/CONNECT-05.md) | Vòng này đổi gì, bảng thay cổng kiểm, ba điều từng chặn |
 | [docs/pr](docs/pr/README.md) | Nháp hai PR, diff 04 sang 05, đường về `main` |
-| `thanh-phan.json`, `ban.json` | Bảng thành phần của gói đã đo: SHA nguồn, toolchain, mã băm từng tệp |
+| `bang-chung/linux/goi/` | Bảng thành phần của gói đã đo: SHA nguồn, toolchain, mã băm từng tệp |
 | `bang-chung/` | Kết quả máy đọc được và nhật ký đã lọc |
 | `plugin/`, `Hardware-AI-Studio.mcpb` | Ba plugin nháp và tiện ích, đúng tệp đã đo |
 | `submissions/` | Hồ sơ kênh, bản không có thông tin riêng |
