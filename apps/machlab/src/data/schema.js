@@ -147,6 +147,23 @@ export function readJson(textContent) {
   }
 }
 
+/**
+ * Đọc tệp hợp đồng: một đối tượng phẳng, chỉ có số nguyên. JSON.parse đọc 80.0
+ * thành 80 và lặng lẽ bỏ khóa lặp; TextDecoder bỏ dấu BOM. Bên CAD từ chối cả ba,
+ * nên ở đây cũng vậy: hai bên phải hiểu một tệp như nhau.
+ * @param {string | Uint8Array} content
+ * @param {(raw: unknown) => object} parse kiểm trường; trả đúng một khóa cho mỗi trường
+ */
+export function readContract(content, parse) {
+  if (typeof content !== 'string' && content[0] === 0xef && content[1] === 0xbb && content[2] === 0xbf) throw invalid('Tệp có dấu BOM ở đầu. Cần UTF-8 không BOM');
+  const text = typeof content === 'string' ? content : readBytes(content);
+  const value = parse(readJson(text));
+  const bare = text.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  if (/\d[.eE]|-0/.test(bare)) throw invalid('Số phải viết dạng số nguyên: 80, không phải 80.0 hay 8e1');
+  if (bare.match(/""\s*:/g).length !== Object.keys(value).length) throw invalid('Có trường bị ghi hai lần');
+  return value;
+}
+
 /** Mã ngẫu nhiên. Không dùng randomUUID vì hàm đó cần HTTPS. */
 export function newId(prefix) {
   const bytes = crypto.getRandomValues(new Uint8Array(10));

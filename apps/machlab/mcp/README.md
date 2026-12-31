@@ -86,10 +86,13 @@ Mọi kết quả có `apiVersion: 1` và `outputSchema`. Tham số lạ bị t�
 | `lab_compare_light` | Cùng một dãy, hai cặp ngưỡng, mẫu nào khác nhau |
 | `lab_export_trace` | Tín hiệu [hsa.light-trace v1](../tests/contracts/light-trace-v1/README.md), nguyên văn và mã băm |
 | `lab_verify_trace` | Chạy lại firmware theo một tín hiệu, chỉ mẫu bị sửa |
+| `lab_run_digit` | Thử nghiệm [MORPH ONE](../morph-one/README.md): một chữ số bảy đoạn, mức bảy chân từng mẫu |
+| `lab_export_segment_trace` | Thử nghiệm: tín hiệu [hsa.segment-trace v1](../tests/contracts/segment-trace-v1/README.md) |
+| `lab_verify_segment_trace` | Thử nghiệm: chạy lại firmware chữ số theo một tín hiệu |
 
 Giới hạn: 24 mẫu mỗi lần, hai phiên chạy cùng lúc, tám phiên chờ, 20 giây mỗi lần, tin tối đa 1 MiB.
 
-Máy chủ không nhận mã, đường dẫn, địa chỉ hay lệnh; không ghi tệp và không đọc bài làm của học sinh. Nó chỉ chạy ELF trong `firmware/prebuilt`, đã khớp mã băm. Log ra stderr.
+Máy chủ không nhận mã, đường dẫn, địa chỉ hay lệnh; không ghi tệp và không đọc bài làm của học sinh. Nó chỉ chạy ELF trong `firmware/prebuilt` và `morph-one/firmware/prebuilt`, đã khớp mã băm. Log ra stderr.
 
 ## Vì sao không dùng `@labwired/mcp`
 
@@ -146,7 +149,7 @@ Bằng chứng là commit sạch của hai repo, tệp CAD do cargo vừa dựng
 
 Thư mục `--out` có `report.json`, `log.txt`, stderr của hai máy chủ, hai tín hiệu nguyên văn, 10 ảnh và `SHA256SUMS`. Tiến trình con chỉ nhận biến hệ thống cần thiết, không nhận toàn bộ môi trường của bạn.
 
-`--explore` chỉ liệt kê công cụ của máy chủ CAD. `--timeout` là hạn giờ mỗi lần gọi, mặc định 120 giây.
+`--flow digit` (hoặc `npm run integration:digit`) chạy luồng chữ số thay cho đèn: 32 khung, mỗi thanh đọc cả bằng điểm ảnh, 77 tệp trái hợp đồng. Cần CAD3D từ `162f58f4`. Dùng thư mục `--out` riêng cho mỗi luồng. `--explore` chỉ liệt kê công cụ của máy chủ CAD. `--timeout` là hạn giờ mỗi lần gọi, mặc định 120 giây.
 
 Phép kiểm thứ hai, do bên QC viết riêng:
 
@@ -154,6 +157,6 @@ Phép kiểm thứ hai, do bên QC viết riêng:
 node integration/lightdock-qc.mjs "$PWD/server.mjs" "/home/ban/du an/cad3d/apps/target/release/cad3d-mcp" out/qc
 ```
 
-Workflow [`machlab-two-mcp`](../../../.github/workflows/machlab-two-mcp.yml) chạy cả hai phép kiểm trên Linux và Windows, ở SHA cố định. Nó tùy chọn, không phải điều kiện của bài học.
+Workflow [`machlab-two-mcp`](../../../.github/workflows/machlab-two-mcp.yml) chạy cả hai luồng, phép kiểm trên, và `morph.mjs` của CAD3D trên Linux và Windows, ở SHA cố định. Bước cuối, `integration/confirm.mjs`, đọc lại mọi báo cáo và mã băm rồi ghi `release-candidate.json`. Nó tùy chọn, không phải điều kiện của bài học.
 
 Lịch sử các cặp đã thử: [`docs/hardware-studio-progress.md`](../../../docs/hardware-studio-progress.md). `npm test` dùng máy chủ giả để thử chính kịch bản; xanh ở đó không phải bằng chứng đã nối.

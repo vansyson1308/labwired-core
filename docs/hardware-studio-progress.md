@@ -1,6 +1,6 @@
 # Hardware Studio AI: tiến độ
 
-Phạm vi: Mạch Lab (`apps/machlab`), tín hiệu đèn cho CAD3D và MCP. Cập nhật 23/12/2026. Chỉ ghi "đạt" khi có lệnh chạy lại được.
+Phạm vi: Mạch Lab (`apps/machlab`), tín hiệu đèn cho CAD3D và MCP. Cập nhật 24/12/2026. Chỉ ghi "đạt" khi có lệnh chạy lại được.
 
 | Mốc | Nhánh | PR | Trạng thái |
 |---|---|---|---|
@@ -9,8 +9,10 @@ Phạm vi: Mạch Lab (`apps/machlab`), tín hiệu đèn cho CAD3D và MCP. C�
 | B. Xuất tín hiệu PB5 | `claude/machlab-light-trace` | [PR 2](https://github.com/vansyson1308/labwired-core/pull/2) | Đạt trên máy, CI xem thẻ Checks |
 | C. MCP qua STDIO | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | Đạt, CI xem thẻ Checks |
 | D. Hai MCP thật với nhau | `claude/machlab-mcp` | [PR 3](https://github.com/vansyson1308/labwired-core/pull/3) | **Đạt với CAD3D thật**, Linux; CI xem thẻ Checks |
+| E. MORPH ONE, một chữ số bảy đoạn | `claude/machlab-morph-one` | [PR 4](https://github.com/vansyson1308/labwired-core/pull/4), nháp | Đạt với CAD3D thật `162f58f4`; CI xem thẻ Checks |
+| F. Bản xem thử Windows x64 | `claude/hardware-studio-demo`, từ nhánh E | Chưa mở PR, theo đặc tả vòng 5 | **Đạt trên Windows Server 2025** ở `afff4562`; chưa thử Windows 10, 11 và máy trường học |
 
-PR của A và B nhắm vào nhánh của PR 1; PR của C nhắm vào nhánh A và B. Không gộp tự động.
+PR của A và B nhắm vào nhánh của PR 1; PR của C và D nhắm vào nhánh A và B; PR của E nhắm vào nhánh C và D. Thứ tự gộp: A/B, C/D, E, sau PR 1. Không gộp tự động.
 
 ## A. Trải nghiệm giáo viên
 
@@ -64,6 +66,9 @@ Hai tiến trình STDIO trong cùng một lần: `server.mjs` của repo này v�
 | 23/12/2026 | `7b3390f5` | `db9f72d` | Kịch bản cũ | `skipped`: `cad_capabilities` chưa khai `hsa.light-trace` |
 | 23/12/2026 | `e56552c5` | `17d37d3f` | `lightdock-qc.mjs` của QC, nguyên bản | `passed`, 22 khung |
 | 23/12/2026 | `f7dc6979` | `17d37d3f` | `two-servers.mjs --require-real` và `lightdock-qc.mjs` | `passed`, 22 khung, 10 ảnh, 44 ca bị từ chối |
+| 23/12/2026 | `e4c4eb3e` | `17d37d3f` | Như trên, CI [Linux và Windows](https://github.com/vansyson1308/labwired-core/actions/runs/51372579204) | `passed` cả hai hệ |
+| 23/12/2026 | `e4c4eb3e` | `8967f047` | Như trên, và `labwired.mjs` của repo CAD3D; Linux, chạy trên máy | `passed` cả ba phép kiểm |
+| 24/12/2026 | `f8b7b280` | `162f58f4` | Như trên; Linux, chạy trên máy | `passed` cả ba phép kiểm |
 
 | Mẫu | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -83,8 +88,68 @@ Lỗi đã sửa trong vòng này:
 
 CAD nhận tệp bị sửa nếu SHA cũng được tính lại, vì tệp đó nguyên vẹn. Chỉ `lab_verify_trace` phát hiện, do chạy lại firmware.
 
+## E. MORPH ONE, một chữ số bảy đoạn
+
+Thử nghiệm, ngoài danh mục bài học và ngoài bản web. Chi tiết: [`apps/machlab/morph-one`](../apps/machlab/morph-one/README.md). Hợp đồng: [`segment-trace-v1`](../apps/machlab/tests/contracts/segment-trace-v1/README.md).
+
+```bash
+cd apps/machlab && npm run export:segment-trace && node --test test/segment-trace.test.mjs
+```
+
+- Firmware thật cho đúng vector của đặc tả: `63 6 91 79 102 109 125 7 127 111 63`. Thêm chuỗi ngược, hai số 8 liền nhau và mọi cặp chữ số.
+- Bảy đoạn nằm trên hai cổng, nên đoạn g đổi muộn một chu kỳ. Mạch Lab chỉ chụp sau khi firmware xác nhận.
+- Đảo từng đoạn trong firmware: tín hiệu ghi đúng cái sai, chứng tỏ mã JavaScript không thay mức chân bằng bảng.
+- Engine hỗ trợ đủ `PD2`..`PD7` và `PB0`; không cần đổi chân trong hợp đồng.
+
+| Ngày | LabWired | CAD3D | Phép kiểm | Kết quả |
+|---|---|---|---|---|
+| 23/12/2026 | `e4c4eb3e` | `17d37d3f`, `8967f047` | `npm run integration:digit` | `skipped`: CAD chưa có `cad_create_digit`, `cad_import_segment_trace`, `cad_digit_frame` |
+| 24/12/2026 | `f8b7b280` | `162f58f4` | `npm run integration:digit`, bản cũ, chưa đọc điểm ảnh | `passed`, 26 khung |
+| 24/12/2026 | `f8b7b280` | `162f58f4` | `morph.mjs` của CAD3D, rồi `verify_morph.py --full` | `passed`: 26 ảnh MCP và 26 ảnh trang, 52/52 mã băm ảnh đúng |
+
+Kịch bản sau các lần trên: đọc từng thanh bằng điểm ảnh, thêm chuỗi `8 0 8 6 1 9`, sửa một bit ở mẫu 7 với SHA tính lại, và 77 tệp trái hợp đồng (45 của CAD3D, 32 của Mạch Lab). Kết quả ở commit mới xem mô tả của PR 4, vì tệp này không thể ghi SHA của chính nó.
+
+Mã SHA-256 của tín hiệu do CAD3D lưu khác tín hiệu do CI của Mạch Lab tạo, vì `engineSha256` ghi trong tệp khác nhau: hai bản dựng WebAssembly không giống nhau từng byte. `digits` và `masks` giống nhau. Không sửa tệp nào cho khớp.
+
+## F. Bản xem thử Windows x64
+
+Một ZIP: giải nén, bấm đúp, gõ dãy số, xem bảy thanh lật theo firmware. Chi tiết: [`apps/hardware-demo`](../apps/hardware-demo/README.md).
+
+Lượt CI [51503261624](https://github.com/vansyson1308/labwired-core/actions/runs/51503261624), 24/12/2026, `afff4562294335a8240ba3df99a6538a3fd6f7de` với CAD3D `162f58f4`. Máy mở gói không có mã nguồn; ứng dụng chạy với PATH chỉ có thư mục của Windows; thư mục "Phòng STEM 8" bị cấm ghi; ba tệp `.exe` bị tường lửa chặn gọi ra ngoài. Cấm ghi và chặn mạng đều có phép đối chứng.
+
+| Phép kiểm trên gói | Kết quả |
+|---|---|
+| Ba bài bắt buộc (26 mẫu) và `808619` | 32/32 đúng, đọc cả bằng điểm ảnh |
+| Đèn, hai cấu hình | 22/22 đúng; mẫu 3 và 7 cùng 51, 40/60 cho tắt rồi sáng |
+| Sửa một bit ở mẫu 7 | Firmware chỉ mẫu 7; SHA cũ thì bị từ chối |
+| Đổi dự án, mở hai lần, mất CAD3D, tắt ngang, tự tắt, trình duyệt mặc định | Đạt, không còn tiến trình |
+| Thiếu ELF, ELF sai mã | Báo đúng tệp, không chạy |
+| Mạng | 31 kết nối ghi được đều trong máy; 0 lần thử gọi ra ngoài |
+| `npm test`, gồm 100 cặp chữ số và khung bị xé giữa hai cổng | 36/36 trên Linux và Windows |
+
+Các lượt trước đều đỏ ở job mở gói: `51492160065` và `51495974418` do lỗi kịch bản kiểm thử, `51499774377` do đếm nhầm trang `edge://` là mạng. Lượt `51499774377` cũng cho thấy trang hiện sau 12 đến 18 giây. Nguyên nhân là `New-Object` trong tệp `.cmd`: riêng lệnh đó mất 22 đến 30 giây trên máy thử, còn `[Type]::new()` mất 0,2 giây.
+
+Thời gian máy tính trên máy Windows của GitHub, mili giây, không phải thời gian vật lý:
+
+| Bước | p50 | p95 |
+|---|---|---|
+| Mở tới khi sẵn sàng, lần đầu (1 lần) | 1.798 | |
+| Mở tới khi sẵn sàng, các lần sau (2 lần) | 2.023 | 2.838 |
+| Firmware chữ số (5 lần) | 34 | 367 |
+| Chạy lại để kiểm (5 lần) | 16 | 32 |
+| CAD3D nhận tín hiệu (5 lần) | 4 | 4 |
+| Một khung chữ số có ảnh (38 khung) | 437 | 489 |
+| Một khung đèn có ảnh (22 khung) | 423 | 434 |
+
+Với không quá 5 lần đo, p95 chính là lần chậm nhất. Trang hiện sau 0,6 đến 0,8 giây. ZIP 52,6 MB, giải nén 140 MB, 1.596 tệp.
+
+Chưa thử: Windows 10 và 11, hộp thoại SmartScreen khi bấm đúp tệp tải về, máy bị quản trị chặn PowerShell, máy hoàn toàn chưa cài gì (máy của GitHub có sẵn công cụ, ứng dụng không dùng tới).
+
+Engine WebAssembly có 1.484 byte trích từ boot ROM của ESP32. Bản xem thử không dùng đoạn đó, nhưng phải giải quyết quyền phân phối trước khi phát hành công khai: [`CAN-XEM-LAI.txt`](../apps/hardware-demo/package/CAN-XEM-LAI.txt).
+
 ## Chưa có bằng chứng
 
 - Bo Arduino Nano thật, người dùng thật, Firefox và Safari.
 - Vỏ LightDock gia công thật; ánh sáng thật qua cửa sổ nắp. Ảnh CAD chỉ tô màu đèn theo tín hiệu.
+- Cơ cấu MORPH ONE thật: động cơ, trục, lực, thời gian lật. CAD chỉ xoay bảy khối theo mặt nạ.
 - Codex nối vào MCP; Claude Code hoặc Codex trên Windows; trợ lý tự gọi công cụ.

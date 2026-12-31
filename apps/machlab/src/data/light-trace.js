@@ -6,7 +6,7 @@
 // Tệp này KHÔNG có luật bật tắt: outputs luôn là mức PB5 đọc được từ engine.
 import { expectedAdcCode, pctToMillivolts } from '../core/bench.js';
 import { changesOf } from '../core/observe.js';
-import { FileError, MAX_SAMPLES, invalid, readBytes, readJson } from './schema.js';
+import { FileError, MAX_SAMPLES, invalid, readContract } from './schema.js';
 
 export const TRACE_SCHEMA = 'hsa.light-trace';
 export const TRACE_VERSION = 1;
@@ -45,20 +45,8 @@ export function parseLightTrace(raw) {
   return Object.fromEntries(FIELDS.map((key) => [key, Array.isArray(raw[key]) ? [...raw[key]] : raw[key]]));
 }
 
-/**
- * JSON.parse đọc 80.0 thành 80 và lặng lẽ bỏ khóa lặp; TextDecoder bỏ dấu BOM. Bên
- * CAD từ chối cả ba, nên ở đây cũng vậy: hai bên phải hiểu một tệp như nhau.
- * @param {string | Uint8Array} content nội dung tệp
- */
-export function readLightTrace(content) {
-  if (typeof content !== 'string' && content[0] === 0xef && content[1] === 0xbb && content[2] === 0xbf) throw invalid('Tệp có dấu BOM ở đầu. Cần UTF-8 không BOM');
-  const text = typeof content === 'string' ? content : readBytes(content);
-  const trace = parseLightTrace(readJson(text));
-  const bare = text.replace(/"(?:[^"\\]|\\.)*"/g, '""');
-  if (/\d[.eE]|-0/.test(bare)) throw invalid('Số phải viết dạng số nguyên: 80, không phải 80.0 hay 8e1');
-  if (bare.match(/""\s*:/g).length !== FIELDS.length) throw invalid('Có trường bị ghi hai lần');
-  return trace;
-}
+/** @param {string | Uint8Array} content nội dung tệp */
+export const readLightTrace = (content) => readContract(content, parseLightTrace);
 
 /** Bản ghi chuẩn: một dòng, trường theo thứ tự cố định, xuống dòng ở cuối. */
 export const formatLightTrace = (trace) => `${JSON.stringify(parseLightTrace(trace))}\n`;

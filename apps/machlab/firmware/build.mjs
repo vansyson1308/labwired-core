@@ -5,52 +5,20 @@
 //   node firmware/build.mjs           dịch lại, ghi firmware/prebuilt/
 //   node firmware/build.mjs --check   dịch vào thư mục tạm, so từng byte với bản đã lưu
 //
-// Toolchain ghim: xem TOOLCHAIN. Sai phiên bản thì dừng, không dịch tiếp.
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+// Toolchain ghim: xem avr.mjs. Sai phiên bản thì dừng, không dịch tiếp.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FLAGS, TOOLCHAIN, checkToolchain, compile, differences, sha256 } from './avr.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = 'bo_dieu_khien_nguong.c';
-const TOOLCHAIN = {
-  'gcc-avr': '1:7.3.0+Atmel3.7.0-1',
-  'avr-libc': '1:2.0.0+Atmel3.7.0-1',
-  'binutils-avr': '2.26.20160125+Atmel3.7.0-2',
-};
-const FLAGS = ['-mmcu=atmega328p', '-Os', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-fno-ident', '-Wl,--build-id=none'];
 const LOW_PCT = [15, 30, 40, 45, 50];
 const HIGH_PCT = [50, 55, 60, 70, 85];
 
-const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 // Mã ADC của mức p% khi 100% = 5000 mV, giống phép chia lấy phần nguyên của bộ ADC.
 const pctToCode = (p) => Math.min(1023, Math.floor((p * 1024) / 100));
-
-function checkToolchain() {
-  for (const [pkg, want] of Object.entries(TOOLCHAIN)) {
-    let got = '';
-    try {
-      got = execFileSync('dpkg-query', ['-W', '-f=${Version}', pkg], { encoding: 'utf8' });
-    } catch {
-      /* báo lỗi bên dưới */
-    }
-    if (got !== want) {
-      console.error(`Cần ${pkg}=${want}, máy này có "${got || 'chưa cài'}".`);
-      console.error(`  apt-get install ${Object.entries(TOOLCHAIN).map(([p, v]) => `${p}=${v}`).join(' ')}`);
-      process.exit(2);
-    }
-  }
-}
-
-function compile(outDir, id, sense, on, off) {
-  const out = join(outDir, `${id}.elf`);
-  // cwd = thư mục nguồn, đường dẫn tương đối: ELF không chứa đường dẫn máy dịch.
-  execFileSync('avr-gcc', [...FLAGS, `-DSENSE=${sense}`, `-DTH_ON=${on}`, `-DTH_OFF=${off}`, SOURCE, '-o', out], { cwd: HERE, stdio: 'inherit' });
-  execFileSync('avr-strip', ['--strip-all', out]);
-  return readFileSync(out);
-}
 
 function buildAll(outDir) {
   mkdirSync(outDir, { recursive: true });
@@ -63,7 +31,7 @@ function buildAll(outDir) {
         const id = `${sense ? 'cao-' : ''}bat${onPct}-tat${offPct}`;
         const onCode = pctToCode(onPct);
         const offCode = pctToCode(offPct);
-        const elf = compile(outDir, id, sense, onCode, offCode);
+        const elf = compile(HERE, SOURCE, join(outDir, `${id}.elf`), [`-DSENSE=${sense}`, `-DTH_ON=${onCode}`, `-DTH_OFF=${offCode}`]);
         presets.push({ id, sense, onPct, offPct, onCode, offCode, file: `${id}.elf`, bytes: elf.length, sha256: sha256(elf) });
       }
     }
@@ -90,13 +58,12 @@ if (process.argv.includes('--check')) {
   const tmp = mkdtempSync(join(tmpdir(), 'machlab-fw-'));
   try {
     buildAll(tmp);
-    const names = new Set([...readdirSync(tmp), ...(existsSync(prebuilt) ? readdirSync(prebuilt) : [])]);
-    const bad = [...names].filter((n) => !existsSync(join(prebuilt, n)) || !existsSync(join(tmp, n)) || !readFileSync(join(tmp, n)).equals(readFileSync(join(prebuilt, n))));
+    const { names, bad } = differences(tmp, prebuilt);
     if (bad.length) {
       console.error(`Khác bản đã lưu: ${bad.join(', ')}`);
       process.exit(1);
     }
-    console.log(`Giống từng byte: ${names.size} tệp.`);
+    console.log(`Giống từng byte: ${names.length} tệp.`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

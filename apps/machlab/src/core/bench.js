@@ -43,6 +43,26 @@ export function expectedAdcCode(mv) {
   return Math.min(ADC_MAX, Math.floor((mv * 1024) / FULL_SCALE_MV));
 }
 
+/** Chạy máy cho tới khi firmware gửi trọn một dòng. host giữ sim và lineBuffer. */
+export function runUntilLine(host, budget) {
+  let used = 0;
+  for (;;) {
+    const bytes = host.sim.drain_uart_output();
+    for (const b of bytes) host.lineBuffer += String.fromCharCode(b);
+    const end = host.lineBuffer.indexOf('\n');
+    if (end >= 0) {
+      const line = host.lineBuffer.slice(0, end);
+      host.lineBuffer = host.lineBuffer.slice(end + 1);
+      if (host.lineBuffer) throw new BenchError('extra-output', `Firmware ghi thừa: ${JSON.stringify(host.lineBuffer)}`);
+      return line;
+    }
+    if (used >= budget) throw new BenchError('timeout', `Firmware không trả lời sau ${used} chu kỳ`);
+    const done = host.sim.step_batch(BATCH_CYCLES);
+    if (!done) throw new BenchError('stalled', 'Engine không chạy thêm được chu kỳ nào');
+    used += done;
+  }
+}
+
 export class Bench {
   /**
    * @param WasmSimulator lớp do wasm-bindgen sinh ra
@@ -69,7 +89,7 @@ export class Bench {
     this.pad = watch[0].value ? 1 : 0;
     // Đặt A0 rõ ràng trước lệnh đầu tiên: chân thả nổi trong engine đọc 512.
     this.sim.set_adc_channel_millivolts('adc', 0, 0);
-    const line = this.#runUntilLine(BOOT_BUDGET_CYCLES);
+    const line = runUntilLine(this, BOOT_BUDGET_CYCLES);
     const match = /^B,(\d+),([01]),(\d+),(\d+)$/.exec(line);
     if (!match) throw new BenchError('bad-banner', `Lời chào lạ từ firmware: ${JSON.stringify(line)}`);
     const [protocol, sense, onCode, offCode] = match.slice(1).map(Number);
@@ -92,7 +112,7 @@ export class Bench {
   sampleMillivolts(mv) {
     this.sim.set_adc_channel_millivolts('adc', 0, mv);
     this.sim.feed_uart_input(SAMPLE_COMMAND);
-    const line = this.#runUntilLine(SAMPLE_BUDGET_CYCLES);
+    const line = runUntilLine(this, SAMPLE_BUDGET_CYCLES);
     const match = /^D,(\d+),(\d+),([01]),([01]),([01])$/.exec(line);
     if (!match) throw new BenchError('bad-record', `Dòng nhật ký lạ: ${JSON.stringify(line)}`);
     const [n, adc, before, after, pin] = match.slice(1).map(Number);
@@ -132,24 +152,5 @@ export class Bench {
     this.cursor = batch.cursor;
     this.cycle = batch.nowCycle;
     return batch;
-  }
-
-  #runUntilLine(budget) {
-    let used = 0;
-    for (;;) {
-      const bytes = this.sim.drain_uart_output();
-      for (const b of bytes) this.lineBuffer += String.fromCharCode(b);
-      const end = this.lineBuffer.indexOf('\n');
-      if (end >= 0) {
-        const line = this.lineBuffer.slice(0, end);
-        this.lineBuffer = this.lineBuffer.slice(end + 1);
-        if (this.lineBuffer) throw new BenchError('extra-output', `Firmware ghi thừa: ${JSON.stringify(this.lineBuffer)}`);
-        return line;
-      }
-      if (used >= budget) throw new BenchError('timeout', `Firmware không trả lời sau ${used} chu kỳ`);
-      const done = this.sim.step_batch(BATCH_CYCLES);
-      if (!done) throw new BenchError('stalled', 'Engine không chạy thêm được chu kỳ nào');
-      used += done;
-    }
   }
 }

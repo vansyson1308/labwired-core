@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-// MCP qua STDIO cho bài đèn của Mạch Lab. Không có logic bật tắt ở đây: mọi kết
+// MCP qua STDIO cho bài đèn của Mạch Lab, và firmware chữ số thử nghiệm. Không có logic bật tắt ở đây: mọi kết
 // quả đến từ tools/node-engine.mjs, tức đúng worker, WASM và ELF của bản web.
 //
 // Không nhận mã, đường dẫn hay lệnh từ client. Chỉ chạy ELF có trong danh mục.
@@ -13,6 +13,9 @@ import { LIGHT_EXPERIMENT, TRACE_SCHEMA, TRACE_VERSION, captureLightTrace, light
 import { MAX_SAMPLES } from '../src/data/schema.js';
 import { readLab, sha256 } from '../tools/lab-files.mjs';
 import { nodeEngine } from '../tools/node-engine.mjs';
+import { MAX_DIGITS, SEGMENT_SCHEMA, SEGMENT_VERSION, captureSegmentTrace, parseSegmentTrace, verifySegmentTrace } from '../morph-one/segment-trace.js';
+import { PINS, SEGMENTS } from '../morph-one/digit-bench.js';
+import { digitEngine, readDigitLab } from '../morph-one/files.mjs';
 import { EnginePool } from './pool.mjs';
 
 console.log = console.info = console.debug = console.error;
@@ -22,8 +25,10 @@ const LIMITS = { maxSamples: MAX_SAMPLES, maxParallelRuns: 2, maxWaitingRuns: 8,
 const SCALE = 'Mức 0 đến 100 là thang quy ước, đưa vào A0 thành 0 đến 5000 mV. Không phải lux.';
 
 let lab;
+let digitLab;
 try {
   lab = readLab();
+  digitLab = readDigitLab(lab);
 } catch (error) {
   console.error(`machlab-mcp: ${error.message}`);
   process.exit(1);
@@ -31,6 +36,10 @@ try {
 const { release } = lab;
 const presets = lightPresets(release);
 const pool = new EnginePool(() => nodeEngine({ lab, watchdogMs: 15000 }), { size: LIMITS.maxParallelRuns, maxWaiting: LIMITS.maxWaitingRuns, timeoutMs: LIMITS.timeoutSeconds * 1000 });
+
+// Firmware chữ số: thử nghiệm, worker riêng, chỉ mở khi có người gọi.
+const digitPool = new EnginePool(() => digitEngine({ lab: digitLab, watchdogMs: 15000 }), { size: 1, maxWaiting: LIMITS.maxWaitingRuns, timeoutMs: LIMITS.timeoutSeconds * 1000 });
+const DIGIT_STATUS = 'Thử nghiệm MORPH ONE, ngoài danh mục bài học. Logic bảy đoạn trong mô phỏng; không mô phỏng điện, không phải bo thật.';
 
 // ------------------------------------------------------------------ lược đồ
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
@@ -47,6 +56,13 @@ const identity = { engineSha256: hash, boardSha256: hash };
 const trace = z.strictObject({
   schema: z.literal(TRACE_SCHEMA), version: z.literal(TRACE_VERSION), source: z.enum(['fixture', 'labwired-wasm']), board: z.literal('arduino-nano'), signal: z.literal('PB5'), input: z.literal('ADC0'), timebase: z.literal('sample-index'),
   engineSha256: hash, elfSha256: hash, boardSha256: hash, onBelow: z.number().int(), offAtOrAbove: z.number().int(), initial: z.literal(0), samples: z.array(z.number().int()), outputs: z.array(bit),
+});
+
+const digits = z.array(z.number().int().min(0).max(9)).min(1).max(MAX_DIGITS).describe('Các chữ số theo thứ tự hiện, 0 đến 9');
+const masks = z.array(z.number().int().min(0).max(127));
+const segmentTrace = z.strictObject({
+  schema: z.literal(SEGMENT_SCHEMA), version: z.literal(SEGMENT_VERSION), source: z.enum(['fixture', 'labwired-wasm']), board: z.literal('arduino-nano'), timebase: z.literal('sample-index'),
+  order: z.literal(SEGMENTS), pins: z.array(z.string()), activeHigh: z.literal(true), engineSha256: hash, elfSha256: hash, boardSha256: hash, digits: z.array(z.number().int()), masks,
 });
 
 const publicPreset = (p) => ({ id: p.id, onBelow: p.onPct, offAtOrAbove: p.offPct, onBelowAdc: p.onCode, offAtOrAboveAdc: p.offCode, elfSha256: p.sha256 });
@@ -85,16 +101,18 @@ function tool(name, description, input, output, run) {
   });
 }
 
-const TOOLS = ['lab_capabilities', 'lab_list_presets', 'lab_run_light', 'lab_compare_light', 'lab_export_trace', 'lab_verify_trace'];
+const TOOLS = ['lab_capabilities', 'lab_list_presets', 'lab_run_light', 'lab_compare_light', 'lab_export_trace', 'lab_verify_trace', 'lab_run_digit', 'lab_export_segment_trace', 'lab_verify_segment_trace'];
 
 tool('lab_capabilities', 'Bo, firmware, giới hạn và phiên bản hợp đồng mà máy chủ này hỗ trợ.', {}, {
   board: z.literal('arduino-nano'), signal: z.literal('PB5'), input: z.literal('ADC0'), tools: z.array(z.string()),
   contracts: z.array(z.strictObject({ schema: z.string(), version: z.number().int(), produces: z.boolean() })),
   limits: z.strictObject({ maxSamples: z.number(), maxParallelRuns: z.number(), maxWaitingRuns: z.number(), timeoutSeconds: z.number() }),
-  engine: z.strictObject({ commit: z.string(), sha256: hash }), boardSha256: hash, scale: z.string(), notSupported: z.array(z.string()),
+  engine: z.strictObject({ commit: z.string(), sha256: hash }), boardSha256: hash, scale: z.string(),
+  digit: z.strictObject({ status: z.string(), order: z.string(), pins: z.array(z.string()), activeHigh: z.boolean(), maxDigits: z.number().int(), elfSha256: hash }), notSupported: z.array(z.string()),
 }, async () => ({
   board: 'arduino-nano', signal: 'PB5', input: 'ADC0', tools: TOOLS,
-  contracts: [{ schema: TRACE_SCHEMA, version: TRACE_VERSION, produces: true }],
+  contracts: [{ schema: TRACE_SCHEMA, version: TRACE_VERSION, produces: true }, { schema: SEGMENT_SCHEMA, version: SEGMENT_VERSION, produces: true }],
+  digit: { status: DIGIT_STATUS, order: SEGMENTS, pins: [...PINS], activeHigh: true, maxDigits: MAX_DIGITS, elfSha256: digitLab.release.elfSha256 },
   limits: LIMITS, engine: { commit: release.engine.commit, sha256: release.engine.wasmSha256 }, boardSha256: release.boardSha256, scale: SCALE,
   notSupported: ['Nạp mã hoặc firmware từ ngoài', 'Thời gian thực, độ trễ, nhấp nháy theo nhịp', 'Đối chiếu với bo thật'],
 }));
@@ -132,8 +150,38 @@ tool('lab_verify_trace', 'Chạy lại firmware theo một tín hiệu hsa.light
   return pool.run((engine, s) => verifyLightTrace(engine, parsed, s), signal);
 });
 
+// ---------------------------------------------------------- chữ số bảy đoạn
+const captureDigits = (input, signal) => digitPool.run((engine, s) => captureSegmentTrace(engine, input, s), signal);
+
+tool('lab_run_digit', 'Thử nghiệm: chạy firmware một chữ số bảy đoạn, trả mức bảy chân đọc từ engine sau khi firmware xác nhận từng mẫu. Bit 0 là đoạn a, bit 6 là g. Mỗi lần gọi là một máy mới, mọi đoạn tắt.', { digits }, {
+  digits: z.array(z.number().int()), masks, segments: z.array(z.string()).describe('Các đoạn đang bật ở từng mẫu, ví dụ bc'), order: z.literal(SEGMENTS), status: z.string(), engineSha256: hash, boardSha256: hash, elfSha256: hash,
+}, async (args, signal) => {
+  const { trace: t } = await captureDigits(args.digits, signal);
+  return {
+    digits: t.digits, masks: t.masks, segments: t.masks.map((mask) => [...SEGMENTS].filter((_, i) => (mask >> i) & 1).join('')),
+    order: SEGMENTS, status: DIGIT_STATUS, engineSha256: t.engineSha256, boardSha256: t.boardSha256, elfSha256: t.elfSha256,
+  };
+});
+
+tool('lab_export_segment_trace', 'Thử nghiệm: chạy firmware chữ số rồi đóng gói thành tín hiệu hsa.segment-trace v1 cho CAD. Ghi nguyên văn "text" ra tệp UTF-8.', { digits }, { fileName: z.string(), trace: segmentTrace, text: z.string(), sha256: hash }, async (args, signal) => {
+  const { trace: t, text } = await captureDigits(args.digits, signal);
+  return { fileName: `segment-${t.digits.join('')}.json`, trace: t, text, sha256: sha256(text) };
+});
+
+tool('lab_verify_segment_trace', 'Thử nghiệm: chạy lại firmware chữ số theo một tín hiệu hsa.segment-trace v1 và so từng mẫu. Tệp mẫu (source: fixture) luôn bị từ chối.', { trace: z.record(z.string(), z.unknown()).describe('Nội dung tệp JSON, dạng đối tượng') }, {
+  ok: z.boolean(), status: z.enum(['match', 'other-engine', 'mismatch', 'unknown-firmware', 'fixture', 'invalid']), message: z.string(), masks: masks.optional().describe('Kết quả chạy lại'), firstMismatch: z.number().int().optional(),
+}, async (args, signal) => {
+  let parsed;
+  try {
+    parsed = parseSegmentTrace(args.trace);
+  } catch (error) {
+    return { ok: false, status: 'invalid', message: error.message };
+  }
+  return digitPool.run((engine, s) => verifySegmentTrace(engine, parsed, s), signal);
+});
+
 // ------------------------------------------------------------------- vòng đời
-const stop = () => { pool.dispose(); process.exit(0); };
+const stop = () => { pool.dispose(); digitPool.dispose(); process.exit(0); };
 process.stdin.on('end', stop);
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
