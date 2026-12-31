@@ -3,6 +3,7 @@
 // hình đều của nó. Duyệt chỉ có trên trang CAD3D; ở đây chỉ dẫn tới đó rồi đọc lại.
 import { $, copyable, h, number, paint, send, short, when } from './dom.js';
 import { APPROVAL, CLIENTS, cadLink, consent, homeOf, link } from './design.js';
+import { WAY, wayVerdict } from './way.js';
 
 let state;
 const shop = () => state.workshop;
@@ -18,7 +19,7 @@ let compared = null;
 /** Như của tấm, trừ những câu nói về ảnh gốc: mô hình tham số không cần ảnh. */
 const SIGNED = { ...APPROVAL,
   pending: () => ['notice', 'Chưa duyệt. Xem từng tham số, hình và cảnh báo, rồi duyệt trên trang CAD3D.'],
-  stale: () => ['notice', 'Thiết kế đã đổi sau lần duyệt trước. Phải duyệt lại trên trang CAD3D.'] };
+  stale: (a) => ['notice', `${{ sourcesChanged: 'Mô hình không đổi, nhưng nguồn của số hoặc giả định đã đổi sau lần duyệt trước', sourcesUnseen: 'Lần duyệt trước chưa kèm nguồn số và giả định', altered: 'Hồ sơ của lần duyệt trước không còn nguyên', movedStore: 'Lần duyệt trước làm ở một thư mục khác' }[a.why] ?? 'Thiết kế đã đổi sau lần duyệt trước'}. Phải duyệt lại trên trang CAD3D.`] };
 const WORD = { approved: ['good', 'đã duyệt'], pending: ['', 'chưa duyệt'], stale: ['bad', 'phải duyệt lại'], legacy: ['bad', 'không có bằng chứng duyệt'], unknown: ['bad', 'chưa rõ'] };
 const SEVERITY = { error: ['bad', 'Lỗi'], warning: ['bad', 'Cảnh báo'], caution: ['', 'Lưu ý'], unknown: ['', 'Lời báo'] };
 const mm = (v) => { const said = number(v); return said === '-0' ? '0' : said; };
@@ -129,6 +130,12 @@ function differs({ values, parts, same: kept, places, solids, places3d, moreMove
     same(...solids) && h('li', { textContent: `Số lần đặt trong cụm ${same(...solids)}.` }));
 }
 
+/** Mốc của mô hình có chuyển động: đã duyệt và đã chứng minh cả hành trình là hai chuyện, nên hai ô. */
+function way(r) {
+  const { state: found, why } = wayVerdict(r.seen, Boolean(shop().motion?.canSweep));
+  return h('td', { className: WAY[found][0], data: { way: found }, textContent: `hành trình: ${WAY[found][1]}${why.length ? ` (${why.join('; ')})` : ''}` });
+}
+
 function revisions(p) {
   const open = shop().parametric?.ok;
   const approved = open && p.approval.status === 'approved';
@@ -142,6 +149,7 @@ function revisions(p) {
       const signed = open && r.approval.status === 'approved';
       return h('tr', { data: { revision: r.id, approval: r.approval.status } }, h('td', {}, h('b', { textContent: r.id }), ` ${r.name}`), h('td', { textContent: when(r.createdAt) }), h('td', {}, h('code', { textContent: short(r.contentHash), title: r.contentHash })),
         h('td', { className: signed ? 'good' : 'bad', textContent: signed ? 'đã duyệt' : 'không có bằng chứng duyệt' }),
+        p.motion && way(r),
         h('td', {}, h('div', { className: 'row' },
           signed && !made && h('button', { type: 'button', textContent: 'Xuất hồ sơ', data: { export: r.id }, onclick: () => send('/api/export', { project: p.id, revision: r.id }) }),
           made && signed && link(`/ho-so/${p.id}/${r.id}`, `Tải ${made.fileName}`),
@@ -163,7 +171,7 @@ function one(id) {
     if (!p) return [h('p', {}, shop().readAt ? 'Không có mô hình này trong kho. ' : 'Đang đọc kho. ', h('a', { href: '#/tham-so', textContent: 'Xem danh sách' }), '.')];
     const [tone, say] = p.parametric.status === 'ready' || p.approval.status === 'approved' ? SIGNED[p.approval.status](p.approval) : ['notice', 'Chưa duyệt được: mô hình còn lỗi, xem dưới hình. Sửa xong mới duyệt trên trang CAD3D.'];
     return h('section', { className: 'card' }, h('div', { className: 'row' }, h('h2', { textContent: p.name }), cadLink(p), p.motion && link(`#/chuyen-dong/${p.id}`, 'Chuyển động', { id: 'pm-motion' }), h('button', { type: 'button', textContent: 'Đọc lại', onclick: () => send('/api/refresh') })),
-      h('p', { className: tone, id: 'pm-approval', data: { approval: p.approval.status }, textContent: say }),
+      h('p', { className: tone, id: 'pm-approval', data: { approval: p.approval.status, why: p.approval.why ?? '' }, textContent: say }),
       shop().parametric.ok && p.parametric.status === 'ready' && p.approval.status !== 'approved' && h('div', { className: 'row' }, link(p.approval.page ?? p.page, 'Mở trang duyệt trong CAD3D', { id: 'pm-review', target: `cad-${p.id}`, rel: 'opener', className: 'button primary' }), h('span', { className: 'hint', textContent: 'Duyệt xong, trang này tự cập nhật.' })),
       h('dl', { className: 'facts' }, ...[['ID', p.id], ['Phiên bản', String(p.version)], ['Mã nội dung', p.contentHash], ['Kho', shop().folder]].flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { data: { fact: k } }, h('code', { textContent: v }))])));
   });

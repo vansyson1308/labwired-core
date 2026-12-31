@@ -1,0 +1,31 @@
+# Bộ chấm đường đầu công tác, vòng 10
+
+Đề là lịch góc và tọa độ của một chu kỳ 360°. Bộ chấm so từng góc với đúng lịch đó, viết riêng từ đề,
+không gọi hay chép mã của CAD3D. Không nằm trong ứng dụng hay bộ cài.
+
+| Tệp | Việc |
+|---|---|
+| `tieu-chi.json` | Ngưỡng của đề. Chốt trước khi thấy cơ cấu nào của CAD3D |
+| `de_bai.py` | Lịch bài chuẩn 10B, bộ sinh biến thể theo seed, hai bài không thể làm được |
+| `cham.py` | Sinh các góc phải trả lời, rồi chấm CSV `goc,x,y,z` |
+| `kiem_duong.py` | Chấm một hồ sơ hành trình từng tầng: mã băm, đúng đề, bằng chứng tự nói ngược, đường tính lại từ STEP, bảng tọa độ, STEP từng góc. Lệnh `pha` làm hỏng hồ sơ từng chỗ, có và không băm lại, rồi nói tầng nào thấy |
+| `cham_truc.py` | Chấm lần chạy trục theo thời gian từ chính trace xung và đường tính lại từ STEP, tách bốn sai số |
+| `bai.py` | Chấm trọn một lượt của [`e2e/duong.mjs`](../e2e/duong.mjs): đề bị từ chối, từng hồ sơ, phá hồ sơ, từng lần chạy trục, và ứng dụng có nói đúng số không |
+| `noi_cum.py` | Chỗ duy nhất biết tên trường trong gói của CAD3D |
+| `tai_lap.py` | Tính lại đường chỉ từ STEP từng chi tiết, khớp và góc. Vách cam lấy từ mặt cắt của khối, bán kính con lăn đo trên khối. Chạy trong tiến trình riêng, không nhận đề hay bảng tọa độ |
+| `mau_may.py` | Chỉ để thử `tai_lap.py`: một máy ba cam tự dựng, đúng hoặc cố ý sai |
+| `test_tai_lap.py` | Máy đúng phải ra lại đúng đường; lệch pha, tráo trục, mất đoạn, sai đơn vị, thiếu khớp phải bị thấy |
+| `test_kiem_duong.py` | Thử `kiem_duong.py` bằng một hồ sơ giả dựng từ máy của `mau_may.py` |
+| `test_cham_truc.py`, `test_bai.py` | Thử hai tệp trên bằng trace và câu trả lời tự viết |
+| `test_ve_duong.py` | Thử chính bộ chấm bằng đường sinh từ lịch rồi làm hỏng từng chỗ |
+
+```bash
+python -I test_ve_duong.py
+```
+
+`tai_lap.py` và phép thử của nó cần Open CASCADE như [`cham-hinh`](../cham-hinh/requirements.txt). Nó trả
+mã 3 khi tính được đường nhưng có khớp không thấy hình đỡ: lúc đó chuỗi truyền động là chưa xác nhận.
+Con lăn luôn tì vào vách và điểm luôn nằm trên mặt phẳng là giả định, không phải điều đã kiểm.
+
+CSV chỉ nên do một bộ tái lập từ STEP viết ra, và phải viết xong trước khi bộ chấm mở đề. Mã thoát 0 là
+đạt, 1 là không đạt, 2 là chưa chấm được. Các góc đã thử là mẫu rời: bộ chấm không nói gì về khoảng giữa.

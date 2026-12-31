@@ -1,0 +1,28 @@
+{
+  "schema": "machlab.axis-firmware/1",
+  "program": "truc-co-goc",
+  "protocol": 1,
+  "status": "trục mô phỏng của Hardware Studio, ngoài danh mục bài học",
+  "source": "truc_co_goc.c",
+  "sourceSha256": "c63341e879840cd1b8237af80c9a5fc990139cecf74814f27b66da69a92ad496",
+  "toolchain": {
+    "gcc-avr": "1:7.3.0+Atmel3.7.0-1",
+    "avr-libc": "1:2.0.0+Atmel3.7.0-1",
+    "binutils-avr": "2.26.20160125+Atmel3.7.0-2"
+  },
+  "flags": [
+    "-mmcu=atmega328p",
+    "-Os",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fno-ident",
+    "-Wl,--build-id=none"
+  ],
+  "mcu": "atmega328p",
+  "cpuHz": 16000000,
+  "file": "truc-co-goc.elf",
+  "bytes": 2860,
+  "sha256": "0eb3f0b58e5f67e610d4fda06acf36d4aade974a52dda11094aee8c1bbf365e9"
+}

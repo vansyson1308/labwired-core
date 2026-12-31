@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { R1, R2, POST, angles, joints, shape, variants } from './co-cau.mjs';
 import { gone, kill, log, manifest, newHome, openBrowser, openPage, out, processes, program, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections, context } from './harness.mjs';
-import { rezip, unzip } from './mo-hinh.mjs';
+import { retold } from './mo-hinh.mjs';
 import { plateModel, plates } from './lo.mjs';
 import { capture, schedule } from './truc-buoc/chay.mjs';
 import { approve, calls, connect, one, post, save, shown } from './khach.mjs';
@@ -114,15 +114,6 @@ const openMotion = async (page, app, o) => {
   await man.fresh(page);
 };
 const send = async (app, zip) => (await fetch(`http://127.0.0.1:${app.port}/api/package`, { method: 'POST', headers: { origin: `http://127.0.0.1:${app.port}` }, body: zip })).json();
-/** Sửa bên trong một gói rồi tính lại mọi mã băm trong manifest cho khớp. */
-function tamper(zip, bend) {
-  const files = new Map(unzip(zip));
-  const m = JSON.parse(files.get('manifest.json').toString('utf8'));
-  bend(files, m);
-  for (const f of m.files) { const bytes = files.get(f.path); f.bytes = bytes.length; f.sha256 = sha256(bytes); }
-  files.set('manifest.json', Buffer.from(`${JSON.stringify(m, null, 2)}\n`));
-  return rezip([...files]);
-}
 const BENT = {
   'mot-so-trong-bang': (files) => { const j = JSON.parse(files.get('poses.json').toString('utf8')); j.poses[45].probes[0].world[0] += 1e-4; files.set('poses.json', Buffer.from(JSON.stringify(j, null, 2))); },
   'doi-cho-hai-step': (files) => { const [x, y] = [...files.keys()].filter((f) => /\.step$/i.test(f)); const keep = files.get(x); files.set(x, files.get(y)); files.set(y, keep); },
@@ -297,11 +288,11 @@ await trial(async () => {
     // Gói R1 bị sửa rồi khai lại mã băm cho khớp: đổi một số trong bảng tư thế, đổi chỗ hai STEP cho nhau, bỏ một góc.
     report.bent = {};
     for (const [name, bend] of Object.entries(BENT)) {
-      const bent = verify(`sua-${name}.zip`, tamper(pack1.zip, bend));
+      const bent = verify(`sua-${name}.zip`, retold(pack1.zip, bend));
       assert.equal(bent.verdict, 'FAIL', `${name}: ${JSON.stringify(bent)}`);
       report.bent[name] = bent.codes;
     }
-    assert.equal(verify('dong-lai.zip', tamper(pack1.zip, () => {})).verdict, 'PASS', 'Chỉ đóng lại ZIP mà bị báo sai: phép thử sửa gói ở trên không chứng minh gì');
+    assert.equal(verify('dong-lai.zip', retold(pack1.zip, () => {})).verdict, 'PASS', 'Chỉ đóng lại ZIP mà bị báo sai: phép thử sửa gói ở trên không chứng minh gì');
     // Xuất hồ sơ hành trình bằng nút trên trang.
     await openMotion(page, app, await now(a));
     await page.selectOption('#mo-revision', 'R2');

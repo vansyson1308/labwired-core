@@ -30,8 +30,8 @@ const web = createServer((req, res) => res.setHeader('content-type', 'applicatio
 await new Promise((done) => { web.listen(0, '127.0.0.1', done); });
 const url = `http://127.0.0.1:${web.address().port}/`;
 
-const TOOLS = ['cad_apply', 'cad_capabilities', 'cad_compare', 'cad_create_digit', 'cad_create_lightdock', 'cad_create_model', 'cad_create_plate', 'cad_digit_frame', 'cad_evaluate', 'cad_export_verified', 'cad_import_light_trace', 'cad_import_segment_trace', 'cad_light_frame', 'cad_list_projects', 'cad_motion_scan', 'cad_motion_solve', 'cad_open', 'cad_preview', 'cad_propose', 'cad_save_revision', 'cad_search', 'cad_undo'];
-const can = (t) => (t === 'cad_create_model' ? read().kinds?.length : !t.startsWith('cad_motion') || read().kinds?.some((k) => k.motion));
+const TOOLS = ['cad_apply', 'cad_capabilities', 'cad_compare', 'cad_create_digit', 'cad_create_lightdock', 'cad_create_model', 'cad_create_plate', 'cad_digit_frame', 'cad_evaluate', 'cad_export_verified', 'cad_import_light_trace', 'cad_import_segment_trace', 'cad_light_frame', 'cad_list_projects', 'cad_motion_scan', 'cad_motion_solve', 'cad_open', 'cad_path_check', 'cad_preview', 'cad_propose', 'cad_save_revision', 'cad_search', 'cad_undo'];
+const can = (t) => (t === 'cad_create_model' ? read().kinds?.length : t === 'cad_path_check' ? read().kinds?.some((k) => k.path) : !t.startsWith('cad_motion') || read().kinds?.some((k) => k.motion));
 const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
 const NOT_CHECKED = ['Lực và ma sát'];
 /**
@@ -45,7 +45,7 @@ const fakePose = (p, angle, geometry) => {
   if (p.fake?.unsolved?.includes(angle)) return { angle: at, solved: false, geometry: null, problem: { code: 'no_solution', severity: 'error', path: 'motion.joints', reason: 'Không có tư thế (giả).', remedy: '', object: { kind: 'motion', id: '' } } };
   return { angle: at, seconds: 0, solved: true, residualMm: 0, residualDeg: 0, rotationError: 0, leastSingularValue: 1, limits: angle > 300 ? 'exceeded' : 'within', geometry: met,
     joints: [{ id: 'r', value: angle, unit: 'deg', residualMm: 0, residualDeg: 0, pastBound: 0 }, { id: 's', value: angle / 10, unit: 'mm', residualMm: 0, residualDeg: 0, pastBound: Math.max(0, angle / 10 - 30) }],
-    probes: Object.keys(p.draft.model.motion.probes).map((id, i) => ({ id, world: [angle / 10 + i, i - angle / 20, 5] })) };
+    probes: Object.keys(p.draft.model.motion.probes).map((id, i) => ({ id, world: [angle / 10 + i, i - angle / 20, 5], ...(p.draft.model.target && { at: [angle / 10 + i, 1 + i - angle / 20, 5] }) })) };
 };
 const moving = async ({ project, contentHash }) => {
   const p = answers.cad_open({ project });
@@ -74,6 +74,7 @@ const answers = {
       result: done ? { schema: 'hsa.motion-scan/v1', scanner: 'gia', contentHash: p.contentHash, from, to, driverRange: [0, 360], wholeRange: from === 0 && to === 360, coverage: 'partial', verdict: 'overlap', counts: { pairs: 1, clear: 0, contact: 0, touching: 0, inconclusive: 0, overlap: 1 }, unproved: { intervals: 3, degrees: 0.01 }, noPose: [], withoutSolid: [], joints: [], problems: [], notChecked: NOT_CHECKED,
         pairs: [{ a: 'p', b: 'q', status: 'overlap', gapAtLeastMm: null, overlaps: [{ first: [88, 88.1], last: [91.9, 92], witness: 90, sharedMm3: 2 }], intervals: [], touches: null, unproved: { intervals: 3, degrees: 0.01 } }], ...p.fake?.sweep } : null };
   },
+  cad_path_check: async (a) => { const p = await moving(a); return { proof: { ...p.fake.proof, contentHash: p.contentHash } }; },
   cad_capabilities: () => ({ workbench: { url, ...(read().kinds?.length && { modelUrl: `${url}model.html` }) }, tools: TOOLS.filter(can).map((name) => ({ name })), projectKinds: [{ kind: 'plate' }, ...(read().kinds ?? [])], workspace: { id: place }, dataFolder: dir, exportsFolder: join(dir, 'exports'), segmentTrace: { version: 1 }, lightTrace: { version: 1 }, contract: { schema: 'hsa.plate-approval/v1', version: 1, fieldOrigins: true, approvalInWorkbench: true, exportsApprovedOnly: true, linkedDrawing: true, imports: [] } }),
   cad_list_projects: () => ({ projects: read().projects.map(({ project, kind, name, version, contentHash }) => ({ project, kind, name, version, contentHash })) }),
   cad_open: ({ project }) => { const p = read().projects.find((x) => x.project === project) ?? refuse('notFound', 'Không có dự án này.'); return { savedAt: '2026-12-26T00:00:00Z', revisions: [], exports: [], recentChanges: [], ...p, approval: p.approval && { ...p.approval, page: `${url}model.html#project=${project}&approve=draft` } }; },

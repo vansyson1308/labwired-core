@@ -201,6 +201,13 @@ test('hợp đồng: câu trả lời thật nào cũng đúng dạng; lệch m�
     assert.equal(deviates(a), name);
     assert.throws(() => readPoses(a, { angles: [90], model: H }), (e) => e.code === 'contract' && e.message.includes(name));
   }
+  // Tựa mặt phẳng không có số để vượt, như khớp cố định; các khớp khác thì thiếu là sai dạng.
+  for (const [type, due] of [['fixed', null], ['point_on_plane', null], ['cam_roller', 'poses.0.joints']]) {
+    const a = vd('mot');
+    a.mechanism.joints.find((j) => j.id === a.poses[0].joints[0].id).type = type;
+    delete a.poses[0].joints[0].pastBound;
+    assert.equal(deviates(a), due, type);
+  }
   for (const a of [null, {}, [], 'x']) assert.throws(() => readPoses(a, { angles: [90], model: H }), { code: 'contract' });
 });
 
@@ -268,7 +275,7 @@ test('quét cả đoạn: đọc đúng ví dụ của hợp đồng; còn đi�
 
 test('phép quét ghi cùng lời duyệt: chỉ của đúng nội dung đang mở', () => {
   const o = vd('save');
-  assert.deepEqual(readSeen(o), { from: 0, to: 360, coverage: 'continuous', unverified: 0, verdict: 'apart' });
+  assert.deepEqual(readSeen(o), { from: 0, to: 360, coverage: 'continuous', wholeRange: true, unverified: 0, verdict: 'apart' });
   assert.equal(readSeen({ ...o, contentHash: 'c'.repeat(64) }), null);
   assert.equal(readSeen({ ...o, approval: { ...o.approval, state: 'stale' } }), null);
   assert.equal(readSeen({ ...o, approval: { ...o.approval, path: { ...o.approval.path, unprovedIntervals: 2 } } }).coverage, 'inconclusive');
