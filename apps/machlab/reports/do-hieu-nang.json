@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-23",
+  "buildId": "4162567c7183b06c",
+  "engineCommit": "2dbecf71c7d197d217b791b3e06e06512fd8a7a9",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+    "cores": 4,
+    "ramGb": 16,
+    "os": "Linux 6.18.44-fc-v5705",
+    "node": "v22.24.0",
+    "chromium": "159.0.8154.112"
+  },
+  "sizeBytes": {
+    "wasm": 21280138,
+    "wasmGzip": 8215555,
+    "standaloneHtml": 11311618
+  },
+  "coldStartMs": {
+    "máy đo, mạng nội bộ": {
+      "ready": {
+        "n": 10,
+        "p50": 383.6,
+        "p95": 512.7,
+        "max": 512.7
+      },
+      "firstSample": {
+        "n": 10,
+        "p50": 102,
+        "p95": 176.3,
+        "max": 176.3
+      }
+    },
+    "giả lập: CPU chậm 6 lần, mạng 20 Mbit/s": {
+      "ready": {
+        "n": 5,
+        "p50": 5300.4,
+        "p95": 5421.7,
+        "max": 5421.7
+      },
+      "firstSample": {
+        "n": 5,
+        "p50": 175.5,
+        "p95": 249.6,
+        "max": 249.6
+      }
+    }
+  },
+  "bootMs": {
+    "n": 60,
+    "p50": 3.1,
+    "p95": 9,
+    "max": 123.2
+  },
+  "sampleRoundTripMs": {
+    "n": 660,
+    "p50": 2.1,
+    "p95": 4.8,
+    "max": 20
+  },
+  "sampleInWorkerMs": {
+    "n": 660,
+    "p50": 1.8,
+    "p95": 3.7,
+    "max": 11.6
+  },
+  "rendererRssMb": 220,
+  "controlStateMachineNsPerSample": 11.3
+}

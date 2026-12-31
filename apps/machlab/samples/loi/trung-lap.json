@@ -1,0 +1,169 @@
+{
+ "schema": "machlab.submission",
+ "version": 1,
+ "id": "phieu-thu-11",
+ "revision": 1,
+ "testData": true,
+ "lesson": {
+  "schema": "machlab.lesson",
+  "version": 1,
+  "id": "den-san-truong",
+  "title": "Đèn sân trường lúc chạng vạng",
+  "question": "Vì sao đèn sân trường nhấp nháy lúc chạng vạng?",
+  "grade": 8,
+  "subject": "Công nghệ",
+  "series": null,
+  "objectives": [
+   "Đọc được đồ thị tín hiệu cảm biến và trạng thái đèn trên cùng một trục.",
+   "Giải thích được vì sao một ngưỡng làm đèn nhấp nháy khi ánh sáng dao động quanh ngưỡng đó.",
+   "Cải tiến bộ điều khiển và dùng số liệu để chứng minh cải tiến có tác dụng."
+  ],
+  "request": "",
+  "setting": "san-truong",
+  "experiment": {
+   "family": "threshold-controller",
+   "boardId": "arduino-nano",
+   "sensorId": "anh-sang",
+   "actuatorId": "den",
+   "sense": 0
+  },
+  "main": {
+   "title": "Chạng vạng",
+   "samples": [
+    80,
+    49,
+    51,
+    48,
+    52,
+    20,
+    51,
+    49,
+    52,
+    48,
+    80
+   ]
+  }
+ },
+ "alias": "DỮ LIỆU THỬ 11",
+ "prediction": {
+  "changes": 3,
+  "reason": ""
+ },
+ "runs": [
+  {
+   "id": "chay-11a",
+   "presetId": "bat50-tat50",
+   "scenarioId": "chinh",
+   "scenarioVersion": 1,
+   "samples": [
+    80,
+    49,
+    51,
+    48,
+    52,
+    20,
+    51,
+    49,
+    52,
+    48,
+    80
+   ],
+   "adc": [
+    819,
+    501,
+    522,
+    491,
+    532,
+    204,
+    522,
+    501,
+    532,
+    491,
+    819
+   ],
+   "outputs": [
+    0,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0
+   ],
+   "provenance": {
+    "engineCommit": "2dbecf71c7d197d217b791b3e06e06512fd8a7a9",
+    "engineSha256": "f12373645711812347ae6bec87ad35314a417e864580cb978bb550bad6548a6f",
+    "elfSha256": "30ac62564595f15ba843c6de10b71408617fbdd570fffd70a395c6467f03b4d8",
+    "boardSha256": "24a71c2c609cbab599ff6aa0dc48fbb443380e2857249a8d048f3a603cf9751d"
+   }
+  },
+  {
+   "id": "chay-11b",
+   "presetId": "bat40-tat60",
+   "scenarioId": "chinh",
+   "scenarioVersion": 1,
+   "samples": [
+    80,
+    49,
+    51,
+    48,
+    52,
+    20,
+    51,
+    49,
+    52,
+    48,
+    80
+   ],
+   "adc": [
+    819,
+    501,
+    522,
+    491,
+    532,
+    204,
+    522,
+    501,
+    532,
+    491,
+    819
+   ],
+   "outputs": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0
+   ],
+   "provenance": {
+    "engineCommit": "2dbecf71c7d197d217b791b3e06e06512fd8a7a9",
+    "engineSha256": "f12373645711812347ae6bec87ad35314a417e864580cb978bb550bad6548a6f",
+    "elfSha256": "026ce3e188e9e6d5763b7ce5157b59b5618c454971171a0dab247cbe11f758e6",
+    "boardSha256": "24a71c2c609cbab599ff6aa0dc48fbb443380e2857249a8d048f3a603cf9751d"
+   }
+  }
+ ],
+ "marks": [
+  {
+   "run": 2,
+   "sample": 3
+  },
+  {
+   "run": 2,
+   "sample": 7
+  }
+ ],
+ "explanation": "Câu giải thích mẫu, do máy tạo. Hai lần cùng là 51 nhưng lần sau đèn đã bật từ trước nên vẫn giữ.",
+ "challenge": null,
+ "transfer": null
+}
