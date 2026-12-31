@@ -193,7 +193,7 @@ test('chọn một cách làm: nhớ qua lần mở sau, chỉ kiểm client đ�
   assert.equal(c.state.way, null);
   await assert.rejects(c.ready(), Problem);
   assert.throws(() => c.choose({ way: 'gemini' }), Problem);
-  for (const [way, want] of [['codex', ['codex']], ['claude', ['claude']], ['tay', []]]) {
+  for (const [way, want] of [['codex', ['codex']], ['claude', ['claude']], ['desktop', ['desktop']], ['tay', []]]) {
     c.choose({ way });
     const again = make();
     const asked = [];
@@ -230,8 +230,8 @@ describe('lệnh kết nối', () => {
   });
   test('cuộc gọi từ client chỉ tính theo tên client tự khai trong kho', () => {
     const at = (by, time) => ({ by, at: time, what: 'Lưu' });
-    const seen = lastWrites([{ id: 'p-1', name: 'x', changes: [at('mcp:hardware-studio', '3'), at('mcp:claude-code', '1'), at('mcp:claude-code', '2'), at('browser', '4')] }]);
-    assert.deepEqual([seen.claude.at, seen.codex], ['2', undefined]);
+    const seen = lastWrites([{ id: 'p-1', name: 'x', changes: [at('mcp:hardware-studio', '3'), at('mcp:claude-ai', '5'), at('mcp:claude-code', '1'), at('mcp:claude-code', '2'), at('browser', '4')] }]);
+    assert.deepEqual([seen.claude.at, seen.desktop.at, seen.codex], ['2', '5', undefined]);
   });
 });
 
@@ -270,5 +270,8 @@ test('kho cũ: chỉ kể dự án không phải mẫu, không đụng tới t�
   assert.deepEqual([await copy(['digit']), posted], [{ project: 'm-eeeeee' }, [['http://127.0.0.1:9/api/digits/import', digit]]]);
   Object.assign(said, { ok: false, status: 409, value: { error: { code: 'conflict', message: 'Trùng' } } });
   await assert.rejects(copy(['digit']), { code: 'conflict' });
+  // Hợp đồng khai là nhập được mà CAD3D không có địa chỉ đó: lỗi của bản đi kèm, không phải của tệp.
+  Object.assign(said, { ok: false, status: 404, value: { error: { code: 'notFound', message: 'Không có địa chỉ này.' } } });
+  await assert.rejects(copy(['digit']), { code: 'outdated' });
   assert.equal(readFileSync(join(folder, 'digits', 'm-cccccc.json'), 'utf8'), digit);
 });

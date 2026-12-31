@@ -97,7 +97,7 @@ h2 { font-size: 1.15rem; } h3 { font-size: 1rem; margin: 0; }
 .card { display: grid; gap: 0.8rem; padding: 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); align-content: start; min-width: 0; }
 .card > button, .card > a.button { justify-self: start; }
 .pair, .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; align-items: start; }
-.stack, #recent, #project-list, #drawings, #manual { display: grid; gap: 0.7rem; align-content: start; min-width: 0; }
+.stack, #examined, #recent, #project-list, #drawings, #manual { display: grid; gap: 0.7rem; align-content: start; min-width: 0; }
 .sheet { display: block; width: 100%; max-height: 32rem; object-fit: contain; border: 1px solid var(--line); background: #fff; }
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.6rem; }
 .figures label, #manual > label { display: grid; gap: 0.2rem; font-weight: 400; }

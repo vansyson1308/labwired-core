@@ -36,6 +36,7 @@ function show(url) {
 
 /** Lỗi trước khi có trang: nói trong cửa sổ, và bằng một trang tĩnh. */
 function giveUp(error) {
+  if (['EACCES', 'EPERM', 'EROFS'].includes(error.code)) error = new Error(`Không ghi được ${error.path ?? 'vào kho'} (${error.code}): thư mục chỉ đọc hoặc thiếu quyền. Dự án đã lưu không bị đổi.`);
   console.error(`Không mở được Hardware Studio AI: ${error.message}`);
   const page = join(tmpdir(), 'hardware-studio-loi.html');
   const text = String(error.message).replace(/[&<]/g, (c) => ({ '&': '&amp;', '<': '&lt;' })[c]);
@@ -54,7 +55,7 @@ try {
     process.exit(0);
   }
   // Chỉ nạp phần còn lại sau khi có khóa, để lần mở thứ hai trả lời ngay.
-  const [{ Studio }, { serve }, { Workshop }, { Connect }, { atWork }] = await Promise.all(['studio', 'http', 'workshop', 'connect', 'at-work'].map((n) => import(`./${n}.mjs`)));
+  const [{ Studio }, { serve }, { Workshop }, { Connect }, { atWork }, { Diagnosis }] = await Promise.all(['studio', 'http', 'workshop', 'connect', 'at-work', 'diagnose'].map((n) => import(`./${n}.mjs`)));
   const session = join(home, `phien-${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`);
   mkdirSync(session);
   // Mở xong thì chỉ ghi vào nhật ký: bôi chữ trong cửa sổ dòng lệnh Windows làm lệnh ghi ra đó
@@ -77,6 +78,7 @@ try {
   });
   const workshop = new Workshop({ studio, place, verifier: studioProgram(values.cad) });
   const connect = new Connect({ workshop, servers: own, home: session, program: studioProgram(values.cad) });
+  const diagnosis = new Diagnosis({ studio, workshop, connect, verifier: studioProgram(values.cad) });
   let was = '';
   studio.on('change', () => {
     const now = studio.parts.store.status;
@@ -108,7 +110,7 @@ try {
   process.on('exit', () => lock.release());
 
   const { version, labwired, cad3d } = manifest() ?? { version: 'mã nguồn' };
-  web = await serve({ studio, workshop, connect, instance, quit: () => quit('người dùng'), about: { version, labwired: labwired?.sha, cad3d: cad3d?.sha, dataFolder: session, storeFolder: place.cad, maxSamples: 24 } });
+  web = await serve({ studio, workshop, connect, diagnosis, instance, quit: () => quit('người dùng'), about: { version, labwired: labwired?.sha, cad3d: cad3d?.sha, dataFolder: session, storeFolder: place.cad, maxSamples: 24 } });
   let idle;
   let since;
   const wait = () => {

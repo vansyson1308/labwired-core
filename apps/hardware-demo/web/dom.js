@@ -22,11 +22,12 @@ export function paint(node, key, make) {
 }
 
 /** Gửi một lệnh tới ứng dụng. Hỏng thì hiện câu lỗi ở `wrong` và trả null. */
-export async function send(path, body = {}, wrong = $('wrong')) {
+export async function send(path, body = {}, headers = {}) {
+  const wrong = $('wrong');
   wrong.hidden = true;
   try {
     const raw = body instanceof Blob;
-    const answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), ...(raw && { headers: { 'x-ten-tep': encodeURIComponent(body.name ?? '') } }) });
+    const answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), ...(raw && { headers: { 'x-ten-tep': encodeURIComponent(body.name ?? ''), ...headers } }) });
     const value = await answer.json();
     if (answer.ok) return value;
     wrong.textContent = value.error;

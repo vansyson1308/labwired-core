@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Bản vẽ, dự án, duyệt số, mốc và hồ sơ. Mọi số ở đây đọc từ kho; hình là ảnh kernel dựng.
 import { $, copyable, h, number, paint, send, short, when } from './dom.js';
+import { packages } from './evidence.js';
 
 const KINDS = { plate: 'Tấm', lightdock: 'Vỏ đèn', digit: 'Chữ số' };
 const link = (href, text, extra = {}) => h('a', { href, className: 'button', textContent: text, ...extra });
@@ -76,7 +77,7 @@ const place = () => `Hai MCP là hardware-studio-cad và hardware-studio-lab. G�
 const asks = {
   design: (d, name) => `${SHARED.design}
 
-Ảnh: ${d.file}, trong thư mục này. Tên dự án: ${name}
+Ảnh: ${d.file}, ${state.connect.way === 'desktop' ? 'đính kèm trong tin nhắn này' : 'trong thư mục này'}. Tên dự án: ${name}
 ${place()}`,
   go: (p) => { const n = p.revisions.length; return `${SHARED.go(p.id, n ? `R${n}` : 'bản nháp', `R${n + 1}`)}
 
@@ -84,7 +85,7 @@ ${place()}`; },
 };
 const quoted = (text) => (state.connect.windows ? `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'` : `'${text.replaceAll("'", "'\\''")}'`);
 
-const CLIENTS = { claude: ['Claude Code', 'Anthropic'], codex: ['Codex CLI', 'OpenAI'] };
+const CLIENTS = { claude: ['Claude Code', 'Anthropic'], desktop: ['Claude Desktop', 'Anthropic'], codex: ['Codex CLI', 'OpenAI'] };
 const agreed = new Set(); // client mà người dùng đã đồng ý gửi, trong lần mở trang này
 /** Nói rõ cái gì đi đâu, và chỉ đưa lệnh ra khi người dùng đồng ý. */
 function consent(client, what, make) {
@@ -120,16 +121,16 @@ function drawing(id) {
   $('way-ai').hidden = way === 'tay';
   if ($('way-hand').dataset.way !== `${d.id} ${way}`) { $('way-hand').dataset.way = `${d.id} ${way}`; $('way-hand').open = way === 'tay' || !way; }
   paint($('way-ai'), [d, shop().folder, way, clients[way]?.installed], () => {
-    if (!CLIENTS[way]) return [h('h2', { textContent: 'Nhờ AI đọc bản vẽ' }), h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code hoặc Codex CLI' }), ' ở màn Bắt đầu, hoặc tự nhập số ở cột bên.')];
+    if (!CLIENTS[way]) return [h('h2', { textContent: 'Nhờ AI đọc bản vẽ' }), h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex CLI' }), ' ở màn Bắt đầu, hoặc tự nhập số ở cột bên.')];
     const [name] = CLIENTS[way];
     return [
       h('h2', { textContent: `Nhờ ${name} đọc bản vẽ` }),
       clients[way]?.installed === false && h('p', { className: 'bad', textContent: `Lần kiểm gần nhất không chạy được ${name} trên máy này. Bạn vẫn tự nhập số được.` }),
       h('p', {}, 'Lần đầu dùng: ', h('a', { href: '#/ket-noi', textContent: `kết nối ${name}` }), ' trước.'),
       ...consent(way, 'ảnh bản vẽ và câu hỏi', () => [
-        copyable('1. Vào thư mục chỉ có ảnh này', `${windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`),
-        way === 'claude' ? copyable('2. Mở Claude Code', 'claude') : copyable('2. Mở Codex, kèm ảnh', `codex -i ${quoted(d.file)}`),
-        copyable('3. Dán lời nhờ', asks.design(d, `${d.file.replace(/\.png$/i, '')} ${d.id}`)),
+        way === 'desktop' ? copyable('1. Trong Claude Desktop, tạo cuộc trò chuyện mới rồi đính kèm ảnh này', d.path) : copyable('1. Vào thư mục chỉ có ảnh này', `${windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`),
+        way !== 'desktop' && (way === 'claude' ? copyable('2. Mở Claude Code', 'claude') : copyable('2. Mở Codex, kèm ảnh', `codex -i ${quoted(d.file)}`)),
+        copyable(way === 'desktop' ? '2. Dán lời nhờ vào cùng tin nhắn' : '3. Dán lời nhờ', asks.design(d, `${d.file.replace(/\.png$/i, '')} ${d.id}`)),
         h('p', { className: 'hint', textContent: `Mã ${d.id} trong tên dự án giúp trang này nhận ra dự án. Sau đó đổi tên thoải mái, liên kết giữ theo ID.` }),
       ]),
     ];
@@ -213,7 +214,7 @@ function revisions(p, d) {
           made && h('button', { type: 'button', textContent: 'Kiểm lại gói', data: { recheck: r.id }, onclick: () => send('/api/check', { project: p.id, revision: r.id }) }),
           made && signed && link(`/ho-so/${p.id}/${r.id}`, `Tải ${made.fileName}`),
           made && h('code', { textContent: `SHA-256 ${short(made.packageSha256)}`, title: made.packageSha256 }),
-          made?.check && h('span', { className: made.check.ok ? 'good' : 'bad', data: { check: String(made.check.ok) }, title: made.check.say, textContent: made.check.ok ? 'plate-studio verify: đạt' : 'plate-studio verify: HỎNG' }))));
+          made?.check && h('span', { className: made.check.geometryVerified ? 'good' : 'bad', data: { check: String(made.check.geometryVerified) }, title: made.check.say, textContent: made.check.geometryVerified ? 'plate-studio verify: đạt' : 'plate-studio verify: HỎNG' }))));
     })))),
     both.length === 2 && h('div', {}, h('button', { type: 'button', id: 'compare', textContent: `So ${both[0].id} với ${both[1].id}`, onclick: async () => { compared = { of: p.id, version: p.version, from: both[0].id, to: both[1].id, ...await send('/api/compare', { project: p.id, from: both[0].id, to: both[1].id }) }; project(p.id); } }),
       compared?.of === p.id && compared.version === p.version && compared.figures && h('p', { id: 'compared', textContent: `${compared.from} sang ${compared.to}: ${compared.figures.length ? compared.figures.map((f) => `${f.label} ${f.from} thành ${f.to}`).join('; ') : 'không số nào đổi'}. ${compared.moved.length ? `Lỗ dịch chỗ: ${compared.moved.join(', ')}.` : 'Không lỗ nào dịch chỗ.'}` })),
@@ -228,6 +229,7 @@ function project(id) {
   const d = p && shop().drawings.find((x) => x.project === id);
   const plate = p?.kind === 'plate' && !p.problem;
   for (const part of ['origin', 'model', 'numbers', 'revisions']) $(part).hidden = !plate;
+  $('packages').hidden = !p || plate || Boolean(p.problem);
   for (const part of ['handover', 'changes']) $(part).hidden = !p || Boolean(p.problem);
   paint($('project-head'), p ?? shop().readAt, () => {
     if (!p) return [h('p', {}, shop().readAt ? 'Không có dự án này trong kho. ' : 'Đang đọc kho. ', h('a', { href: '#/du-an', textContent: 'Xem danh sách' }), '.')];
@@ -247,12 +249,13 @@ function project(id) {
     paint($('numbers'), [p.contentHash, p.spec, p.approval, p.origins, shop().contract, d ?? null], () => numbers(p, d));
     paint($('revisions'), [p, d ?? null, compared, shop().contract, shop().exportsFolder], () => revisions(p, d));
   }
+  if (!plate) paint($('packages'), [p.id, p.exports, p.revisions, p.page], () => packages(p));
   const { way } = state.connect;
   const [name] = CLIENTS[way] ?? [];
   paint($('handover'), [p.id, p.revisions.length, d?.folder, way], () => [h('details', {}, h('summary', { textContent: name ? `Làm tiếp bằng ${name}` : 'Làm tiếp bằng AI' }),
     ...(name ? [h('p', { className: 'hint', textContent: `Mở phiên ${name} mới rồi dán lời nhờ. Nó tìm lại dự án theo ID, không cần client nào khác. Sửa phần thay đổi cho đúng ý bạn.` }),
-      ...consent(way, 'câu hỏi và số của dự án', () => [d && copyable('Thư mục có ảnh gốc', `${state.connect.windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`), copyable('Mở client', way), copyable('Lời nhờ', asks.go(p))])]
-      : [h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code hoặc Codex CLI' }), ' nếu muốn nhờ AI. Không bắt buộc: bạn sửa số trên trang CAD3D được.')]))]);
+      ...consent(way, 'câu hỏi và số của dự án', () => [...(way === 'desktop' ? [] : [d && copyable('Thư mục có ảnh gốc', `${state.connect.windows ? 'Set-Location' : 'cd'} ${quoted(d.folder)}`), copyable('Mở client', way)]), copyable('Lời nhờ', asks.go(p))])]
+      : [h('p', {}, h('a', { href: '#/', textContent: 'Chọn Claude Code, Claude Desktop hoặc Codex CLI' }), ' nếu muốn nhờ AI. Không bắt buộc: bạn sửa số trên trang CAD3D được.')]))]);
   paint($('changes'), p.changes, () => [h('h2', { textContent: 'Ai đã làm gì' }), h('ul', { className: 'log' }, ...p.changes.map((c) => h('li', {}, h('time', { textContent: when(c.at) }), ` ${c.what} `, h('code', { textContent: c.by }))))]);
 }
 

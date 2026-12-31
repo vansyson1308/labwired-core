@@ -1,14 +1,18 @@
-HARDWARE STUDIO AI, BẢN XEM THỬ CHO WINDOWS
+HARDWARE STUDIO AI CHO WINDOWS
 
-Thiết kế tấm gá từ ảnh bản vẽ, tự nhập số hoặc nhờ Claude Code, Codex CLI đọc.
-Mô hình, mốc và hồ sơ STEP nằm trong một kho trên máy bạn. Có thêm hai bài mẫu:
+Thiết kế tấm gá từ ảnh bản vẽ, tự nhập số hoặc nhờ Claude Desktop, Claude Code,
+Codex CLI đọc. Mô hình, mốc và hồ sơ STEP nằm trong một kho trên máy bạn. Có thêm hai bài mẫu:
 chữ số lật và đèn tự bật khi trời tối, chạy firmware ATmega328P trong mô phỏng.
 
 
 TRƯỚC KHI MỞ
 
-Gói này CHƯA KÝ SỐ và chưa được duyệt để phát. Chỉ dùng khi người phụ trách đưa
-cho bạn và nói rõ bản nào.
+Ứng dụng này CHƯA KÝ SỐ. Dòng "kind" trong release-manifest.json nói đây là bản nào:
+
+   PERSONAL_BUILD     dựng từ mã nguồn trên chính máy bạn, bằng bộ cài cá nhân.
+                      Dùng cho riêng bạn, đừng gửi cho người khác. Cài, nối, cập nhật,
+                      quay lại và gỡ: xem PERSONAL-SETUP.md trong repo labwired-core.
+   INTERNAL_PREVIEW   gói để kiểm tra, chưa được duyệt để phát. Đừng dùng làm bản cài.
 
 Nếu Chrome, Edge, Windows hay phần mềm diệt virus chặn hoặc cảnh báo: DỪNG LẠI,
 đừng mở, đừng bỏ qua cảnh báo, đừng tắt bảo vệ. Chụp màn hình và báo cho người
@@ -18,9 +22,9 @@ biết tệp an toàn.
 
 CÁCH MỞ
 
-1. Bấm chuột phải vào tệp ZIP, chọn Extract All (Giải nén tất cả).
-   Đừng mở thẳng từ trong ZIP.
-2. Mở thư mục Hardware-Studio-AI, bấm đúp Start-Hardware-Studio.cmd.
+1. Bản cá nhân đã nằm sẵn trong %LOCALAPPDATA%\HardwareStudioAI\versions. Gói ZIP thì
+   giải nén tất cả trước, đừng mở thẳng từ trong ZIP.
+2. Bấm đúp Start-Hardware-Studio.cmd trong thư mục của ứng dụng.
 3. Một cửa sổ dòng lệnh hiện ra và ở lại: đó là ứng dụng đang chạy. Trình duyệt mở
    trang của ứng dụng. Chờ bốn đèn trên cùng đều xanh.
 4. Đóng cửa sổ đó, hoặc bấm "Tắt ứng dụng" trên trang, là tắt hẳn.
@@ -31,9 +35,9 @@ tài khoản, khóa API hay cài thêm gì. Ứng dụng không tự chạy cùn
 
 THIẾT KẾ TỪ BẢN VẼ
 
-1. Màn "Bắt đầu": chọn một trong ba cách, Claude Code, Codex CLI hoặc tự nhập số.
-   Cách nào cũng làm trọn từ bản vẽ tới hồ sơ; không cần cài cả hai client.
-   Claude Code và Codex CLI là chương trình riêng, bạn tự cài và đăng nhập.
+1. Màn "Bắt đầu": chọn một cách, Claude Code, Claude Desktop, Codex CLI hoặc tự nhập số.
+   Cách nào cũng làm trọn từ bản vẽ tới hồ sơ; chỉ cần một client.
+   Các client đó là chương trình riêng, bạn tự cài và đăng nhập.
 2. Chọn "Thiết kế từ bản vẽ", chọn ảnh PNG. Ảnh thử: Ban-ve-mau\HS-06.png.
 3. Nhờ AI: đồng ý gửi ảnh, rồi chép các khối theo thứ tự. Lúc đó chính bạn gửi ảnh
    cho Anthropic hoặc OpenAI; ứng dụng không tự gửi gì.
@@ -61,8 +65,8 @@ TRÌNH DIỄN MỘT PHÚT, BÀI CHỮ SỐ LẬT
 TẮT ỨNG DỤNG
 
 Bấm "Tắt ứng dụng" trên trang. Nếu chỉ đóng trang, ứng dụng tự tắt sau 5 phút.
-Còn Claude Code, Codex hoặc trang CAD3D đang dùng kho thì nó chờ. Tắt ứng dụng
-không tắt Claude Code hay Codex.
+Còn Claude, Codex hoặc trang CAD3D đang dùng kho thì nó chờ. Tắt ứng dụng
+không tắt Claude hay Codex.
 
 
 DỮ LIỆU
@@ -83,7 +87,7 @@ Dự án của Plate Studio cài riêng hoặc của bản trước: màn "Dự 
 
 KHI CÓ LỖI
 
-"Gói không còn nguyên"   Có tệp thiếu hoặc bị đổi. Giải nén lại từ ZIP gốc.
+"Gói không còn nguyên"   Có tệp thiếu hoặc bị đổi. Bản cá nhân: chạy lại Setup.
 "Mất tiến trình"         Bấm Mở lại cạnh phần bị mất, rồi chạy lại.
 Trang không mở ra        Đọc cửa sổ dòng lệnh: có địa chỉ trang hoặc câu lỗi ở đó.
 "Cần cập nhật CAD3D"     Bản CAD3D đi kèm chưa có phần duyệt. Chỉ xem và đo được.
@@ -91,11 +95,15 @@ Trang không mở ra        Đọc cửa sổ dòng lệnh: có địa chỉ tra
 
 GIỚI HẠN
 
+- Nút duyệt chặn AI đi qua MCP. Nó không chặn được một chương trình có quyền chạy
+  lệnh hay điều khiển trình duyệt thay bạn. Đừng cho AI quyền đó khi cần duyệt thật.
+- Máy dùng chung: chương trình của tài khoản khác đang chạy trên cùng máy cũng gửi
+  được lời duyệt. Rời máy thì tắt cả ứng dụng và Claude hay Codex.
 - "Đạt" nghĩa là hình học danh nghĩa đúng ngưỡng đã nhập. Đó không phải duyệt gia
   công. Vật liệu, dung sai, tải và cách làm phải chốt với xưởng.
 - Từ bản vẽ mới dựng được một loại tấm: chữ nhật, hai cụm A và B, mỗi cụm bốn lỗ
   tròn xuyên.
-- Chưa thử với Claude Code và Codex đã đăng nhập trên máy thật. Xem thư mục thu-ai
+- Chưa thử với Claude Desktop, Claude Code và Codex đã đăng nhập trên máy thật. Xem thư mục thu-ai
   cạnh thư mục này.
 - Đây là mô phỏng firmware và hình CAD danh nghĩa. Chưa đối chiếu với bo Arduino
   thật.
@@ -103,7 +111,7 @@ GIỚI HẠN
   cấu chế tạo được. Nhịp phát chỉ để nhìn, không phải thời gian lật.
 - Mức sáng là thang quy ước 0 đến 100, không phải lux.
 - Mỗi lần chạy tối đa 24 mẫu. Mới có một chữ số.
-- Bản nội bộ để xem thử, chưa phát hành.
+- Chưa phát hành cho ai ngoài chủ dự án.
 
 Phiên bản, commit và mã SHA-256 của từng thành phần: release-manifest.json.
 Giấy phép: thư mục LICENSES.

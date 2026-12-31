@@ -5,10 +5,12 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAX_IMAGE } from './drawings.mjs';
+import { MAX_PACKAGE, MAX_TRACE } from './evidence.mjs';
 import { Problem } from './problem.mjs';
+import { packageReport } from './report.mjs';
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', png: 'image/png', zip: 'application/zip' };
-const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'connect.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
+const WEB = new Map(['index.html', 'app.js', 'demo.js', 'design.js', 'connect.js', 'evidence.js', 'diagnose.js', 'dom.js', 'style.css', 'icon.svg'].map((f) => [f === 'index.html' ? '/' : `/${f}`, f]));
 const SAFE = {
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
@@ -34,9 +36,9 @@ async function bodyOf(req) {
 }
 
 /** @param {{studio: import('./studio.mjs').Studio, workshop?: import('./workshop.mjs').Workshop, connect?: import('./connect.mjs').Connect, about: object, instance: string, port?: number, quit: () => void}} options */
-export function serve({ studio, workshop, connect, about, instance, port = 0, quit }) {
+export function serve({ studio, workshop, connect, diagnosis, about, instance, port = 0, quit }) {
   const pages = new Set();
-  const whole = () => ({ about, ...studio.state, ...(workshop && { workshop: workshop.state }), ...(connect && { connect: connect.state }) });
+  const whole = () => ({ about, ...studio.state, ...(workshop && { workshop: workshop.state }), ...(connect && { connect: connect.state }), ...(diagnosis && { diagnosis: diagnosis.state }) });
   const state = () => `data: ${JSON.stringify(whole())}\n\n`;
   let queued = false;
   const changed = () => {
@@ -44,7 +46,7 @@ export function serve({ studio, workshop, connect, about, instance, port = 0, qu
     queued = true;
     setImmediate(() => { queued = false; const s = state(); for (const page of pages) page.write(s); });
   };
-  for (const source of [studio, workshop, connect]) source?.on('change', changed);
+  for (const source of [studio, workshop, connect, diagnosis]) source?.on('change', changed);
 
   const actions = {
     '/api/run': (body) => ({ run: studio.run(body).id }),
@@ -64,6 +66,7 @@ export function serve({ studio, workshop, connect, about, instance, port = 0, qu
       '/api/check': (body) => workshop.check(body),
       '/api/compare': (body) => workshop.compare(body),
     }),
+    ...(diagnosis && { '/api/diagnose': () => diagnosis.run() }),
     ...(connect && {
       '/api/self-test': () => connect.selfTest(),
       '/api/client': (body) => connect.check(body),
@@ -91,6 +94,8 @@ export function serve({ studio, workshop, connect, about, instance, port = 0, qu
           json(200, { drawing: workshop.addDrawing(name, await bytesOf(req, MAX_IMAGE)).id });
           return;
         }
+        if (workshop && path === '/api/package') { json(200, { package: (await workshop.examine(await bytesOf(req, MAX_PACKAGE))).packageSha256 }); return; }
+        if (workshop && path === '/api/trace') { json(200, { package: (await workshop.addTrace(req.headers['x-goi'], await bytesOf(req, MAX_TRACE))).packageSha256 }); return; }
         if (!Object.hasOwn(actions, path)) { json(404, { error: 'Không có lệnh này.' }); return; }
         json(200, await actions[path](await bodyOf(req)));
         return;
@@ -121,11 +126,15 @@ export function serve({ studio, workshop, connect, about, instance, port = 0, qu
         }
         return;
       }
+      const examined = workshop && /^\/kiem-ho-so\/([0-9a-f]{64})\.html$/.exec(path);
+      const result = examined && workshop.evidence.get(examined[1]);
+      if (result) { send(200, 'html', packageReport(result)); return; }
       const asked = /^\/runs\/([\w-]+)\/([\w-]+\.(png|json|html))$/.exec(path);
       const run = asked && studio.runs.get(asked[1]);
       if (run) { send(200, asked[3], readFileSync(join(run.folder, asked[2])), asked[3] === 'json' ? { 'content-disposition': `attachment; filename="${asked[2]}"` } : {}); return; }
       json(404, { error: 'Không có trang này.' });
     } catch (error) {
+      if (req.method === 'POST' && !(error instanceof Problem && error.code === 'input')) diagnosis?.error(req.url, error instanceof Problem ? error.code : ['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error.code) ? 'disk' : 'crash');
       if (res.headersSent) { res.destroy(); return; }
       if (error instanceof Problem) json(error.code === 'input' ? 400 : 409, { error: error.message, code: error.code });
       else if (error.code === 'ENOENT') json(404, { error: 'Không có tệp này.' });
