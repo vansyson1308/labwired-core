@@ -44,7 +44,9 @@ git clone --no-checkout https://github.com/vansyson1308/cad3d ../cad3d-05
 git -C ../cad3d-05 fetch "$PWD/cad-runtime.bundle" '+refs/heads/*:refs/heads/bundle/*'
 cd ../connect-05
 node apps/connect/phat-hanh/ban-qa.mjs --out RA --cad-tu ../cad3d-05
-node apps/connect/tong-kiem/tong-kiem.mjs
+node apps/connect/tong-kiem/tong-kiem.mjs --goi GÓI.zip --goi-sha MÃ_GÓI --tien-ich RA/Hardware-AI-Studio.mcpb --out KẾT_QUẢ
 ```
+
+`GÓI.zip` là tệp `Hardware-AI-Studio-…-x64.zip` trong `RA`; `MÃ_GÓI` là SHA-256 của nó, ở mục `package` của `RA/thanh-phan.json`. Thiếu trợ lý, chữ ký hay gói của agent CAD thì tổng kiểm ghi BLOCKED và thoát mã 3; mã 1 mới là có ca hỏng.
 
 `ban-qa.mjs` dựng một lần và luôn ghi UNSIGNED. ZIP mang giờ dựng nên mã của nó đổi mỗi lần; `.mcpb` và ba plugin thì phải ra đúng mã trong `SHA256SUMS`. So một bản dựng với bảng: `node apps/connect/phat-hanh/thanh-phan.mjs kiem`.
