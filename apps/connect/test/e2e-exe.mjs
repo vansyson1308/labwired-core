@@ -128,7 +128,8 @@ await step('gỡ: hết ứng dụng, lối tắt, Path như cũ; bản vẽ cò
   times.remove = r.seconds;
   // Trình gỡ của NSIS tự chép ra chỗ tạm rồi mới làm, nên tệp gốc biến mất là dấu hiệu đã xong.
   for (const until = Date.now() + 90000; Date.now() < until && (existsSync(join(home, 'go/go-cai-dat.exe')) || reg('query', KEY)); await pause(500));
-  assert.equal(reg('query', KEY), null, 'còn mục trong Settings, Apps');
+  const said = join(home, 'nhat-ky-cai/go-cai-dat.txt'); // trình gỡ dừng giữa chừng thì lý do nằm ở đây, không ở nhật ký cài
+  assert.equal(reg('query', KEY), null, `còn mục trong Settings, Apps. Trình gỡ nói: ${existsSync(said) ? readFileSync(said, 'utf8').slice(-1500) : 'chưa ghi gì'}`);
   for (const d of ['bin', 'cong-cu', 'go']) assert.ok(!existsSync(join(home, d)), `còn thư mục ${d}`);
   assert.equal(readFileSync(mine, 'utf8'), 'của tôi');
   assert.equal(userPath(), before, 'Path không trở lại như trước khi cài');

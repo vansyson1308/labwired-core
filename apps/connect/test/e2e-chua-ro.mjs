@@ -50,13 +50,28 @@ try {
   const two = await session.call('cad_create_plate', { name: `${TWIN} 2`, set: { ...FIGURES, 'plate.width': 110 } });
   assert.notEqual(one.project, two.project);
   setup('start');
+  // Mở ứng dụng là so 1.600 tệp rồi mở ba máy chủ; máy CI chậm có lần mất quá 15 giây. Chờ riêng phần đó, để 15 giây bên dưới chỉ đo trang.
+  const began = Date.now();
+  const api = async () => (await fetch(`${url()}/api/state`)).json();
+  while (Object.values((await api()).parts).some((x) => x.status !== 'ready')) {
+    if (Date.now() - began > 90000) throw new Error(`Ứng dụng chưa sẵn sàng sau 90 giây: ${JSON.stringify((await api()).parts)}`);
+    await pause(200);
+  }
+  p.log(`Ứng dụng sẵn sàng sau ${((Date.now() - began) / 1000).toFixed(1)} giây`);
   browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(15000);
+  // Ghi lại mọi câu báo từng hiện. Câu “chưa xác định” có thể chỉ hiện chốc lát: kho đọc lại, thấy dự án mang mã của bản vẽ này
+  // thì trang tự mở đúng dự án đó. Lúc ấy người dùng đã thấy bản vừa lưu, nên câu báo cất đi là đúng.
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+    window.daBao = [];
+    const wrong = document.getElementById('wrong');
+    new MutationObserver(() => { if (!wrong.hidden && window.daBao.at(-1)?.text !== wrong.textContent) window.daBao.push({ unsure: 'unsure' in wrong.dataset, text: wrong.textContent }); }).observe(wrong, { attributes: true, childList: true, subtree: true });
+  }));
   await page.goto(`${url()}/#/du-an`);
   for (const [x, name] of [[one, TWIN], [two, `${TWIN} 2`]]) {
     const row = page.locator(`#project-list tr[data-project="${x.project}"]`);
-    await row.waitFor();
+    await row.waitFor().catch(async (error) => { const { parts, workshop } = await api(); throw new Error(`Trang không hiện ${x.project}. Kho: ${JSON.stringify([workshop.trouble, workshop.readAt, workshop.projects.map((k) => k.id), Object.values(parts).map((k) => k.status)])}`, { cause: error }); });
     assert.deepEqual([await row.locator('a').first().textContent(), await row.locator('code').first().textContent()], [name, x.project]);
   }
   await page.screenshot({ path: join(out, 'trung-ten.png') });
@@ -66,11 +81,11 @@ try {
   const posts = [];
   page.on('request', (r) => { if (r.method() === 'POST') posts.push(new URL(r.url()).pathname); });
   const says = async () => {
-    await page.locator('#wrong[data-unsure]').waitFor();
-    const text = await page.locator('#wrong').textContent();
-    assert.match(text, /^Chưa xác định đã lưu hay chưa/);
-    assert.doesNotMatch(text, /không thay đổi|đã hủy|chưa lưu gì/i);
-    return text;
+    await page.waitForFunction(() => window.daBao.some((x) => x.unsure));
+    const all = await page.evaluate(() => window.daBao.splice(0));
+    assert.deepEqual(all.map((x) => x.unsure), [true], JSON.stringify(all));
+    assert.match(all[0].text, /^Chưa xác định đã lưu hay chưa/);
+    assert.doesNotMatch(all[0].text, /không thay đổi|đã hủy|chưa lưu gì/i);
   };
   const create = async (name, tone, lose) => {
     await page.goto(`${url()}/#/ban-ve`);
@@ -80,6 +95,7 @@ try {
     for (const [k, v] of Object.entries(FIGURES)) await page.fill(`#manual [name="${k}"]`, String(v));
     const title = await page.inputValue('#manual [name="name"]');
     posts.length = 0;
+    await page.evaluate(() => { window.daBao.length = 0; });
     await page.route('**/api/create', lose);
     await page.click('#manual button');
     await says();
@@ -88,18 +104,21 @@ try {
   };
   const before = (await all()).map((x) => x.project);
   const kept = await create('da-ghi', 255, async (route) => { await route.fetch(); await route.abort('connectionreset'); });
-  await page.screenshot({ path: join(out, 'chua-ro.png') });
   await pause(4000);
   assert.deepEqual(posts.filter((x) => x === '/api/create'), ['/api/create']);
   const [made, ...more] = await named(kept);
   assert.ok(made && !more.length, 'Phải có đúng một bản');
-  await page.click('#see-projects');
+  // Sau khi kho đọc lại: trang đứng ở đúng dự án vừa lưu, có hay không còn câu báo.
+  await page.waitForFunction((id) => location.hash === `#/du-an/${id}`, made.project);
+  if (await page.locator('#see-projects').isVisible()) await page.click('#see-projects'); else await page.goto(`${url()}/#/du-an`);
   await page.locator(`#project-list tr[data-project="${made.project}"]`).waitFor();
   assert.deepEqual((await all()).map((x) => x.project).filter((x) => x !== made.project).sort(), before.sort());
-  step('Đã ghi nhưng mất câu trả lời: nói chưa xác định, không gửi lại, bấm Xem dự án thấy đúng một bản', made.project);
+  step('Đã ghi nhưng mất câu trả lời: nói chưa xác định, không gửi lại, rồi trang tự mở đúng bản vừa lưu; danh sách có đúng một bản', made.project);
 
   const lost = await create('chua-toi', 200, (route) => route.abort('connectionreset'));
   await pause(4000);
+  assert.ok(await page.locator('#wrong[data-unsure]').isVisible(), 'Không có bản nào để mở thì câu báo phải còn đó');
+  await page.screenshot({ path: join(out, 'chua-ro.png') });
   assert.deepEqual(posts.filter((x) => x === '/api/create'), ['/api/create']);
   assert.deepEqual(await named(lost), []);
   await page.click('#see-projects');
@@ -119,6 +138,7 @@ try {
   await cad.close();
   await page.locator('#save-revision:not([disabled])').waitFor();
   posts.length = 0;
+  await page.evaluate(() => { window.daBao.length = 0; });
   await page.route('**/api/revision', async (route) => { await route.fetch(); await route.abort('connectionreset'); });
   await page.click('#save-revision');
   await says();
