@@ -5,36 +5,45 @@ Mô hình, mốc và hồ sơ STEP nằm trong một kho trên máy bạn. Có t
 chữ số lật và đèn tự bật khi trời tối, chạy firmware ATmega328P trong mô phỏng.
 
 
+TRƯỚC KHI MỞ
+
+Gói này CHƯA KÝ SỐ và chưa được duyệt để phát. Chỉ dùng khi người phụ trách đưa
+cho bạn và nói rõ bản nào.
+
+Nếu Chrome, Edge, Windows hay phần mềm diệt virus chặn hoặc cảnh báo: DỪNG LẠI,
+đừng mở, đừng bỏ qua cảnh báo, đừng tắt bảo vệ. Chụp màn hình và báo cho người
+phụ trách. Mã SHA-256 trùng chỉ cho biết tệp không bị đổi trên đường đi, không cho
+biết tệp an toàn.
+
+
 CÁCH MỞ
 
 1. Bấm chuột phải vào tệp ZIP, chọn Extract All (Giải nén tất cả).
    Đừng mở thẳng từ trong ZIP.
 2. Mở thư mục Hardware-Studio-AI, bấm đúp Start-Hardware-Studio.cmd.
-3. Trình duyệt mở trang của ứng dụng. Chờ bốn đèn trên cùng đều xanh.
+3. Một cửa sổ dòng lệnh hiện ra và ở lại: đó là ứng dụng đang chạy. Trình duyệt mở
+   trang của ứng dụng. Chờ bốn đèn trên cùng đều xanh.
+4. Đóng cửa sổ đó, hoặc bấm "Tắt ứng dụng" trên trang, là tắt hẳn.
 
-Cần Windows 10 hoặc 11, 64 bit, và một trình duyệt. Không cần mạng, tài khoản,
-khóa API hay cài thêm gì. Chỉ khi muốn nhờ AI mới cần Claude Code hoặc Codex CLI,
-do bạn tự cài và đăng nhập.
-
-Gói này chưa ký số. Windows có thể hiện "Windows protected your PC". Chỉ chọn
-More info rồi Run anyway nếu mã SHA-256 của tệp ZIP đúng với tệp SHA256SUMS mà
-bạn nhận kèm. Xem mã bằng PowerShell:
-
-   Get-FileHash .\Hardware-Studio-AI-win-x64.zip
+Cần Windows 10 hoặc 11, 64 bit, và một trình duyệt. Không cần quyền quản trị, mạng,
+tài khoản, khóa API hay cài thêm gì. Ứng dụng không tự chạy cùng Windows.
 
 
 THIẾT KẾ TỪ BẢN VẼ
 
-1. Chọn "Thiết kế từ bản vẽ", chọn ảnh PNG. Ảnh thử: Ban-ve-mau\HS-06.png.
-2. Cách không cần AI: nhập đủ số ở cột "Tự nhập số", bấm Dựng thử mô hình.
-   Cách nhờ AI: mở màn "Kết nối AI" một lần để thêm vào client, rồi chép ba khối
-   ở cột "Nhờ AI đọc bản vẽ". Lúc đó chính bạn gửi ảnh cho Anthropic hoặc OpenAI;
-   ứng dụng không tự gửi gì.
-3. Đối chiếu từng số với ảnh gốc, đánh dấu, bấm duyệt. AI có thể đọc sai.
-4. Lưu mốc, xuất hồ sơ, tải ZIP. Gói được kiểm lại ngay bằng plate-studio verify.
+1. Màn "Bắt đầu": chọn một trong ba cách, Claude Code, Codex CLI hoặc tự nhập số.
+   Cách nào cũng làm trọn từ bản vẽ tới hồ sơ; không cần cài cả hai client.
+   Claude Code và Codex CLI là chương trình riêng, bạn tự cài và đăng nhập.
+2. Chọn "Thiết kế từ bản vẽ", chọn ảnh PNG. Ảnh thử: Ban-ve-mau\HS-06.png.
+3. Nhờ AI: đồng ý gửi ảnh, rồi chép các khối theo thứ tự. Lúc đó chính bạn gửi ảnh
+   cho Anthropic hoặc OpenAI; ứng dụng không tự gửi gì.
+   Tự nhập: gõ đủ 13 số, bấm Dựng thử mô hình.
+4. Đối chiếu từng số với ảnh gốc. AI có thể đọc sai. Bấm "Mở trang duyệt trong
+   CAD3D" và duyệt ở đó. Chưa duyệt thì không lưu mốc, xuất hay tải được.
+5. Lưu mốc, xuất hồ sơ, tải ZIP. Gói được kiểm lại ngay bằng plate-studio verify.
+6. Sửa số thì phải duyệt lại. Mốc cũ giữ nguyên.
 
-Mở lại sau: "Dự án", chọn theo tên hoặc ID. Claude Code và Codex mở cùng dự án đó
-bằng ID.
+Mở lại sau: "Dự án", chọn theo tên hoặc ID.
 
 
 TRÌNH DIỄN MỘT PHÚT, BÀI CHỮ SỐ LẬT
@@ -76,7 +85,8 @@ KHI CÓ LỖI
 
 "Gói không còn nguyên"   Có tệp thiếu hoặc bị đổi. Giải nén lại từ ZIP gốc.
 "Mất tiến trình"         Bấm Mở lại cạnh phần bị mất, rồi chạy lại.
-Trang không mở ra        Bấm đúp Start-Hardware-Studio.cmd lần nữa.
+Trang không mở ra        Đọc cửa sổ dòng lệnh: có địa chỉ trang hoặc câu lỗi ở đó.
+"Cần cập nhật CAD3D"     Bản CAD3D đi kèm chưa có phần duyệt. Chỉ xem và đo được.
 
 
 GIỚI HẠN

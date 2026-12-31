@@ -62,10 +62,21 @@
 //! `_cvt` (integer formatting) calls `__udivdi3` / `__umoddi3`, which keep
 //! their existing thunks. Those compute real quotients rather than faking a
 //! result, so `%d` and `%x` format correctly through them.
+//!
+//! ## Building without the ROM bytes
+//!
+//! The slices are Espressif's copyrighted code. The default-on
+//! `esp32-rom-console` feature compiles them in; a distributor who does not
+//! need classic ESP32 can turn it off. Everything else about the chip still
+//! works, but a call into one of these routines stops the simulation with an
+//! error naming the missing feature. It must not fall back to the bank's
+//! `nop_return_zero`: that is the silent output loss described above.
 
 use crate::bus::SystemBus;
 use crate::peripherals::esp_xtensa_common::rom_thunks::RomThunkBank;
 use crate::Bus;
+#[cfg(not(feature = "esp32-rom-console"))]
+use crate::{cpu::xtensa_lx7::XtensaLx7, SimResult, SimulationError};
 
 /// Espressif ESP32 boot-ROM slices, concatenated in `ROM_SPANS` order.
 ///
@@ -73,6 +84,7 @@ use crate::Bus;
 /// `esp32_rom_console_slices_match_the_real_brom` re-derives every byte from
 /// `tests/fixtures/esp32_brom.elf`, so this cannot quietly decay into "roughly
 /// what the ROM does".
+#[cfg(feature = "esp32-rom-console")]
 const BROM_CONSOLE_BLOB: &[u8] = include_bytes!("../../../roms/esp32/brom_console.bin");
 
 /// Address and length of each slice inside [`BROM_CONSOLE_BLOB`].
@@ -109,6 +121,7 @@ fn is_rom_bank_span(addr: u32) -> bool {
 }
 
 /// Iterate `(addr, bytes)` for each slice in the blob.
+#[cfg(feature = "esp32-rom-console")]
 fn rom_slices() -> impl Iterator<Item = (u32, &'static [u8])> {
     let mut offset = 0usize;
     ROM_SPANS.into_iter().map(move |(addr, len)| {
@@ -125,12 +138,35 @@ fn rom_slices() -> impl Iterator<Item = (u32, &'static [u8])> {
 /// only dispatches a thunk when it *executes* that BREAK. Overwriting those
 /// bytes with real instructions is exactly what takes the console off the thunk
 /// mechanism.
+///
+/// Without the `esp32-rom-console` feature there is no code to load, so every
+/// word of the same spans raises `rom_console_missing` instead. Routine
+/// entries are word-aligned (`CALLn` targets), so no entry can be missed.
 pub fn install_rom_console(bank: &mut RomThunkBank) {
+    #[cfg(feature = "esp32-rom-console")]
     for (addr, bytes) in rom_slices() {
         if is_rom_bank_span(addr) {
             bank.preload_bytes(addr, bytes);
         }
     }
+    #[cfg(not(feature = "esp32-rom-console"))]
+    for (addr, len) in ROM_SPANS {
+        if is_rom_bank_span(addr) {
+            for pc in (addr..addr + len as u32).step_by(4) {
+                bank.register(pc, rom_console_missing);
+            }
+        }
+    }
+}
+
+/// Stop the run where the ROM console code would have executed.
+#[cfg(not(feature = "esp32-rom-console"))]
+fn rom_console_missing(cpu: &mut XtensaLx7, _bus: &mut dyn Bus) -> SimResult<()> {
+    Err(SimulationError::NotImplemented(format!(
+        "ESP32 boot ROM console routine at {:#010x}: this build leaves out the \
+         Espressif ROM bytes (cargo feature `esp32-rom-console`)",
+        cpu.pc
+    )))
 }
 
 /// Seed the ROM's console state into mapped memory, the way the boot ROM does
@@ -146,7 +182,11 @@ pub fn install_rom_console(bank: &mut RomThunkBank) {
 ///    nothing — the routine would be present and correct and still mute.
 ///
 /// Call after the peripherals are registered, since it writes through the bus.
+///
+/// Without the `esp32-rom-console` feature only `putc1` is seeded, and the
+/// address it holds raises an error like the other missing routines.
 pub fn seed_rom_console_state(bus: &mut SystemBus) {
+    #[cfg(feature = "esp32-rom-console")]
     for (addr, bytes) in rom_slices() {
         if is_rom_bank_span(addr) {
             continue;
@@ -158,7 +198,7 @@ pub fn seed_rom_console_state(bus: &mut SystemBus) {
     let _ = bus.write_u32(ROM_PUTC1_GLOBAL, ROM_ETS_WRITE_CHAR_UART);
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "esp32-rom-console"))]
 mod tests {
     use super::*;
     use std::path::PathBuf;
@@ -211,6 +251,35 @@ mod tests {
                 bytes.to_vec(),
                 "slice at 0x{addr:08x} has drifted from the real ESP32 boot ROM"
             );
+        }
+    }
+}
+
+#[cfg(all(test, not(feature = "esp32-rom-console")))]
+mod tests_without_rom {
+    use super::*;
+    use crate::system::xtensa::configure_xtensa_esp32;
+    use crate::Cpu;
+
+    // Leaving the ROM bytes out must be loud. A silent return here would look
+    // like firmware that printed nothing.
+    #[test]
+    fn esp32_rom_console_without_the_blob_errors_by_name() {
+        // `ets_write_char`, `ets_printf`, `uart_tx_one_char`, `uart_tx_flush`.
+        for pc in [0x4000_7c58, 0x4000_7d54, ROM_UART_TX_ONE_CHAR, 0x4000_9258] {
+            let mut bus = SystemBus::empty();
+            let mut cpu = configure_xtensa_esp32(&mut bus);
+            assert_eq!(
+                bus.read_u32(ROM_PUTC1_GLOBAL).unwrap(),
+                ROM_ETS_WRITE_CHAR_UART
+            );
+            cpu.set_pc(pc);
+            let err = cpu
+                .step(&mut bus, &[], &Default::default())
+                .expect_err("a missing ROM routine must not return")
+                .to_string();
+            assert!(err.contains("esp32-rom-console"), "{err}");
+            assert!(err.contains(&format!("{pc:#010x}")), "{err}");
         }
     }
 }

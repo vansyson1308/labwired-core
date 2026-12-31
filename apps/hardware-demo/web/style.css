@@ -127,3 +127,5 @@ details .copy, details p { margin-top: 0.7rem; }
 /* Kho đang đọc không được: số trên trang là số cũ. */
 body[data-stale="true"] :is(#project, #projects, #recent, #connect) { opacity: 0.6; }
 @media (max-width: 40rem) { .three li, .facts { grid-template-columns: minmax(0, 1fr); } }
+#figures th:nth-child(2) { text-align: right; } #figures .bad { font-weight: 400; } #figures small { color: var(--ink-2); }
+summary { cursor: pointer; }
