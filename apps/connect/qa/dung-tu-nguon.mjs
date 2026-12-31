@@ -37,6 +37,7 @@ const exeOf = () => { const f = existsSync(ra) && readdirSync(ra).find((n) => /^
 const right = () => done.table && existsSync(table()) && spawnSync(process.execPath, [script('phat-hanh/thanh-phan.mjs'), 'kiem', '--bang', table(), '--bang-sha', done.table, '--tu', ra, '--plugin', join(ra, 'plugin'), ...(exeOf() ? ['--exe', exeOf()] : [])], { stdio: 'inherit' }).status === 0;
 
 // Commit CAD chưa có trên GitHub thì bộ kiểm mang theo cad.bundle. Lấy kho công khai rồi thêm đúng các commit trong bundle.
+// Phải là nhánh thường: bước dựng lấy mã từ clone này và chỉ đi theo refs/heads.
 const cadBundle = join(kit, 'cad.bundle');
 const cadFrom = () => {
   if (!existsSync(cadBundle)) return [];
@@ -47,7 +48,7 @@ const cadFrom = () => {
     execFileSync('git', ['clone', '-c', 'core.autocrlf=false', '-c', 'core.longpaths=true', '--no-checkout', '--quiet', cad.repo, `${at}.tam`], { stdio: 'inherit' });
     renameSync(`${at}.tam`, at);
   }
-  if (!has()) execFileSync('git', ['-C', at, 'fetch', '--quiet', cadBundle, '+refs/heads/*:refs/bundle/*'], { stdio: 'inherit' });
+  if (!has()) execFileSync('git', ['-C', at, 'fetch', '--quiet', cadBundle, '+refs/heads/*:refs/heads/bundle/*'], { stdio: 'inherit' });
   if (!has()) stop(`cad.bundle không có commit CAD đã ghim ${cad.sha}.`);
   return ['--cad-tu', at];
 };

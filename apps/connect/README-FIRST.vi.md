@@ -41,7 +41,7 @@ Runtime CAD lấy từ bundle, vì commit đó chưa có trên GitHub. Trong m�
 git fetch connect-05.bundle feature/connect-05-owner-rc
 git worktree add --detach ../connect-05 FETCH_HEAD
 git clone --no-checkout https://github.com/vansyson1308/cad3d ../cad3d-05
-git -C ../cad3d-05 fetch "$PWD/cad-runtime.bundle" '+refs/heads/*:refs/bundle/*'
+git -C ../cad3d-05 fetch "$PWD/cad-runtime.bundle" '+refs/heads/*:refs/heads/bundle/*'
 cd ../connect-05
 node apps/connect/phat-hanh/ban-qa.mjs --out RA --cad-tu ../cad3d-05
 node apps/connect/tong-kiem/tong-kiem.mjs
