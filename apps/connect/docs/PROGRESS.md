@@ -20,7 +20,7 @@ Số đo Windows của 04 là của các tệp 04, không chuyển sang 05.
 
 | Bài | Trạng thái | Cần gì |
 |---|---|---|
-| `Thu-Windows.cmd` trên Windows 11, gồm dựng, tự kiểm và buổi thử | NOT_RUN | Máy của chủ dự án |
+| `Thu-Windows.cmd` trên Windows 11, gồm dựng, tự kiểm và buổi thử. Các bước chuẩn bị đã đi thử trên Linux bằng `e2e-chuan-bi.mjs` | NOT_RUN | Máy của chủ dự án |
 | Tệp `.exe`: cài, nâng cấp, gỡ, so bản đã cài | NOT_RUN | Windows |
 | `connect-05.yml` | NOT_RUN | Quyền push 05, quyền chạy workflow, và commit CAD `434e8225…` đã ở GitHub |
 | Đóng và cài MSIX | NOT_RUN | Windows SDK |
