@@ -2,7 +2,7 @@
 
 Kiểm ngày 2026-12-29, cặp ghim trong `release.json`.
 
-Bản **Personal** là chủ máy tự dựng trên máy mình; nó không qua cổng nào. Đưa một gói dựng sẵn cho người khác là việc khác: phải qua cổng TRIAL (dùng thử có người biết) hoặc PUBLIC, đọc bằng `node apps/hardware-demo/package/gate.mjs`. Hiện cả hai cổng đều BLOCKED và CONNECT-02 không đổi điều đó.
+Bản **Personal** là chủ máy tự dựng trên máy mình; nó không qua cổng nào. Đưa một gói dựng sẵn cho người khác là việc khác: phải qua cổng TRIAL (dùng thử có người biết) hoặc PUBLIC, đọc bằng `node apps/hardware-demo/package/gate.mjs`. Hiện cả hai cổng đều BLOCKED; CONNECT-02 và CONNECT-03 không đổi điều đó.
 
 ## Bảng điều kiện
 
@@ -46,7 +46,7 @@ Hai repo đang `public`. Các địa chỉ sau trả 200 khi lệnh thử không
 ## Ký số, khi chủ dự án có danh tính
 
 1. Lấy chứng thư ký mã từ một nhà cung cấp được tin cậy, đứng tên đúng người hoặc tổ chức phát hành. Khóa ở lại trong thiết bị hoặc dịch vụ của người ký, không đưa vào repo hay CI.
-2. Ký hai tệp `cad3d-mcp.exe`, `plate-studio.exe` lúc dựng, theo `apps/hardware-demo/package/sign.mjs`. Không ký đè `node.exe`.
+2. Ký `cad3d-mcp.exe`, `plate-studio.exe`, `hardware-ai-studio-mcp.exe`, rồi chương trình gỡ và tệp cài, đúng thứ tự trong `../phat-hanh/KY-SO.md`. Không ký đè `node.exe`.
 3. Ký bản mô tả gói bằng `node apps/connect/installer/dung.mjs --out … --key KHÓA.pem`. Lệnh in ra mã khóa. **Công bố mã khóa ở một nơi khác với nơi tải gói**: mã SHA-256 đặt cạnh gói trên cùng trang không phải là chữ ký.
 4. Ký `Hardware-AI-Studio.mcpb` bằng `mcpb sign` với chứng thư đó, rồi `mcpb verify`.
 5. Ghi `signature: { "verified": true, "subject": "…" }` vào `release.json` chỉ sau khi kiểm chữ ký trên một máy khác.
@@ -56,7 +56,7 @@ Bộ cài từ chối gói không chữ ký ở mọi kênh trừ `internal-qa`,
 ## Trước khi đưa dùng thử
 
 - [x] Chủ dự án cho phép push hai nhánh CONNECT để chạy CI Windows
-- [ ] Tổng kiểm trên đúng gói đạt, có ZIP của agent CAD
+- [x] Kiểm chéo với ZIP của agent CAD trên gói Linux; Windows chưa chạy
 - [ ] Dựng gói bằng công thức trên Windows, ghi `da-dung.json`
 - [ ] Defender và đối chiếu tĩnh trên đúng ZIP đó
 - [ ] `KIEM-TREN-WINDOWS.md` chạy xong trên Windows 10 và 11, có Chrome và Edge
@@ -71,4 +71,4 @@ Bộ cài từ chối gói không chữ ký ở mọi kênh trừ `internal-qa`,
 - [ ] CLIENT_VERIFIED cho từng client còn hiện trên trang; client chưa đạt thì bỏ khỏi trang
 - [ ] Tên miền HTTPS thật, nơi lưu gói cố định theo mã bản
 - [ ] `node apps/connect/site/dung.mjs --cong-khai --goc https://…` thoát 0
-- [ ] Danh mục của Anthropic không còn nhận `.mcpb`; muốn có mặt thì đóng thành plugin, xem `CONNECT-03.md`. Ứng dụng hiện **chưa** có mặt ở danh mục nào
+- [ ] Danh mục của Anthropic không còn nhận `.mcpb`; plugin đã có dạng nháp, xem `CONNECT-03.md`. Ứng dụng hiện **chưa** có mặt ở danh mục nào

@@ -14,7 +14,7 @@ Trạng thái hiện tại: **SIGNING_BLOCKED**. Chưa có danh tính nhà phát
 
 ## Thứ tự, không đổi được
 
-1. Dựng và ký hai tệp `cad3d-mcp.exe`, `plate-studio.exe`. Ký trước khi tính mã băm; `node.exe` giữ nguyên chữ ký của OpenJS Foundation. Khóa Ed25519 ký `phat-hanh.json` sau cùng, rồi mới nén và tính SHA-256 của ZIP.
+1. Dựng và ký `cad3d-mcp.exe`, `plate-studio.exe` và chương trình khởi động `hardware-ai-studio-mcp.exe`. Ký trước khi tính mã băm; `node.exe` giữ nguyên chữ ký của OpenJS Foundation. Khóa Ed25519 ký `phat-hanh.json` sau cùng, rồi mới nén và tính SHA-256 của ZIP.
 
 ```powershell
 node apps\connect\installer\dung.mjs --out D:\ra --ky-exe D:\rieng\ky.json --key D:\rieng\ed25519.pem
@@ -26,7 +26,13 @@ node apps\connect\installer\dung.mjs --out D:\ra --ky-exe D:\rieng\ky.json --key
 node apps\connect\phat-hanh\kiem-chu-ky.mjs D:\ra\Hardware-AI-Studio-… --nha-phat-hanh "Tên trên chứng thư" --ra D:\ra\chu-ky.json
 ```
 
-3. Ký tiện ích bằng công cụ của chuẩn MCPB, rồi kiểm bằng chính công cụ đó.
+3. Từ đúng gói đã ký, dựng bộ cài `.exe`. Cùng một lệnh ký chương trình gỡ, ký bộ cài, rồi đọc lại chữ ký. Gói chưa ký thì lệnh dừng, để không có bộ cài đã ký bọc chương trình chưa ký.
+
+```powershell
+node apps\connect\exe\dung-exe.mjs --goi D:\ra\Hardware-AI-Studio-… --out D:\ra-exe --ky-exe D:\rieng\ky.json
+```
+
+4. Ký tiện ích bằng công cụ của chuẩn MCPB, rồi kiểm bằng chính công cụ đó.
 
 ```powershell
 npx --yes @anthropic-ai/mcpb@2.1.2 sign D:\ra\Hardware-AI-Studio.mcpb --cert D:\rieng\cert.pem --key D:\rieng\key.pem
@@ -36,7 +42,7 @@ npx --yes @anthropic-ai/mcpb@2.1.2 sign D:\ra\Hardware-AI-Studio.mcpb --cert D:\
 npx --yes @anthropic-ai/mcpb@2.1.2 verify D:\ra\Hardware-AI-Studio.mcpb
 ```
 
-4. Kiểm cả gói bằng bộ kiểm không dùng mã trong gói, trên một máy khác máy đã ký.
+5. Kiểm cả gói bằng bộ kiểm không dùng mã trong gói, trên một máy khác máy đã ký.
 
 ```powershell
 node apps\connect\phat-hanh\kiem-phat-hanh.mjs D:\ra\Hardware-AI-Studio-….zip --sha256 ĐỦ_64_KÝ_TỰ --tam D:\xem --nguon D:\labwired-core --khoa MÃ_KHÓA
@@ -44,9 +50,19 @@ node apps\connect\phat-hanh\kiem-phat-hanh.mjs D:\ra\Hardware-AI-Studio-….zip 
 
 Ký lại thì mã băm đổi. Mọi bằng chứng cũ thuộc về tệp cũ và phải chạy lại trên tệp mới.
 
+Sau khi đặt lên trang tải, tải lại từ một máy khác và so với bản `SHA256SUMS.txt` giữ riêng:
+
+```powershell
+node apps\connect\site\kiem-tai.mjs --goc https://… --ma D:\rieng\SHA256SUMS.txt
+```
+
+## Đã thử tới đâu
+
+Ngày 2026-12-30, trên Linux, với chứng thư tự ký dùng một lần đã hủy khóa: ký được chương trình khởi động, chương trình gỡ và bộ cài; `osslsigncode` nhận đúng, báo hỏng khi không tin chứng thư và khi đổi một byte. **Chưa chạy:** SignTool, dấu thời gian, chứng thư thật, Windows. Việc này chỉ cho thấy quy trình nối đúng, không phải tệp đã được ký để phát hành.
+
 ## Điều chữ ký không làm được
 
 - Không bảo đảm SmartScreen hết cảnh báo. [Microsoft ghi](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) rằng tệp đã ký nhưng mới vẫn có thể bị cảnh báo cho tới khi mã băm hoặc chứng thư có đủ danh tiếng, và chứng thư EV **không còn** được bỏ qua bước đó: đừng trả thêm tiền cho EV chỉ vì SmartScreen. Bản đăng qua Microsoft Store thì không có cảnh báo này. Không hướng dẫn người dùng bỏ cảnh báo.
 - [`signtool verify`](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) trả 0 là đạt, 1 là hỏng, 2 là có cảnh báo. `kiem-chu-ky.mjs` coi cả 1 và 2 là FAIL, và phải có `/pa`: thiếu nó thì SignTool dùng chính sách dành cho driver.
-- `Cai-dat.cmd` là tệp lệnh nên không mang được Authenticode. Ai mở ZIP sẽ thấy Windows nói nhà phát hành không rõ cho tệp này dù hai tệp .exe đã ký. Muốn cửa vào duy nhất cũng có chữ ký thì cần đóng thành bộ cài .exe hoặc MSIX có ký; đó là quyết định của chủ dự án sau khi có chứng thư.
+- `Cai-dat.cmd` trong ZIP là tệp lệnh nên không mang được Authenticode. Người dùng thường nên nhận bộ cài `.exe` đã ký; ZIP giữ cho nội bộ.
 - Khóa Ed25519 chỉ có giá trị khi mã khóa được công bố ở nơi khác với nơi tải gói.

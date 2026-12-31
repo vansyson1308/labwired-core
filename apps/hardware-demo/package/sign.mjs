@@ -6,13 +6,14 @@
 //   { "enabled": true, "signtool": "C:\\...\\signtool.exe", "thumbprint": "<SHA-1 của chứng thư>",
 //     "timestampUrl": "http://..." }
 // Khóa ở nguyên trong kho chứng thư Windows hoặc thiết bị của người ký. Không tạo chứng thư tự
-// ký, không thêm gốc tin cậy. Chỉ ký hai tệp .exe do repo cad3d dựng ra; node.exe giữ chữ ký
+// ký, không thêm gốc tin cậy. Chỉ ký tệp .exe do dự án dựng ra: hai tệp của cad3d, lệnh mở cửa nối, bộ cài và
+// chương trình gỡ của nó; node.exe giữ chữ ký
 // của OpenJS và không bao giờ bị ký đè. Ký trước khi tính mã băm và đóng gói.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-const OURS = ['cad3d-mcp.exe', 'plate-studio.exe'];
+const OURS = /^(cad3d-mcp|plate-studio|hardware-ai-studio-mcp|Hardware-AI-Studio-Setup-[\w.-]+|go-cai-dat)\.exe$/;
 const powershell = (script, env) => execFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, env: { ...process.env, ...env } });
 /** Những việc đụng tới Windows, tách ra để thử được phần còn lại. */
 const SYSTEM = {
@@ -41,7 +42,7 @@ export function readConfig(path, system = SYSTEM) {
 
 /** Ký rồi đọc lại chữ ký của từng tệp. Tệp nào không đúng thì ném lỗi, không đóng gói tiếp. */
 export function sign(paths, config, system = SYSTEM) {
-  for (const path of paths) if (!OURS.includes(basename(path))) throw new Error(`Không được ký ${basename(path)}.`);
+  for (const path of paths) if (!OURS.test(basename(path))) throw new Error(`Không được ký ${basename(path)}.`);
   for (const path of paths) {
     system.sign(config, path);
     const s = system.signature(path);

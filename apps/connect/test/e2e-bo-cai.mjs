@@ -36,6 +36,9 @@ function cai(from, args, more = {}) {
       const ms = Math.round(performance.now() - began);
       p.log(`\n>>> Cai-dat ${args.join(' ')}: mã ${exit}, ${ms} ms\n${said.trimEnd().replaceAll('\r', '').replace(/^/gm, '    ')}`);
       assert.doesNotMatch(said, /OWNER_CONNECTED: PASS|khoa-bi-mat/);
+      // Câu người dùng dán vào chat: có mã kho hoặc bảo trợ lý đọc mã ra, không bao giờ có đường dẫn.
+      for (const [, prompt] of said.matchAll(/Rồi dán: (.*)/g)) assert.ok(!/[\\/]/.test(prompt) && /workspace\.id/.test(prompt), prompt);
+      if (exit === 0 && args[0] === 'verify') assert.match(said, /Rồi dán: .*xác nhận workspace\.id là [0-9a-f]{16} /);
       done({ exit, said, ms });
     });
   });

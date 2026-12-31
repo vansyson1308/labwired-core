@@ -7,12 +7,12 @@ import { zipFolder } from '../installer/zip.mjs';
 
 const REPO = resolve(import.meta.dirname, '../../..');
 const out = resolve(process.argv[2]);
-const name = 'Kiem-thu-Connect-02';
+const name = 'Kiem-thu-Connect';
 const root = join(out, name);
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { recursive: true });
 // Chỉ tệp đã có trong git. Thư mục này không chứa mã nguồn CAD, engine hay bản vẽ nào.
-const files = execFileSync('git', ['-C', REPO, 'ls-files', '-z', '--', 'apps/connect', 'apps/hardware-demo/*.mjs', 'apps/hardware-demo/personal', 'apps/hardware-demo/web', 'apps/hardware-demo/package/audit-zip.mjs', 'apps/hardware-demo/e2e/profile.mjs', 'apps/machlab/mcp/integration', 'apps/machlab/mcp/package.json', 'apps/machlab/package.json', 'LICENSE'], { encoding: 'utf8' }).split('\0').filter((f) => f && !/(^|\/)(thu-ai|ho-so-mau)\//.test(f));
+const files = execFileSync('git', ['-C', REPO, 'ls-files', '-z', '--', 'apps/connect', 'apps/hardware-demo/*.mjs', 'apps/hardware-demo/personal', 'apps/hardware-demo/web', 'apps/hardware-demo/package/audit-zip.mjs', 'apps/hardware-demo/e2e/profile.mjs', 'apps/machlab/mcp/integration', 'apps/machlab/mcp/package.json', 'apps/machlab/package.json', 'LICENSE'], { encoding: 'utf8' }).split('\0').filter((f) => f && !/(^|\/)(thu-ai|ho-so-mau|submissions)\//.test(f));
 for (const f of files) { mkdirSync(dirname(join(root, 'ma', f)), { recursive: true }); copyFileSync(join(REPO, f), join(root, 'ma', f)); }
 /** Gói và mọi phụ thuộc của nó, theo package.json thật. */
 const deps = (from, names, to) => {
@@ -92,5 +92,22 @@ exit /b 2
 echo Tong-kiem.cmd GOI.zip SHA256 TIEN_ICH.mcpb THU_MUC_RA_MOI [B.zip SHA256] [--adapter TEP.json]
 exit /b 2
 `.replace(/\n/g, '\r\n'));
+// Cửa vào cho người kiểm: bấm đúp một lần, kết quả đã lọc ra Desktop.
+writeFileSync(join(root, 'Bat-dau.cmd'), readFileSync(join(REPO, 'apps/connect/qa/Bat-dau.cmd'), 'utf8').replace(/\r?\n/g, '\r\n'));
+copyFileSync(join(REPO, 'apps/connect/qa/The-thu-tay.md'), join(root, 'The-thu-tay.md'));
+mkdirSync(join(root, 'dau-vao'));
+writeFileSync(join(root, 'dau-vao/DAT-GOI-VAO-DAY.txt'), 'Goi *-win32-x64.zip, Hardware-AI-Studio.mcpb, connect-handoff-v2.zip, tep cai .exe neu co, va SHA256SUMS.txt.\r\n');
+// Cùng tổng kiểm trên Linux, bằng node của chính gói. Gói Linux chỉ để thử, không phải bản giao cho người dùng.
+writeFileSync(join(root, 'tong-kiem.sh'), `#!/bin/sh
+# sh tong-kiem.sh GOI-linux-x64.zip SHA256 TIEN-ICH.mcpb THU_MUC_RA_MOI [--b connect-handoff-v2.zip --b-sha SHA256] [--cu GOI_BAN_TRUOC] ...
+set -eu
+[ $# -ge 4 ] || { echo 'tong-kiem.sh GOI.zip SHA256 TIEN-ICH.mcpb THU_MUC_RA_MOI [tham so them]' >&2; exit 2; }
+goi=$1; sha=$2; ext=$3; out=$4; shift 4
+[ ! -e "$out" ] || { echo "Thu muc ra phai la thu muc chua co: $out" >&2; exit 2; }
+printf '%s  %s\\n' "$sha" "$goi" | sha256sum -c --quiet - || { echo 'SAI MA SHA-256, khong mo goi nay' >&2; exit 1; }
+mkdir -p "$out"
+unzip -qj "$goi" '*/ung-dung/app/node/node' -d "$out"
+exec "$out/node" "$(dirname "$0")/ma/apps/connect/tong-kiem/tong-kiem.mjs" --goi "$goi" --goi-sha "$sha" --tien-ich "$ext" --out "$out" "$@"
+`);
 zipFolder(root, `${root}.zip`, { under: name });
 console.log(JSON.stringify({ zip: `${root}.zip`, files: readdirSync(root, { recursive: true }).length, packages: mcp.length + 1 }));

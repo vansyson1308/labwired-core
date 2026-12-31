@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { LAB_SERVER, dataHome, manifest, servers, studioProgram, programsOf, workspace } from './layout.mjs';
+import { LAB_SERVER, dataHome, manifest, natives, servers, studioProgram, programsOf, workspace } from './layout.mjs';
 import { claim } from './lock.mjs';
 
 // Đầu ra có thể không có ai đọc; đó không phải lỗi của ứng dụng.
@@ -68,10 +68,10 @@ try {
     console[level] = (...args) => { note(args.map((a) => a?.stack ?? a).join(' ')); if (!quiet) said(...args); };
   }
 
-  // Kho thiết kế dùng đúng lệnh đưa cho client ngoài. Bài mẫu có kho riêng trong phiên.
+  // Kho thiết kế mở thẳng máy chủ gốc; ứng dụng AI vào cùng kho đó qua relay.mjs. Bài mẫu có kho riêng trong phiên.
   const place = workspace();
   mkdirSync(place.cad, { recursive: true });
-  const own = servers({ cad: values.cad });
+  const own = natives({ cad: values.cad });
   const studio = new Studio({
     home: session,
     servers: { lab: { command: process.execPath, args: [LAB_SERVER] }, cad: { ...own.cad, args: ['--data-dir', join(session, 'cad')] }, store: own.cad },
@@ -79,7 +79,7 @@ try {
   const workshop = new Workshop({ programs: programsOf(manifest()), studio, place, verifier: studioProgram(values.cad) });
   const made = manifest();
   const trial = new Trial({ workshop, studio, build: made ? `${made.labwired?.sha ?? ''} ${made.cad3d?.sha ?? ''}` : 'mã nguồn' });
-  const connect = new Connect({ trial, workshop, servers: own, home: session, program: studioProgram(values.cad) });
+  const connect = new Connect({ trial, workshop, servers: servers({ cad: values.cad }), native: own, home: session, program: studioProgram(values.cad) });
   const diagnosis = new Diagnosis({ studio, workshop, connect, verifier: studioProgram(values.cad) });
   let was = '';
   studio.on('change', () => {

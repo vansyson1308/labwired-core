@@ -40,12 +40,15 @@ function run(program, args, cwd) {
   });
 }
 
+/** Mục mở thẳng máy chủ, không qua relay.mjs: bản trước CONNECT-04 thêm như vậy, và câu trả lời của nó còn đường dẫn của máy. */
+export const bare = (seen) => !/(?:^|[\\/])relay\.mjs$/.test(seen.args?.[0] ?? '');
+
 /** Mục đang có so với mục cần có. `owned` là các thư mục và lệnh đã biết là của ứng dụng. */
 export function compare(k, seen, servers, owned) {
   if (sameServer(seen, servers[k])) return { status: 'same' };
   const was = owned.entries?.[k];
   const mine = owned.roots.some((r) => seen.command && inside(seen.command, r)) || (was && sameServer({ ...seen, enabled: true }, was));
-  return { status: mine ? 'ours' : 'foreign', command: seen.command, enabled: seen.enabled };
+  return { status: mine ? 'ours' : 'foreign', command: seen.command, enabled: seen.enabled, ...(mine && bare(seen) && { bare: true }) };
 }
 export const digest = (rest) => createHash('sha256').update(JSON.stringify(rest)).digest('hex');
 

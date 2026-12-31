@@ -139,10 +139,11 @@ await trial(async () => {
 
   // 2. Client thứ nhất, bằng đúng lệnh trang đưa ra, lập dự án từ các số trên bản vẽ.
   const { cad, lab } = (await stateOf(app.port)).connect.servers;
-  assert.ok(existsSync(cad.command) && cad.command.startsWith(root) && lab.command.startsWith(root) && lab.args[0].startsWith(root));
+  assert.ok(existsSync(cad.command) && cad.command.startsWith(root) && lab.command.startsWith(root) && lab.args[0].startsWith(root) && cad.args[0].startsWith(root));
   let one = await client('khach-mot', cad, drawing.folder);
   const can = await one.call('cad_capabilities');
-  assert.equal(can.dataFolder, folder);
+  assert.equal(can.dataFolder, '<workspace>');
+  assert.equal(can.workspace.id, (await stateOf(app.port)).workshop.storeId);
   assert.equal(can.workbench.url, (await stateOf(app.port)).workshop.url);
   const made = await one.call('cad_create_plate', { name: `HS-06 ${drawing.id}`, set: SET06 });
   const id = made.project;
@@ -207,8 +208,8 @@ await trial(async () => {
   const { selfTest } = await import(pathToFileURL(join(root, 'app/lab/apps/hardware-demo/self-test.mjs')));
   const now = (await stateOf(app.port)).workshop;
   const trialOf = async (servers) => (await selfTest({ servers, folder: now.folder, home: out, mine: async () => ({ dataFolder: now.folder, workspace: { id: now.storeId }, workbench: { url: now.url, servedByThisProcess: true } }), projects: now.projects })).steps.filter((s) => !s.ok).map((s) => s.say);
-  const wrongPlace = await trialOf({ lab, cad: { ...cad, args: ['--data-dir', join(out, 'kho nham')] } });
-  assert.match(wrongPlace[0], /^Nhầm kho: /);
+  const wrongPlace = await trialOf({ lab, cad: { ...cad, args: cad.args.map((a, i) => (cad.args[i - 1] === '--data-dir' ? join(out, 'kho nham') : a)) } });
+  assert.match(wrongPlace[0], /^Hai bên mở hai kho khác nhau/);
   const noFile = await trialOf({ lab, cad: { ...cad, command: join(root, 'app/cad3d/khong-co.exe') } });
   assert.match(noFile[0], /^Thiếu tệp .*khong-co\.exe/);
   const wrongTool = await trialOf({ lab, cad: { command: lab.command, args: lab.args } });
