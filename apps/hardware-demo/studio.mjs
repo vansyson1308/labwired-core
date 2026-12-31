@@ -103,7 +103,7 @@ export class Studio extends EventEmitter {
     const session = this.#sessions[name];
     need(session && this.parts[name].status === 'ready', 'not-ready', `${NAMES[name]} chưa sẵn sàng.`);
     try { return await session.call(tool, args); } catch (error) {
-      if (!(error instanceof Refused)) throw new Problem('lost', `${NAMES[name]} không trả lời: ${error.message}`);
+      if (!(error instanceof Refused)) throw new Problem('lost', `${NAMES[name]} không trả lời: ${error.message}${session.writes.has(tool) ? '. Chưa rõ việc này đã ghi hay chưa: mở lại dự án để xem trước khi bấm lại.' : ''}`);
       throw Object.assign(new Problem('refused', saidBy(error)), { why: /"code":"(\w+)"/.exec(error.body)?.[1] });
     }
   }

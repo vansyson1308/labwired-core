@@ -68,7 +68,7 @@ class Server {
       this.#child = null;
       this.#opening = null;
       note(`${this.key}: ${why}`);
-      for (const { failed } of this.#waiting.values()) failed(new Error(`${LABEL[this.key]} dừng giữa chừng (${why}). Lời gọi này chưa có kết quả; gọi lại sẽ mở máy chủ mới.`));
+      for (const { failed } of this.#waiting.values()) failed(Object.assign(new Error(`${LABEL[this.key]} dừng giữa chừng (${why}). Lời gọi này chưa có kết quả; gọi lại sẽ mở máy chủ mới.`), { cut: true }));
       this.#waiting.clear();
     };
     child.on('error', (error) => gone(error.code ?? 'không mở được'));
@@ -114,9 +114,8 @@ class Server {
     });
   }
 
-  /** Người dùng đã hủy: báo máy chủ và không đợi nữa. */
+  /** Người dùng đã hủy: báo máy chủ đúng một lần. Vẫn nghe câu trả lời tới muộn, vì lệnh ghi có thể đã xong trước khi lệnh hủy tới. */
   cancel(id, reason) {
-    this.#waiting.delete(id);
     this.send({ method: 'notifications/cancelled', params: { requestId: id, ...(reason && { reason }) } });
   }
 
@@ -205,11 +204,20 @@ class Slip {
   drop() { clearInterval(this.timer); this.timer = undefined; rmSync(this.file, { force: true }); }
 }
 
+const MAX_UNSETTLED = 10;
+/** Lời cho trợ lý về một lệnh ghi không có câu trả lời chắc chắn. Không bao giờ nói là chưa có gì đổi. */
+const UNSETTLED = {
+  unknown: 'It is not known whether this was carried out. Do not repeat it. First read the project list (cad_list_projects) or the project itself (cad_open), compare version and contentHash, then tell the user what is there. / Chưa rõ lệnh này đã ghi hay chưa. Đừng gọi lại ngay: đọc lại danh sách hoặc dự án rồi nói cho người dùng.',
+  completed: 'This was carried out before the cancellation arrived. The result stands. Tell the user; do not say that nothing changed. / Lệnh này đã ghi xong trước khi lệnh hủy tới. Kết quả còn nguyên trong kho.',
+};
+
 export class Gateway {
   servers = {};
   state = { status: 'connecting' };
   #owner = new Map(); // tên công cụ -> máy chủ
-  #running = new Map(); // id của client -> { server, id }
+  #running = new Map(); // id của client -> { params, cancelled, server, id }
+  #writes = new Set(); // tên công cụ không tự khai là chỉ đọc
+  #unsettled = []; // lệnh ghi bị hủy hoặc đứt mà client chưa nhận được kết quả
   #tools = [];
   #connecting = null;
 
@@ -245,6 +253,7 @@ export class Gateway {
     view = new AgentView({ workspace: studio.folder, app: [studio.v.root, ...(this.given ? [] : [new Place(this.env).home])] });
     const env = childEnv(studio.data);
     this.#owner.clear();
+    this.#writes.clear();
     this.#tools = [];
     const bad = [];
     const keys = ['cad', 'lab'].filter((k) => studio.servers[k]);
@@ -260,6 +269,7 @@ export class Gateway {
       for (const tool of value.tools) {
         if (tool.name === STATUS || this.#owner.has(tool.name)) { bad.push(`Hai máy chủ cùng có công cụ ${tool.name}; chỉ giữ của máy chủ đầu.`); continue; }
         this.#owner.set(tool.name, k);
+        if (tool.annotations?.readOnlyHint !== true) this.#writes.add(tool.name);
         const said = this.route && k === 'lab' ? LAB_EN[tool.name] : null;
         this.#tools.push({ ...tool, ...(said && { title: said.title, description: said.description, annotations: { ...tool.annotations, title: said.title } }), _meta: { ...tool._meta, [SOURCE]: NAMES[k] } });
       }
@@ -285,18 +295,41 @@ export class Gateway {
     const before = this.#tools.length;
     if (!['ready', 'partial'].includes(this.state.status)) await this.connect();
     if (this.#tools.length !== before) this.send({ method: 'notifications/tools/list_changed' });
-    const said = { extension: this.version, route: this.route ?? 'mcpb', view: CONTRACT.profile, ...this.state };
+    const said = { extension: this.version, route: this.route ?? 'mcpb', view: CONTRACT.profile, ...this.state, ...(this.#unsettled.length && { unsettledWrites: this.#unsettled.map((u) => ({ ...u, say: UNSETTLED[u.outcome] })) }) };
     return { content: [{ type: 'text', text: JSON.stringify(said) }], isError: false };
   }
 
+  /** Ghi lại một lệnh ghi mà client không có câu trả lời. Chỉ tên công cụ, giờ và danh tính dự án; không có nội dung lệnh. */
+  #unsure(name, why) {
+    if (!this.#writes.has(name)) return null;
+    const row = { tool: name, at: new Date().toISOString(), why, outcome: 'unknown' };
+    this.#unsettled.push(row);
+    if (this.#unsettled.length > MAX_UNSETTLED) this.#unsettled.shift();
+    return row;
+  }
+
+  /** Không bao giờ tự gọi lại: một lệnh của client đi tới máy chủ nhiều nhất một lần. */
   async #call(id, params) {
     if (params?.name === STATUS) return this.#status();
     const key = this.#owner.get(params?.name);
     if (!key) throw Object.assign(new Error(), { rpc: { code: -32602, message: `Không có công cụ ${params?.name}. Gọi ${STATUS} để xem tình trạng kết nối.` } });
     const server = this.servers[key];
+    const it = { cancelled: false };
+    this.#running.set(id, it);
     if (!server.alive) await server.open();
-    const result = await server.ask('tools/call', params, (inner) => this.#running.set(id, { server, id: inner }));
-    return { ...result, _meta: { ...result._meta, [SOURCE]: NAMES[key] } };
+    if (it.cancelled) return null; // hủy trong lúc máy chủ đang mở lại: lệnh chưa rời cửa này
+    try {
+      const result = await server.ask('tools/call', params, (inner) => Object.assign(it, { server, id: inner, tool: params.name }));
+      // Trả lời tới sau lệnh hủy: client không nhận nữa, nhưng việc đã xong thật.
+      if (it.row && !result.isError) {
+        const said = result.structuredContent ?? {};
+        Object.assign(it.row, { outcome: 'completed', ...Object.fromEntries(['project', 'version', 'contentHash'].filter((k) => ['string', 'number'].includes(typeof said[k])).map((k) => [k, said[k]])) });
+      }
+      return { ...result, _meta: { ...result._meta, [SOURCE]: NAMES[key] } };
+    } catch (error) {
+      if (!error.cut || it.cancelled || !this.#unsure(params.name, 'server-stopped')) throw error;
+      throw Object.assign(error, { rpc: { code: -32000, message: `${LABEL[key]} dừng giữa chừng. ${UNSETTLED.unknown}` } });
+    }
   }
 
   async read(m) {
@@ -304,8 +337,11 @@ export class Gateway {
     if (m.id === undefined) {
       if (m.method === 'notifications/cancelled') {
         const it = this.#running.get(m.params?.requestId);
-        this.#running.delete(m.params?.requestId);
-        it?.server.cancel(it.id, m.params.reason);
+        if (!it || it.cancelled) return;
+        it.cancelled = true;
+        if (!it.server) return;
+        it.row = this.#unsure(it.tool, 'cancelled');
+        it.server.cancel(it.id, m.params.reason);
       }
       return;
     }
@@ -321,10 +357,9 @@ export class Gateway {
       if (m.method === 'tools/call') return this.#call(m.id, m.params);
       throw Object.assign(new Error(), { rpc: { code: -32601, message: `Không hỗ trợ ${m.method}` } });
     };
-    try {
-      const result = await answer();
-      this.send({ id: m.id, result });
-    } catch (error) { this.send({ id: m.id, error: error.rpc ?? { code: -32000, message: saidBy(error) } }); } finally { this.#running.delete(m.id); }
+    // Lời gọi đã hủy thì không trả lời nữa, dù kết quả có tới.
+    const reply = (said) => { if (!this.#running.get(m.id)?.cancelled) this.send({ id: m.id, ...said }); };
+    try { reply({ result: await answer() }); } catch (error) { reply({ error: error.rpc ?? { code: -32000, message: saidBy(error) } }); } finally { this.#running.delete(m.id); }
   }
 
   close() { this.slip?.drop(); return Promise.all(Object.values(this.servers).map((s) => s.close())); }

@@ -32,7 +32,7 @@ export async function request(path, body = {}, headers = {}) {
   try {
     answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), headers: { ...(seen.line && { 'x-kho': seen.line }), ...(raw && { 'x-ten-tep': encodeURIComponent(body.name ?? '') }), ...headers } });
     value = await answer.json();
-  } catch { throw new Error('Không gửi được tới ứng dụng.'); }
+  } catch { throw new Error('Không nhận được câu trả lời của ứng dụng. Nếu vừa bấm tạo, lưu hoặc xuất thì chưa rõ việc đó đã ghi hay chưa: mở lại dự án để xem trước khi bấm lại.'); }
   if (!answer.ok) throw new Error(value.error);
   return value;
 }
