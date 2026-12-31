@@ -119,6 +119,13 @@ jobs:
       - name: Bộ v4 của bên CAD, đủ tám cột và X08
         if: ${{ !cancelled() }}
         run: node apps/connect/cong/tuan-tu.mjs v4
+      # Bộ che dữ liệu riêng của v5 và v6 che tên tài khoản ở mọi chỗ. Trên GitHub tên đó là "runner", trùng tên của trường mang
+      # mã bộ kiểm, nên bộ đọc của bên CAD không thấy mã. Cùng một uid, thêm một tên khác; không sửa dòng nào trong kết quả.
+      - name: Tên khác cho tài khoản CI, trước v5 và v6
+        if: ${{ !cancelled() }}
+        run: |
+          sudo sed -i "1i kiemthu:x:$(id -u):$(id -g)::$HOME:/bin/bash" /etc/passwd
+          [ "$(node -p 'os.userInfo().username')" = kiemthu ]
       - name: Bộ v5 của bên CAD, hủy lệnh và firmware
         if: ${{ !cancelled() }}
         run: node apps/connect/cong/tuan-tu.mjs v5
