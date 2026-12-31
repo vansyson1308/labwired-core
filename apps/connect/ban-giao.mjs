@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Gom bộ bàn giao CONNECT-04 vào một thư mục mới:
+// Gom bộ bàn giao CONNECT-05 vào một thư mục mới:
 //   node ban-giao.mjs --out THƯ_MỤC --bang-chung THƯ_MỤC [--tien-ich TỆP.mcpb] [--b connect-handoff-v2.zip] [--kiem-cheo CÂU]
 // Bằng chứng nằm ngoài mọi gói đã đo. THƯ_MỤC bằng chứng được chép nguyên, chỉ nhận tệp chữ, ảnh và clip.
 // Chỉ gom thứ dựng được từ commit đang đứng. Không kèm gói cài nào: gói Windows phải dựng bằng installer/dung.mjs trên Windows.
@@ -15,8 +15,8 @@ import { all } from './plugins/dung.mjs';
 import { render } from './site/dung.mjs';
 
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, 'bang-chung': { type: 'string' }, 'tien-ich': { type: 'string' }, b: { type: 'string' }, 'kiem-cheo': { type: 'string' } } });
-const BASE = '29cc9ba70408c34067c1c6f1c98c45b575fa8622'; // đã có trên GitHub, nhánh feature/connect-03-directory
-const BRANCH = 'feature/connect-04-directory-rc';
+const BASE = 'f3dda0becd2541f7bd7792871393263e00452074'; // đã có trên GitHub, nhánh feature/connect-04-directory-rc
+const BRANCH = 'feature/connect-05-owner-rc'; // chỉ có ở máy dựng và trong bundle, chưa đẩy lên
 const HERE = import.meta.dirname;
 const out = resolve(v.out ?? '');
 if (!v.out || (existsSync(out) && readdirSync(out).length)) throw new Error('--out phải là thư mục mới');
@@ -46,7 +46,6 @@ rmSync(join(out, 'mcpb'), { recursive: true, force: true });
 node('test/dong-runner.mjs', out);
 rmSync(join(out, 'Kiem-thu-Connect.zip'));
 const kit = join(out, 'Kiem-thu-Connect');
-writeFileSync(join(kit, 'Dung-tu-nguon.cmd'), readFileSync(join(HERE, 'qa/Dung-tu-nguon.cmd'), 'utf8').replace(/\r?\n/g, '\r\n'));
 writeFileSync(join(kit, 'commit.txt'), `${git('rev-parse', 'HEAD')}\r\n`);
 execFileSync('git', ['-C', HERE, 'bundle', 'create', join(kit, 'nguon.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
 if (v.b) copyFileSync(resolve(v.b), join(kit, 'dau-vao/connect-handoff-v2.zip'));
@@ -74,7 +73,7 @@ if (v['bang-chung']) {
 const REPO = resolve(HERE, '../..');
 for (const f of graph(join(HERE, 'test/lop-giua.mjs'))) { const to = join(out, 'adapter', relative(REPO, f)); mkdirSync(dirname(to), { recursive: true }); copyFileSync(f, to); }
 writeFileSync(join(out, 'adapter/adapter.json'), `${JSON.stringify({ command: 'node', args: ['<thư mục này>/apps/connect/test/lop-giua.mjs', '{cad}', '--data-dir', '{data}'], prefix: '' }, null, 2)}\n`);
-execFileSync('git', ['-C', HERE, 'bundle', 'create', join(out, 'connect-04.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
+execFileSync('git', ['-C', HERE, 'bundle', 'create', join(out, 'connect-05.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
 
 const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(out, join(f.parentPath, f.name)).replaceAll('\\', '/')).sort();
 const sha = (f) => createHash('sha256').update(readFileSync(join(out, f))).digest('hex');

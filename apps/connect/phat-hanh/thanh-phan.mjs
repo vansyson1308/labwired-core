@@ -92,7 +92,7 @@ export function differences(table, { from, plugins = null, exe = null }) {
 }
 
 /** Tệp do máy sinh lúc cài hay lúc chạy. Kể ra, không so: chúng khác nhau trên mỗi máy và không phải là mã chạy của gói. */
-const MADE_HERE = [/^ca-nhan\.json$/, /^dang-cai\.json$/, /^(nhat-ky-cai|sao-luu|workspaces|home|cua-noi|logs|runs|tools)\//, /^bin\/(ban|bien-nhan)\.txt$/, /^cong-cu\/[^/]+\/ban-dung\.txt$/, /^go\/go-cai-dat\.exe$/];
+const MADE_HERE = [/^ca-nhan\.json$/, /^dang-(cai|chay)\.json$/, /^phien-\d+\//, /^(nhat-ky-cai|sao-luu|workspaces|home|cua-noi|logs|runs|tools)\//, /^bin\/(ban|bien-nhan)\.txt$/, /^cong-cu\/[^/]+\/ban-dung\.txt$/, /^go\/go-cai-dat\.exe$/];
 /** So bản đã cài ở `home` với đúng gói ZIP đã ghi trong bảng. */
 export function installed(table, { zip, home }) {
   const wrong = [];
