@@ -25,7 +25,7 @@ export function paint(node, key, make) {
 export const seen = { line: null };
 
 /** Những lệnh ghi vào kho; trùng danh sách trong http.mjs. */
-export const WRITES = ['/api/link', '/api/create', '/api/revision', '/api/export', '/api/import'];
+export const WRITES = ['/api/link', '/api/create', '/api/revision', '/api/export', '/api/import', '/api/travel'];
 /** Câu trả lời của một lệnh ghi không tới, hoặc tới mà không nói được đã ghi hay chưa. Không bao giờ tự gửi lại. */
 const unsure = (why) => Object.assign(new Error('Chưa xác định đã lưu hay chưa'), { unsure: true, why });
 

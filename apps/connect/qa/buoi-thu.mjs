@@ -128,6 +128,9 @@ export async function read(place) {
   } finally { await s.end(); }
 }
 
+/** Tệp .exe có mang chữ ký hay không, bằng lời cho người thử. */
+export const signature = (exe) => (!exe ? 'không có tệp .exe' : embedded(exe) === 'có chữ ký nhúng' ? 'có chữ ký; Windows mới là bên xét chữ ký có tin được không' : 'CHƯA KÝ');
+
 async function main() {
   const { values: v } = parseArgs({ options: { vao: { type: 'string' }, ra: { type: 'string' } } });
   const from = resolve(v.vao);
@@ -156,7 +159,7 @@ async function main() {
   const windowsSaid = async (what) => { const said = await ask(`Chép nguyên văn câu Windows hoặc bộ cài vừa hiện, rồi Enter (${what}):`); session.stops.push({ what, said }); };
   // Xem máy trước khi hỏi gì. Không hợp thì vẫn cho làm thử, nhưng kết quả không được tính là đã thử trên Windows 11.
   const machine = seeMachine();
-  const signed = has.exe ? (embedded(readFileSync(has.exe.path)) ? 'có chữ ký; Windows mới là bên xét chữ ký có tin được không' : 'CHƯA KÝ') : 'không có tệp .exe';
+  const signed = signature(has.exe ? readFileSync(has.exe.path) : null);
   Object.assign(session, { preflight: machine, setupSignature: signed });
   const mark = (ok) => (ok ? 'ĐẠT ' : 'CHÚ Ý');
   console.log(`\nXem máy trước khi thử:\n${[

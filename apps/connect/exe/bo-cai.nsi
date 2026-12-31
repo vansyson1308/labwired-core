@@ -97,6 +97,8 @@ LangString NhatKy ${LANG_ENGLISH} "Full log:"
 LangString NhatKy ${LANG_VIETNAMESE} "Nhật ký đầy đủ:"
 LangString GoHoi ${LANG_ENGLISH} "Removes the app and the two entries it added to your assistants. Your drawings and backups stay."
 LangString GoHoi ${LANG_VIETNAMESE} "Gỡ ứng dụng và hai mục nó đã thêm vào các trợ lý. Bản vẽ và bản sao lưu được giữ."
+LangString ThieuBo ${LANG_ENGLISH} "The removal tools are missing, so nothing was removed. Run the installer again, then uninstall. Your drawings are untouched."
+LangString ThieuBo ${LANG_VIETNAMESE} "Thiếu bộ công cụ gỡ nên chưa gỡ gì. Chạy lại tệp cài rồi gỡ lần nữa. Bản vẽ còn nguyên."
 LangString DangCai ${LANG_ENGLISH} "Checking every file, then installing. This usually takes under a minute."
 LangString DangCai ${LANG_VIETNAMESE} "Đang so từng tệp rồi cài. Thường chưa tới một phút."
 
@@ -240,32 +242,58 @@ FunctionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
-  !insertmacro TimGoc
+  ; Gốc là thư mục cha của chính tệp gỡ, không tính lại từ biến môi trường: biến đổi sau khi cài thì sẽ gỡ nhầm chỗ.
+  ${GetParent} $INSTDIR $Goc
+  System::Call 'kernel32::SetEnvironmentVariable(t "HARDWARE_STUDIO_HOME", t "$Goc")'
   InitPluginsDir
   StrCpy $NhatKyTep "$PLUGINSDIR\nhat-ky.txt"
   ; Bộ công cụ của lần cài gần nhất, do lệnh cho plugin và bộ cài cùng ghi.
+  StrCpy $2 ""
   ClearErrors
   FileOpen $1 "$Goc\bin\ban.txt" r
   ${IfNot} ${Errors}
     FileRead $1 $2
     FileClose $1
     ${TrimNewLines} $2 $2
-    ${If} ${FileExists} "$Goc\cong-cu\$2\${CAI}"
-      ; Chạy từ bản chép tạm: node.exe đang chạy thì Windows không cho xóa chính nó.
-      SetDetailsPrint none
-      CreateDirectory "$PLUGINSDIR\c"
-      CopyFiles /SILENT "$Goc\cong-cu\$2\*.*" "$PLUGINSDIR\c"
-      SetDetailsPrint both
-      nsExec::Exec '"$PLUGINSDIR\c\node.exe" "$PLUGINSDIR\c\${CAI}" uninstall --ghi "$NhatKyTep"'
-      Pop $Ma
-      CopyFiles /SILENT "$NhatKyTep" "$Goc\nhat-ky-cai\go-cai-dat.txt"
-      !insertmacro DocNgan
-      DetailPrint "$0"
-      ${If} $Ma != 0
-        MessageBox MB_OK|MB_ICONSTOP "$0$\r$\n$\r$\n$(NhatKy) $Goc\nhat-ky-cai\go-cai-dat.txt" /SD IDOK
-        SetErrorLevel $Ma
-        Abort
+  ${EndIf}
+  ; Tệp đó có thể chưa bao giờ ghi được. Bộ nào còn đủ trong cong-cu cũng gỡ được.
+  ${If} $2 == ""
+  ${OrIfNot} ${FileExists} "$Goc\cong-cu\$2\${CAI}"
+    StrCpy $2 ""
+    FindFirst $1 $3 "$Goc\cong-cu\*.*"
+    ${DoWhile} $3 != ""
+      ${If} $3 != "."
+      ${AndIf} $3 != ".."
+      ${AndIf} ${FileExists} "$Goc\cong-cu\$3\node.exe"
+      ${AndIf} ${FileExists} "$Goc\cong-cu\$3\${CAI}"
+        StrCpy $2 $3
       ${EndIf}
+      FindNext $1 $3
+    ${Loop}
+    FindClose $1
+  ${EndIf}
+  ${If} $2 == ""
+    ; Không còn công cụ nào mà ứng dụng còn đó: dừng, giữ mục trong Settings, Apps. Đi tiếp là báo đã gỡ trong khi chưa.
+    ${If} ${FileExists} "$Goc\versions\*.*"
+      MessageBox MB_OK|MB_ICONSTOP "$(ThieuBo)" /SD IDOK
+      SetErrorLevel 3
+      Abort
+    ${EndIf}
+  ${Else}
+    ; Chạy từ bản chép tạm: node.exe đang chạy thì Windows không cho xóa chính nó.
+    SetDetailsPrint none
+    CreateDirectory "$PLUGINSDIR\c"
+    CopyFiles /SILENT "$Goc\cong-cu\$2\*.*" "$PLUGINSDIR\c"
+    SetDetailsPrint both
+    nsExec::Exec '"$PLUGINSDIR\c\node.exe" "$PLUGINSDIR\c\${CAI}" uninstall --ghi "$NhatKyTep"'
+    Pop $Ma
+    CopyFiles /SILENT "$NhatKyTep" "$Goc\nhat-ky-cai\go-cai-dat.txt"
+    !insertmacro DocNgan
+    DetailPrint "$0"
+    ${If} $Ma != 0
+      MessageBox MB_OK|MB_ICONSTOP "$0$\r$\n$\r$\n$(NhatKy) $Goc\nhat-ky-cai\go-cai-dat.txt" /SD IDOK
+      SetErrorLevel $Ma
+      Abort
     ${EndIf}
   ${EndIf}
   RMDir /r "$Goc\cong-cu"

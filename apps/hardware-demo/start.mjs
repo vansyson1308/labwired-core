@@ -9,7 +9,7 @@
 // HARDWARE_STUDIO_IDLE_SECONDS đổi thời gian chờ trước khi tự tắt.
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -70,6 +70,8 @@ try {
 
   // Kho thiết kế mở thẳng máy chủ gốc; ứng dụng AI vào cùng kho đó qua relay.mjs. Bài mẫu có kho riêng trong phiên.
   const place = workspace();
+  // Máy tắt đúng lúc bộ cài đang đổi chỗ kho: lập kho rỗng ở đây là che mất kho thật.
+  if (!existsSync(join(home, 'workspaces')) && existsSync(join(home, 'workspaces.dang-chep'))) throw new Error(`Lần đổi bản trước dừng giữa chừng nên kho chưa về chỗ. Kho còn ở một thư mục workspaces- kèm ngày giờ trong ${home}. Đổi tên thư mục mới nhất đó thành workspaces rồi mở lại. Chưa có gì bị xóa.`);
   mkdirSync(place.cad, { recursive: true });
   const own = natives({ cad: values.cad });
   const studio = new Studio({

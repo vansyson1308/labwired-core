@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { HOSTS, PROMPT, STEPS, compare, judge, promptFor, report, seeMachine } from '../qa/buoi-thu.mjs';
+import { HOSTS, PROMPT, STEPS, compare, judge, promptFor, report, seeMachine, signature } from '../qa/buoi-thu.mjs';
 import { mask } from '../qa/bat-dau.mjs';
 
 const ELF = 'e'.repeat(64);
@@ -52,6 +52,24 @@ test('email và tên người không ra khỏi máy', () => {
   assert.equal(mask('báo cho an.nguyen@thu.example nhé, C:\\Users\\An\\x', { user: 'annguyen', host: 'may-an', home: '/h' }), 'báo cho <email> nhé, C:\\Users\\<người dùng>\\x');
 });
 
+test('che đường dẫn: khác hoa thường, tên có dấu cách, tên hai chữ', () => {
+  const who = { user: 'An', host: 'PC', home: 'C:\\Users\\An' };
+  assert.equal(mask('c:\\users\\an\\Desktop', who), '<nhà>\\Desktop');
+  assert.equal(mask('"C:\\Users\\Trần Thị B\\x y.txt" xong', who), '"C:\\Users\\<người dùng>\\x y.txt" xong');
+  assert.equal(mask('d:/users/Trần Thị B/x', who), 'd:/users/<người dùng>/x');
+  assert.equal(mask('/Users/Trần Thị B/x và /home/an', who), '/Users/<người dùng>/x và /home/<người dùng>');
+  assert.equal(mask('An chạy trên PC, an toàn', who), '<người dùng> chạy trên <máy>, an toàn');
+  assert.equal(mask('C:\\Users\\Anh Tú\\x', who), 'C:\\Users\\<người dùng>\\x'); // không phải nhà của An
+});
+
+test('báo cáo nói đúng bộ cài có ký hay chưa', () => {
+  const pe = Buffer.alloc(1024); pe.write('MZ'); pe.writeUInt32LE(0x80, 0x3c); pe.write('PE\0\0', 0x80, 'latin1'); pe.writeUInt16LE(0x20b, 0x98);
+  assert.equal(signature(pe), 'CHƯA KÝ');
+  assert.equal(signature(null), 'không có tệp .exe');
+  pe.writeUInt32LE(0x300, 0x98 + 144); pe.writeUInt32LE(16, 0x98 + 148);
+  assert.match(signature(pe), /^có chữ ký;/);
+});
+
 test('Thu-Windows.cmd: chỉ chữ ASCII, mọi nhãn có thật, không nâng quyền, không đổi PATH của máy, không tắt bảo vệ', () => {
   const text = readFileSync(new URL('../qa/Thu-Windows.cmd', import.meta.url), 'utf8');
   assert.doesNotMatch(text, /[^\x00-\x7f]/);
@@ -59,6 +77,9 @@ test('Thu-Windows.cmd: chỉ chữ ASCII, mọi nhãn có thật, không nâng q
   for (const [, l] of text.matchAll(/\b(?:goto :?|call :)(\w+)/g)) assert.ok(labels.has(l), l);
   const code = text.split('\n').filter((l) => !/^\s*(rem|echo)\b/.test(l)).join('\n');
   assert.doesNotMatch(code, /setx|reg(\.exe)? add|runas|powershell|bypass|Unblock|Set-MpPreference/i);
+  // Thư mục dựng nằm ở gốc ổ đĩa: khóa quyền ghi trước khi dùng thứ gì trong đó.
+  assert.match(code, /icacls\.exe" "%%~d" \/inheritance:r/);
+  assert.ok(code.indexOf('call :lock ||', code.indexOf('where git')) < code.indexOf('if exist "%HS_W%\\ma\\.git"') && !/^goto ready|\) goto ready| goto ready$/m.test(code.replace(/call :lock \|\| goto stop\s+goto ready/, '')));
   // Mọi thứ tải về đều được so mã trước khi mở.
   assert.ok(code.indexOf('curl.exe') < code.indexOf('SAI MA SHA-256 cua Node') && code.indexOf('SAI MA SHA-256 cua Node') < code.indexOf('node.zip" -C'));
 });

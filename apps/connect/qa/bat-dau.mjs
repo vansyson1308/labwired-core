@@ -47,10 +47,11 @@ const KEEP = [['tong-kiem.json'], ['TONG-KIEM.md'], ['chu-ky.json'], ['QUYEN-PHA
 const word = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Bỏ mọi thứ còn chỉ ra người hay máy khỏi một đoạn chữ. */
 export function mask(said, { user = userInfo().username, host = hostname(), home = homedir() } = {}) {
-  let text = [[home, '<nhà>'], [home.replaceAll('\\', '/'), '<nhà>'], [home.replaceAll('\\', '\\\\'), '<nhà>']].reduce((t, [a, b]) => t.replaceAll(a, b), said);
-  text = text.replace(/([A-Za-z]:(?:\\\\|\\|\/)Users(?:\\\\|\\|\/))[^\\/\s"<>|]+/g, '$1<người dùng>').replace(/(\/home\/)[^/\s"]+/g, '$1<người dùng>');
+  // Windows không phân biệt hoa thường, và tên thư mục nhà có thể có dấu cách: "C:\Users\Trần Thị B\…".
+  let text = [home, home.replaceAll('\\', '/'), home.replaceAll('\\', '\\\\')].reduce((t, a) => t.replace(new RegExp(`${word(a)}(?![\\p{L}\\p{N}_-])`, 'giu'), '<nhà>'), said);
+  text = text.replace(/([a-z]:(?:\\\\|\\|\/)Users(?:\\\\|\\|\/))(?:[^\\/"<>|:*?\r\n]+(?=[\\/])|[^\\/\s"<>|]+)/gi, '$1<người dùng>').replace(/(\/(?:home|Users)\/)(?:[^/"<>|:\r\n]+(?=\/)|[^/\s"<>]+)/g, '$1<người dùng>');
   text = text.replace(/[^\s@<>"'()]+@[^\s@<>"'()]+\.[^\s@<>"'().]+/g, '<email>');
-  for (const [name, put] of [[user, '<người dùng>'], [host, '<máy>']]) if (name.length > 2) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_-])${word(name)}(?![\\p{L}\\p{N}_-])`, 'giu'), put);
+  for (const [name, put] of [[user, '<người dùng>'], [host, '<máy>']]) if (name) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_-])${word(name)}(?![\\p{L}\\p{N}_-])`, name.length > 2 ? 'giu' : 'gu'), put); // tên một, hai chữ dễ trùng một từ thường, nên chỉ che khi đúng cả hoa thường
   return text;
 }
 /** Chép đúng các tệp chữ được phép, đã qua `mask`. Trả lại tên các tệp đã lấy. */

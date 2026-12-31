@@ -2,6 +2,8 @@
 rem Bam dup de kiem goi trong thu muc "dau-vao" canh tep nay. Khong can quyen quan tri, khong can mang, khong can Node hay Git.
 rem   Bat-dau.cmd [THU_MUC_NHAN_KET_QUA]     bo trong thi ket qua ra Desktop
 setlocal
+rem cmd.exe tim lenh trong thu muc dang dung truoc: tat dieu do, de mot tep la canh goi khong duoc chay thay.
+set "NoDefaultCurrentDirectoryInExePath=1"
 set "HS_IN=%~dp0dau-vao"
 if not exist "%HS_IN%\SHA256SUMS.txt" (echo Thieu %HS_IN%\SHA256SUMS.txt & goto stop)
 set "HS_ZIP="

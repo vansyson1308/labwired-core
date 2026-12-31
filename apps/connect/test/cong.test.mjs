@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { CASES, HUMAN, OVERALL, OWN, approved, judge, markdown, total } from '../cong/doc.mjs';
+import { CASES, HUMAN, MAY_BLOCK, OVERALL, OWN, approved, judge, markdown, total } from '../cong/doc.mjs';
 
 const hex = (c) => c.repeat(64);
 const sha = (c) => c.repeat(40);
@@ -55,6 +55,27 @@ test('đủ: 408 cố định, X08 ở ba plugin, cộng 411; v5 theo bảng ri�
   assert.ok(r.human.length === Object.keys(HUMAN).length && r.human.every((x) => x.status === 'NOT_RUN'));
   assert.deepEqual([r.stage, r.trial, r.public], ['RC_INTERNAL', 'CLOSED', 'CLOSED']);
   assert.match(markdown(r), /408\/408, X08 3\/3, cộng 411\/411/);
+});
+
+test('phép thử của bên A bị chặn thì A không được ghi là đã tự kiểm; chỉ các dòng chờ người khác mới được chặn', () => {
+  const block = (...ids) => after1(({ edit }) => { for (const id of ids) edit(`${id}.json`, (x) => { x.status = 'BLOCKED'; x.why = 'thiếu công cụ'; }); });
+  for (const id of ['huy', 'launcher', 'plugin', 'nang-cap-04']) assert.deepEqual([block(id).status, block(id).levels.A_SELF_TESTED], ['OPEN', 'BLOCKED'], id);
+  assert.deepEqual([block('phat-hanh').status, block('phat-hanh').levels.A_SELF_TESTED], ['OPEN', 'PASS']);
+  const line = (id) => after1(({ edit }) => edit('tong-kiem/tong-kiem.json', (x) => { x.rows = [...x.rows.filter((r) => r.id !== id), { id, status: 'BLOCKED', why: 'chưa có' }]; }));
+  for (const id of ['goi-ma-bam', 'a-bo-cai']) assert.equal(line(id).levels.A_SELF_TESTED, 'BLOCKED', id);
+  for (const id of ['chu-ky', 'b-ma-bam', 'b-tien-ich-a01-a10']) assert.equal(line(id).levels.A_SELF_TESTED, 'PASS', id);
+  assert.equal([...MAY_BLOCK].length, 5);
+});
+
+test('hỏng ở chỗ không bắt buộc vẫn là hỏng', () => {
+  const [column] = Object.entries(cases.v4.columns).find(([, c]) => 'X10' in c.optional);
+  const file = `v4/${column}/${column === 'trang' ? 'drawing' : 'result'}.json`;
+  const id = 'X10';
+  const with1 = (status) => after1(({ edit }) => edit(file, (x) => { (x.cases ?? x.checks).push({ id, status, why: 'thử' }); if (x.counts) x.counts[status] = (x.counts[status] ?? 0) + 1; }));
+  assert.deepEqual([with1('NOT_RUN').errors, with1('NOT_RUN').status], [[], 'PASS']);
+  fails(with1('FAIL'), new RegExp(`${id}: thử`));
+  fails(after1(({ edit }) => edit('huy.json', (x) => { x.exitCode = 1; })), /ghi PASS nhưng lệnh thoát với mã 1/);
+  fails(after1(({ edit }) => edit('tong-kiem/tong-kiem.json', (x) => { x.rows.push({ id: 'la', status: 'ERROR' }); })), /trạng thái lạ ERROR/);
 });
 
 test('ba gói của CONNECT-04, 124 + 112 + 172, không cộng thành 408', () => {

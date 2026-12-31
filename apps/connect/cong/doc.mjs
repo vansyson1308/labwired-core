@@ -31,6 +31,11 @@ const BOTH = ['thanh-phan-b', 'huy', 'firmware-trang', 'cau-hinh-cu', 'buoi-thu'
 export const OWN = { linux: [...BOTH, 'mau'], win32: [...BOTH, 'cai-exe', 'msix'] };
 /** Dòng của tổng kiểm phải đạt. Trang và demo có thêm tên trình duyệt ở đuôi, mỗi hệ ít nhất một. */
 export const OVERALL = ['goi-ma-bam', 'goi-doc-lap', 'quyen-phan-phoi', 'tien-ich-mo', 'nguoi-dung-thuong', 'a-trang-*', 'a-demo-*', 'a-goi-hong', 'a-tien-ich', 'a-lightdock', 'a-noi-trong-studio', 'a-man-studio', 'a-chua-ro', 'a-tro-ngai', 'a-bo-cai', 'a-nang-cap'];
+/**
+ * Những dòng được phép BLOCKED mà bên A vẫn là đã tự kiểm: chỉ những thứ cần chữ ký, gói hay lời xác nhận của người khác. Mọi dòng khác
+ * mà BLOCKED là máy chưa kiểm được, và A_SELF_TESTED không được đạt.
+ */
+export const MAY_BLOCK = new Set(['phat-hanh', 'tong-kiem chu-ky', 'tong-kiem b-ma-bam', 'tong-kiem b-tien-ich-a01-a10', 'bon-thanh-phan']);
 /** Năm phiên thật và các ca riêng. Máy không bao giờ tự đóng được, nên luôn được kể ra kèm lý do. */
 export const HUMAN = {
   'a-claude-chat-that': 'Claude Desktop, tab Chat, đã đăng nhập', 'a-codex-that': 'Codex trên máy tính, đã đăng nhập', 'a-claude-code-that': 'Claude, tab Code, đã đăng nhập',
@@ -128,6 +133,7 @@ export function judge({ kq, table, tableSha, approvals = null, bSays = null, ci 
     const log = join(kq, `${id}.txt`);
     if (!existsSync(log) || !readFileSync(log, 'utf8').trim()) bad.push('nhật ký rỗng hoặc thiếu');
     if (!STATES.includes(r.status)) bad.push(`trạng thái lạ ${r.status}`);
+    if (r.status === 'PASS' && r.exitCode !== undefined && r.exitCode !== 0) bad.push(`ghi PASS nhưng lệnh thoát với mã ${r.exitCode}`);
     errors.push(...bad.map((b) => `${id}: ${b}`));
     own.push({ id, status: bad.length ? 'FAIL' : r.status, why: bad.join('; ') || r.why || null, seconds: r.seconds, exitCode: r.exitCode, kind: r.on.kind });
   }
@@ -165,6 +171,7 @@ export function judge({ kq, table, tableSha, approvals = null, bSays = null, ci 
     for (const id of ids.filter((x, k) => ids.indexOf(x) !== k)) errors.push(`tổng kiểm: ${id} có hai lần`);
     overall = Object.fromEntries(STATES.map((k) => [k, list.filter((x) => x.status === k).map((x) => ({ id: x.id, ...(k !== 'PASS' && { why: x.why ?? null }) }))]));
     for (const x of overall.FAIL) errors.push(`tổng kiểm: ${x.id} hỏng`);
+    for (const x of list) if (!STATES.includes(x.status)) errors.push(`tổng kiểm: ${x.id} có trạng thái lạ ${x.status}`);
     for (const id of cases.overall ?? OVERALL) {
       const mine = (x) => (id.endsWith('*') ? x.id.startsWith(id.slice(0, -1)) : x.id === id);
       if (!overall.PASS.some(mine) && !overall.FAIL.some(mine) && !overall.BLOCKED.some(mine)) open.push({ id: `tong-kiem ${id}`, status: 'NOT_RUN', why: overall.NOT_RUN.find(mine)?.why ?? 'không có trong tổng kiểm' });
@@ -172,7 +179,8 @@ export function judge({ kq, table, tableSha, approvals = null, bSays = null, ci 
   }
 
   const need = rows.filter((r) => r.need !== 'optional');
-  for (const r of need.filter((x) => x.status === 'FAIL')) errors.push(`${r.suite} ${r.column} ${r.id}: ${r.why}`);
+  // Ca không bắt buộc thì được bỏ qua, nhưng đã chạy mà hỏng thì vẫn là hỏng.
+  for (const r of rows.filter((x) => x.status === 'FAIL')) errors.push(`${r.suite} ${r.column} ${r.id}: ${r.why}`);
   for (const r of need.filter((x) => ['BLOCKED', 'NOT_RUN'].includes(x.status))) open.push({ id: `${r.suite} ${r.column} ${r.id}`, status: r.status, why: r.why });
   for (const r of own.filter((x) => x.status === 'FAIL')) if (!errors.some((e) => e.startsWith(`${r.id}: `))) errors.push(`${r.id}: ${r.why ?? 'hỏng'}`);
   // Tổng kiểm có dòng BLOCKED đúng luật thì bản thân nó là BLOCKED; các dòng ấy được kể từng cái ở trên, không kể hai lần.
@@ -189,10 +197,10 @@ export function judge({ kq, table, tableSha, approvals = null, bSays = null, ci 
     const measured = mine.length === want && mine.every((r) => r.status === 'PASS') ? 'PASS' : mine.some((r) => r.status === 'FAIL') ? 'FAIL' : 'NOT_RUN';
     return { old, now: ids, measured: `${mine.filter((r) => r.status === 'PASS').length}/${want}`, status: measured !== 'PASS' ? measured : seen ? 'PASS' : 'BLOCKED', why: measured !== 'PASS' ? 'chưa đủ mọi đường nối' : seen ? null : 'đã đo đủ, chờ bên CAD xác nhận trên đúng gói này' };
   });
-  const machine = own.length > 0 && !errors.length && !open.some((o) => o.status === 'NOT_RUN') && need.every((r) => r.status === 'PASS');
+  const machine = own.length > 0 && !errors.length && !open.some((o) => o.status === 'NOT_RUN' || !MAY_BLOCK.has(o.id)) && need.every((r) => r.status === 'PASS');
   const said = bSays?.packages?.find((p) => p.sha256 === candidate.package) ?? null;
   const levels = {
-    A_SELF_TESTED: machine ? 'PASS' : errors.length ? 'FAIL' : 'NOT_RUN',
+    A_SELF_TESTED: machine ? 'PASS' : errors.length ? 'FAIL' : open.some((o) => o.status === 'BLOCKED' && !MAY_BLOCK.has(o.id)) ? 'BLOCKED' : 'NOT_RUN',
     B_PROBE_ON_A_CI: machine && ci ? 'PASS' : 'NOT_RUN',
     B_REVIEWED_REPORT: said?.reviewedReport === true ? 'PASS' : 'NOT_RUN',
     B_RERAN_SAME_BYTES: said?.reranSameBytes === true ? 'PASS' : 'NOT_RUN',
