@@ -29,6 +29,20 @@ export const WRITES = ['/api/link', '/api/create', '/api/revision', '/api/export
 /** Câu trả lời của một lệnh ghi không tới, hoặc tới mà không nói được đã ghi hay chưa. Không bao giờ tự gửi lại. */
 const unsure = (why) => Object.assign(new Error('Chưa xác định đã lưu hay chưa'), { unsure: true, why });
 
+/** Câu báo của lệnh trước hết hạn khi sang màn khác. Riêng câu “chưa xác định” thì không: trang có thể tự mở một dự án mang mã của cùng
+ *  bản vẽ, mà mã đó không nói ai đã ghi. Nó chỉ đi khi người dùng gửi lệnh khác hoặc bấm Xem dự án. */
+export function leaveWrong() {
+  const wrong = $('wrong');
+  if (wrong.dataset.unsure === undefined) wrong.hidden = true;
+}
+/** Báo một câu thường, thay cho câu đang hiện. */
+export function sayWrong(text) {
+  const wrong = $('wrong');
+  delete wrong.dataset.unsure;
+  wrong.textContent = text;
+  wrong.hidden = false;
+}
+
 /** Gửi một lệnh tới ứng dụng; hỏng thì ném câu lỗi. */
 export async function request(path, body = {}, headers = {}) {
   const raw = body instanceof Blob;
@@ -50,7 +64,7 @@ export async function send(path, body, headers) {
   try { return await request(path, body, headers); } catch (error) {
     if (error.unsure) {
       wrong.dataset.unsure = '';
-      wrong.replaceChildren(h('b', { textContent: error.message }), ` ${error.why} Xem dự án trước. Nếu đã có thì không cần bấm lại. `, h('button', { type: 'button', id: 'see-projects', textContent: 'Xem dự án', onclick: () => { location.hash = '#/du-an'; request('/api/refresh').catch(() => {}); } }));
+      wrong.replaceChildren(h('b', { textContent: error.message }), ` ${error.why} Xem dự án trước. Nếu đúng tên và đúng số của bạn đã có ở đó thì không cần bấm lại. `, h('button', { type: 'button', id: 'see-projects', textContent: 'Xem dự án', onclick: () => { delete wrong.dataset.unsure; wrong.hidden = true; location.hash = '#/du-an'; request('/api/refresh').catch(() => {}); } }));
     } else wrong.textContent = error.message;
   }
   wrong.hidden = false;

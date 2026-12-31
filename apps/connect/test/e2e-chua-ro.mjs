@@ -61,13 +61,6 @@ try {
   browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(15000);
-  // Ghi lại mọi câu báo từng hiện. Câu “chưa xác định” có thể chỉ hiện chốc lát: kho đọc lại, thấy dự án mang mã của bản vẽ này
-  // thì trang tự mở đúng dự án đó. Lúc ấy người dùng đã thấy bản vừa lưu, nên câu báo cất đi là đúng.
-  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
-    window.daBao = [];
-    const wrong = document.getElementById('wrong');
-    new MutationObserver(() => { if (!wrong.hidden && window.daBao.at(-1)?.text !== wrong.textContent) window.daBao.push({ unsure: 'unsure' in wrong.dataset, text: wrong.textContent }); }).observe(wrong, { attributes: true, childList: true, subtree: true });
-  }));
   await page.goto(`${url()}/#/du-an`);
   for (const [x, name] of [[one, TWIN], [two, `${TWIN} 2`]]) {
     const row = page.locator(`#project-list tr[data-project="${x.project}"]`);
@@ -81,11 +74,10 @@ try {
   const posts = [];
   page.on('request', (r) => { if (r.method() === 'POST') posts.push(new URL(r.url()).pathname); });
   const says = async () => {
-    await page.waitForFunction(() => window.daBao.some((x) => x.unsure));
-    const all = await page.evaluate(() => window.daBao.splice(0));
-    assert.deepEqual(all.map((x) => x.unsure), [true], JSON.stringify(all));
-    assert.match(all[0].text, /^Chưa xác định đã lưu hay chưa/);
-    assert.doesNotMatch(all[0].text, /không thay đổi|đã hủy|chưa lưu gì/i);
+    await page.locator('#wrong[data-unsure]').waitFor();
+    const text = await page.locator('#wrong').textContent();
+    assert.match(text, /^Chưa xác định đã lưu hay chưa/);
+    assert.doesNotMatch(text, /không thay đổi|đã hủy|chưa lưu gì/i);
   };
   const create = async (name, tone, lose) => {
     await page.goto(`${url()}/#/ban-ve`);
@@ -95,7 +87,6 @@ try {
     for (const [k, v] of Object.entries(FIGURES)) await page.fill(`#manual [name="${k}"]`, String(v));
     const title = await page.inputValue('#manual [name="name"]');
     posts.length = 0;
-    await page.evaluate(() => { window.daBao.length = 0; });
     await page.route('**/api/create', lose);
     await page.click('#manual button');
     await says();
@@ -108,12 +99,14 @@ try {
   assert.deepEqual(posts.filter((x) => x === '/api/create'), ['/api/create']);
   const [made, ...more] = await named(kept);
   assert.ok(made && !more.length, 'Phải có đúng một bản');
-  // Sau khi kho đọc lại: trang đứng ở đúng dự án vừa lưu, có hay không còn câu báo.
+  // Kho đọc lại, thấy dự án mang mã của bản vẽ này thì trang tự mở nó. Câu báo phải còn: mã đó không nói ai đã ghi.
   await page.waitForFunction((id) => location.hash === `#/du-an/${id}`, made.project);
-  if (await page.locator('#see-projects').isVisible()) await page.click('#see-projects'); else await page.goto(`${url()}/#/du-an`);
+  await says();
+  await page.click('#see-projects');
+  assert.equal(await page.locator('#wrong').isVisible(), false);
   await page.locator(`#project-list tr[data-project="${made.project}"]`).waitFor();
   assert.deepEqual((await all()).map((x) => x.project).filter((x) => x !== made.project).sort(), before.sort());
-  step('Đã ghi nhưng mất câu trả lời: nói chưa xác định, không gửi lại, rồi trang tự mở đúng bản vừa lưu; danh sách có đúng một bản', made.project);
+  step('Đã ghi nhưng mất câu trả lời: nói chưa xác định, không gửi lại, trang mở dự án mà câu báo còn nguyên; bấm Xem dự án thấy đúng một bản', made.project);
 
   const lost = await create('chua-toi', 200, (route) => route.abort('connectionreset'));
   await pause(4000);
@@ -125,6 +118,21 @@ try {
   await page.locator(`#project-list tr[data-project="${made.project}"]`).waitFor();
   assert.equal(await page.locator('#project-list tr', { hasText: lost }).count(), 0);
   step('Lệnh chưa từng tới ứng dụng: vẫn đúng một câu đó, không gửi lại, danh sách cho thấy chưa có bản nào');
+
+  // Lệnh của trang chưa tới, mà một phiên khác vừa tạo dự án khác số cho cùng bản vẽ: trang mở dự án đó, không được coi là đã lưu.
+  let theirs;
+  const own = await create('phien-khac', 150, async (route) => {
+    const { name } = route.request().postDataJSON();
+    theirs = await session.call('cad_create_plate', { name: `${name} của phiên khác`, set: { ...FIGURES, 'plate.width': 111 } });
+    await route.abort('connectionreset');
+  });
+  await page.waitForFunction((id) => location.hash === `#/du-an/${id}`, theirs.project);
+  await pause(4000);
+  await says();
+  await page.screenshot({ path: join(out, 'phien-khac.png') });
+  assert.deepEqual(await named(own), []);
+  assert.deepEqual(posts.filter((x) => x === '/api/create'), ['/api/create']);
+  step('Phiên khác tạo dự án cho cùng bản vẽ trong lúc lệnh của trang bị mất: trang mở dự án đó nhưng vẫn nói chưa xác định', theirs.project);
 
   // 4. Lưu mốc rồi mất câu trả lời.
   await page.goto(`${url()}/#/du-an/${made.project}`);
@@ -138,7 +146,6 @@ try {
   await cad.close();
   await page.locator('#save-revision:not([disabled])').waitFor();
   posts.length = 0;
-  await page.evaluate(() => { window.daBao.length = 0; });
   await page.route('**/api/revision', async (route) => { await route.fetch(); await route.abort('connectionreset'); });
   await page.click('#save-revision');
   await says();
