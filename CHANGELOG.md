@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fork: Hardware Studio AI Personal, round 11 (not in upstream)
+
+Vietnamese guide: [PERSONAL-SETUP.md](PERSONAL-SETUP.md). Results and limits: [docs/round11-results.md](docs/round11-results.md).
+
+- An integration report no longer vouches for its own hashes. Contract and policy
+  hashes are recomputed from the pinned cad3d commit; proof, trace, schedule, steps,
+  angles, zero, modulo and event order are recomputed from the package and the run.
+  A mismatch names the field, the value read and the value expected. Geometry that
+  passed still says so; the integration layer is what is blocked.
+- `hsa.path-integration/v3` with `hsa.timed-policy/v2`: every turn has a deadline,
+  including the last pulse, and a missed step in the simulated shaft is reported
+  apart from tool-tip accuracy. v1 and v2 reports open but never read as a pass.
+- Every report names the one judged output, the moving parts nobody judged and the
+  joints nobody checked. The approval page says it before approval, and the axis page
+  warns about homing before a run.
+- One axis run takes three MCP calls. The angles go as a grid, the poses are kept
+  for the next run, and the default answer is short. The older calls still work.
+- The checker reads STEP with `cadquery-ocp` 8.0.1.2.0; 8.0.1.1.0 was yanked for a
+  licence problem. It is a CI and audit dependency and is not in the application.
+- `apps/hardware-demo/dong-bang` writes and re-checks a freeze manifest that lives
+  outside both commits.
+
 ## [0.27.0] - 2026-12-15
 
 See the [release notes](docs/releases/v0.27.0.md) for installation and migration.

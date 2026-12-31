@@ -9,11 +9,15 @@
 > | | |
 > |---|---|
 > | Trạng thái | Ứng dụng cá nhân, chưa ký số, chưa phát hành. Không có bản tải sẵn |
-> | Ở nhánh nào | `claude/hardware-studio-r10-1`: dựng cơ cấu từ đường muốn vẽ, trục mô phỏng có firmware, và bộ chấm theo thời gian đã sửa. Bản trước, `claude/hardware-studio-r10`, có thể gọi là đạt một lần chạy sai độ cao. Nhánh `main` **chưa có** ứng dụng này |
-> | Mức xác nhận | Ứng viên nội bộ, mô phỏng. Chưa xác nhận trên máy chủ dự án, chưa phải bản sản xuất, chưa đóng băng: [việc còn phải làm](docs/freeze-checklist.md) |
-> | Bản tương thích | Commit [cad3d](https://github.com/vansyson1308/cad3d) ghi trong [`cad-sha.txt`](apps/hardware-demo/package/cad-sha.txt); không ghép với commit khác |
-> | Dữ liệu | Ở lại máy bạn. Ứng dụng không gọi mạng ngoài, không gọi AI |
-> | Đọc thêm | [Ứng dụng](apps/hardware-demo/README.md) · [Thiết kế theo tham số](docs/thiet-ke-tham-so.md) · [Chuyển động](docs/chuyen-dong.md) · [Từ đường vẽ tới cơ cấu](docs/tu-duong-ve.md) · [Trục mô phỏng](docs/truc-mo-phong.md) · [Kết quả thử và giới hạn](docs/round10-1-results.md) · [Vòng 10](docs/round10-results.md) · [Vòng 9](docs/round9-results.md) · [Vòng 8](docs/round8-results.md) · [Vòng 7.2](docs/round7.2-results.md) · [Vòng 7.1](docs/round7.1-results.md) · [Lớp học Mạch Lab](apps/machlab/README.md) |
+> | Làm được gì | Tấm khoan lỗ từ ảnh bản vẽ; chi tiết và cụm theo tham số; cơ cấu có khớp, quét va chạm cả hành trình; cơ cấu **một trục** từ đường muốn vẽ, chạy thử bằng firmware thật trong mô phỏng; mốc R1, R2; hồ sơ STEP kiểm lại được |
+> | Chưa làm được gì | Không chấm nhiều đầu ra cùng lúc, không chấm cả máy, không có động cơ, độ rơ, lực hay phép đo nào trên vật thật, không phải bản vẽ gia công. Chưa thử macOS |
+> | Lấy ở đâu | Dựng từ commit đủ 40 ký tự ghi trong tệp bàn giao, bằng [PERSONAL-SETUP.md](PERSONAL-SETUP.md). Nhánh `main` **chưa có** ứng dụng này: nó là bản sao của dự án gốc, không có cả thư mục `apps`. Mã nằm ở nhánh `claude/hardware-studio-r11`; các nhánh `r10-1` trở về trước là lịch sử, đừng dựng từ đó |
+> | Mức xác nhận | Ứng viên nội bộ, mô phỏng khớp lý tưởng. Chưa ai xác nhận trên máy của chủ dự án, chưa đóng băng, chưa phát hành: [danh sách](docs/freeze-checklist.md) |
+> | Bản tương thích | Chỉ đúng commit [cad3d](https://github.com/vansyson1308/cad3d) ghi trong [`cad-sha.txt`](apps/hardware-demo/package/cad-sha.txt) của chính commit đang dựng. Repo này là chỗ duy nhất chọn cặp |
+> | Dữ liệu | Ở lại máy bạn. Ứng dụng không gọi mạng ngoài, không gọi AI. Đưa ảnh cho Claude hay Codex thì chính client đó gửi ảnh đi |
+> | Duyệt | Chỉ bạn, trên trang CAD3D. AI dừng ở bản nháp. Duyệt không phải là kết luận máy chạy đúng |
+> | Dùng | [Từ đường vẽ tới cơ cấu](docs/tu-duong-ve.md) · [Trục mô phỏng](docs/truc-mo-phong.md) · [Thiết kế theo tham số](docs/thiet-ke-tham-so.md) · [Chuyển động](docs/chuyen-dong.md) · [Cập nhật, sao lưu, quay lại](PERSONAL-SETUP.md#cập-nhật-khi-đã-có-ứng-dụng) · [Khi có lỗi](PERSONAL-SETUP.md#khi-có-lỗi) |
+> | Sửa mã, kiểm lại | [README của ứng dụng](apps/hardware-demo/README.md) · [Chấm lại từ bằng chứng](apps/hardware-demo/ve-duong/CHAM-LAI.md) · [Kết quả vòng 11 và giới hạn](docs/round11-results.md) · Lịch sử: [10.1](docs/round10-1-results.md), [10](docs/round10-results.md), [9](docs/round9-results.md), [8](docs/round8-results.md), [7.2](docs/round7.2-results.md), [7.1](docs/round7.1-results.md) · [Lớp học Mạch Lab](apps/machlab/README.md) |
 
 <a href="https://labwired.com">
   <picture>

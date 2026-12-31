@@ -78,20 +78,43 @@ describe('máy chủ thật, client viết tay', () => {
     assert.ok(Math.abs(full.layers.stepLoss.worst.mm - 0.09425) < 5e-6);
     assert.deepEqual([full.layers.stepLoss.state, full.layers.mechanical.state, full.overall, full.angles.missing, full.trace, full.integration], ['PASS', 'BLOCKED', 'BLOCKED', 0, null, null]);
     assert.equal((await ok('lab_report_axis_run', { run: bad.run, mechanism: { contentHash: 'd'.repeat(64) } })).angles.missing, need.length, 'tư thế của cơ cấu khác không được dùng lẫn');
-    const named = await ok('lab_report_axis_run', { run: bad.run, mechanism: { ...mechanism, targetSha256: 'e'.repeat(64), proofSha256: 'f'.repeat(64), packageSha256: '1'.repeat(64), revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: '2'.repeat(64) } });
-    assert.deepEqual([named.trace.schema, named.integration.schema, named.integration.overall, named.integration.traces[0].sha256], ['hsa.drive-trace/v1', 'hsa.path-integration/v2', 'BLOCKED', named.trace.sha256]);
+    // Cả vòng trong một lần gọi, đúng dạng atGrid của CAD; lần chạy khác của cùng cơ cấu thì khỏi gửi lại.
+    assert.deepEqual(good.angles, { grid: { from: 0, num: 9, den: 20, count: 800 }, others: [] });
+    const other = { contentHash: 'a'.repeat(64) };
+    const atGrid = { ...good.angles.grid, columns: ['x', 'y', 'z'], rows: Array.from({ length: 800 }, (_, k) => [12 * Math.cos((k * Math.PI) / 400), 0, 0]) };
+    assert.equal((await ok('lab_report_axis_run', { run: good.run, mechanism: other, grid: atGrid })).angles.missing, 0);
+    assert.equal((await ok('lab_report_axis_run', { run: bad.run, mechanism: other })).layers.stepLoss.worst.mm, full.layers.stepLoss.worst.mm);
+    await refused('lab_report_axis_run', { run: good.run, mechanism: other, grid: { ...atGrid, rows: atGrid.rows.slice(1) } }, /bad-grid/);
+    await refused('lab_report_axis_run', { run: good.run, mechanism: other, poses: [[45, 0, 0, 5]] }, /pose-conflict/);
+    assert.equal((await ok('lab_report_axis_run', { run: good.run, mechanism: other })).angles.missing, 201, 'hai lời khác nhau về một góc thì không giữ lời nào');
+    // Báo cáo tích hợp phải có đủ mã và phạm vi. Mã phần mềm do người gọi đưa thì câu trả lời nói rõ như vậy.
+    const codes = { run: bad.run, mechanism: { ...mechanism, targetSha256: 'e'.repeat(64), proofSha256: 'f'.repeat(64), packageSha256: '1'.repeat(64), revision: 'R1' }, programs: { cad3dCommit: 'x', labCommit: 'y', contractSha256: '2'.repeat(64) } };
+    const bare = await ok('lab_report_axis_run', codes);
+    assert.equal(bare.integration, null);
+    assert.match(bare.integrationProblem, /thiếu scope/);
+    assert.match(bare.outside.says.join(), /Cả máy chưa được chấm.*mọi phần khác đều chưa được chấm.*về gốc/);
+    const scope = { schema: 'hsa.scope/v1', contentHash: mechanism.contentHash, judged: { tool: 'dau', frame: 'khung' }, notJudged: [{ part: 'co', probes: ['la_co'] }], otherProbes: [{ probe: 'khuyu', part: 'tay' }], support: [{ joint: 'ray', type: 'prismatic', apartMm: 4.25, status: 'UNVERIFIED' }], assumptions: [], machine: 'NOT_JUDGED' };
+    const named = await ok('lab_report_axis_run', { ...codes, scope });
+    assert.deepEqual([named.trace.schema, named.integration.schema, named.integration.overall, named.integration.traces[0].sha256, named.programsFrom], ['hsa.drive-trace/v1', 'hsa.path-integration/v3', 'BLOCKED', named.trace.sha256, 'caller']);
+    assert.deepEqual([named.integration.scope.notJudged, named.integration.scope.machine, named.outside.notJudged, named.outside.otherProbes, named.outside.unverifiedJoints], [['co'], 'NOT_JUDGED', [{ part: 'co', probes: ['la_co'] }], [{ probe: 'khuyu', part: 'tay' }], ['ray']]);
+    assert.match(named.outside.says.join(), /CHƯA CHẤM.*co \(la_co\).*ray 4,3 mm/);
+    await refused('lab_report_axis_run', { ...codes, scope: { ...scope, contentHash: 'b'.repeat(64) } }, /bad-scope/);
+    await refused('lab_report_axis_run', { ...codes, scope: { ...scope, machine: 'PASS' } }, /bad-scope/);
     await refused('lab_report_axis_run', { run: bad.run, mechanism, target: { schema: 'hsa.path-target/v2' } }, /bad-target/);
     assert.equal((await ok('lab_verify_axis_run', { ...config, run: good.run })).status, 'match');
     assert.equal((await ok('lab_verify_axis_run', { ...config, speedDegPerS: 700, run: good.run })).status, 'mismatch');
     await refused('lab_read_axis_run', { run: 'a'.repeat(64), what: 'steps' }, /run-gone/);
     await refused('lab_run_axis', { ...config, program: [{ do: 'turn', degrees: 0.1 }] }, /bad-config/);
     await refused('lab_run_axis', { ...config, port: 'COM3' }, /port/);
+    await refused('lab_run_axis', { ...config, speedDegPerS: 360, program: [{ do: 'home' }, { do: 'turn', degrees: 3600 }] }, /too-long.*tối đa 8/);
+    assert.deepEqual([good.waited.atMostSeconds, good.waited.simulatedAtMostSeconds, good.before.length], [55, 8, 1]);
+    assert.ok(good.waited.tookMs > 0);
   });
 
   test('khả năng và danh sách cấu hình', async () => {
     const caps = await ok('lab_capabilities');
     assert.deepEqual(caps.tools.toSorted(), TOOLS);
-    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }, { schema: 'hsa.segment-trace', version: 1, produces: true }, { schema: 'machlab.axis-run', version: 1, produces: true }, { schema: 'hsa.drive-trace/v1', version: 1, produces: true }, { schema: 'hsa.path-target/v1', version: 1, produces: false }, { schema: 'hsa.path-integration/v2', version: 2, produces: true }]);
+    assert.deepEqual(caps.contracts, [{ schema: 'hsa.light-trace', version: 1, produces: true }, { schema: 'hsa.segment-trace', version: 1, produces: true }, { schema: 'machlab.axis-run', version: 1, produces: true }, { schema: 'hsa.drive-trace/v1', version: 1, produces: true }, { schema: 'hsa.path-target/v1', version: 1, produces: false }, { schema: 'hsa.path-integration/v3', version: 3, produces: true }, { schema: 'hsa.scope/v1', version: 1, produces: false }]);
     assert.deepEqual([caps.digit.order, caps.digit.pins, caps.digit.activeHigh, caps.digit.maxDigits], ['abcdefg', ['PD2', 'PD3', 'PD4', 'PD5', 'PD6', 'PD7', 'PB0'], true, 24]);
     assert.match(caps.digit.status, /Thử nghiệm.*không phải bo thật/);
     assert.equal(caps.digit.elfSha256, sha(readFileSync(join(APP, 'morph-one/firmware/prebuilt/chu-so.elf'))));

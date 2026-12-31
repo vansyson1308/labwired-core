@@ -3,7 +3,9 @@
 // những góc đã đi qua, còn ở đây chỉ hỏi hai bên, ghép theo góc và gọi phép so sánh chung với máy chủ MCP.
 import { createHash } from 'node:crypto';
 import { anglesOf, integration, poseTable, readTarget, report } from '../machlab/truc/bao-cao.js';
+import { saidWrong, sheetWrong } from '../machlab/truc/doi-chieu.js';
 import { driveTrace, named } from '../machlab/truc/hsa-trace.js';
+import { scopeSays } from '../machlab/truc/pham-vi.js';
 import { Problem } from './problem.mjs';
 
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
@@ -31,9 +33,9 @@ const sha256 = (x) => createHash('sha256').update(x).digest('hex');
 
 /**
  * @param {{lab: (tool: string, args: object) => Promise<any>, solve: (angles: number[]) => Promise<{angle: number, solved: boolean, probes: {id: string, at: number[], within: number[]|null}[]}[]>}} ask
- * @param of `target` và `proof` là của đúng nội dung `model`; `pack` là gói đã xuất từ nội dung đó, `programs` là mã của hai phần mềm
+ * @param of `target`, `proof` và `scope` là của đúng nội dung `model`; `pack` là gói đã xuất từ nội dung đó, `programs` là mã của hai phần mềm
  */
-export async function runAxis({ lab, solve }, { config, driver, probe, model, target = null, proof = null, pack = null, programs = null, known = new Map() }) {
+export async function runAxis({ lab, solve }, { config, driver, probe, model, target = null, proof = null, scope = null, pack = null, programs = null, known = new Map() }) {
   const said = await lab('lab_run_axis', config);
   const all = async (what) => {
     const rows = [];
@@ -73,8 +75,13 @@ export async function runAxis({ lab, solve }, { config, driver, probe, model, ta
       const same = !pack || pack.bare || (pack.proofStatus === proof?.status && pack.targetSha256 === proof?.targetSha256);
       if (!same) missing.push('bằng chứng trong hồ sơ đã xuất khác bằng chứng CAD3D vừa trả; xuất lại hồ sơ rồi chạy lại');
       if (!programs) missing.push('không biết mã nguồn của hai phần mềm, vì đây không phải bản đóng gói');
-      if (pack && !pack.bare && same && programs) {
-        const sheet = integration(told, { proof: { sha256: pack.proofSha256, packageSha256: pack.packageSha256, contentHash: model, targetSha256: pack.targetSha256, revision: pack.revision }, programs, traces: [named(made.trace, `drive-trace-${said.run.slice(0, 12)}.json`, trace.sha256)] });
+      if (!scope) missing.push('CAD3D chưa cho biết phần nào của máy không được chấm (hsa.scope/v1)');
+      if (pack && !pack.bare && same && programs && scope) {
+        const names = { sha256: pack.proofSha256, packageSha256: pack.packageSha256, contentHash: model, targetSha256: pack.targetSha256, revision: pack.revision };
+        const sheet = integration(told, { proof: names, programs, scope: scope.sheet, traces: [named(made.trace, `drive-trace-${said.run.slice(0, 12)}.json`, trace.sha256)] });
+        // Đối lại với đúng những byte sắp lưu, không tin rằng lắp đúng: sai một mã thì không đưa ra tệp nào.
+        const wrong = sheetWrong(JSON.parse(sheet.text), { traces: [{ text: made.text, configText: made.configText }], proof: names, programs, scope: scope.sheet, schedule: sheet.doc.schedule }, sha256);
+        if (wrong.length) throw Object.assign(new Error(`báo cáo tích hợp không khớp với bằng chứng: ${saidWrong(wrong)}`), { code: 'evidence' });
         files.integration = sheet.text;
         whole = { overall: sheet.doc.overall, sha256: sha256(sheet.text) };
       }
@@ -85,7 +92,7 @@ export async function runAxis({ lab, solve }, { config, driver, probe, model, ta
     run: said.run, commandSha256, config: said.config, results, refused, final, audit, counts, status: said.status, probe, report: told, physicallyMeasured: false,
     columns, rows, tip: { command: rows.map((r) => (r[command] === null ? null : poseOf(r[command]))), model: rows.map((r) => (r[command] === null ? null : poseOf(r[own]))) },
     events: events.filter(([, pin]) => pin !== 'STEP'), // sườn lên của STEP đã là từng hàng
-    goal: target && readTarget(target).segments, trace, integration: whole, withoutIntegration: whole ? [] : missing, files,
+    goal: target && readTarget(target).segments, scope: scope && { ...scope, says: scopeSays(scope) }, trace, integration: whole, withoutIntegration: whole ? [] : missing, files,
   };
 }
 

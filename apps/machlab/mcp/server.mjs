@@ -8,6 +8,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import * as z from 'zod/v4';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { changesOf } from '../src/core/observe.js';
 import { LIGHT_EXPERIMENT, TRACE_SCHEMA, TRACE_VERSION, captureLightTrace, lightPresets, parseLightTrace, presetName, verifyLightTrace } from '../src/data/light-trace.js';
 import { MAX_SAMPLES } from '../src/data/schema.js';
@@ -82,7 +84,7 @@ const identityOf = ({ trace: t }) => ({ engineSha256: t.engineSha256, boardSha25
 // ------------------------------------------------------------------ công cụ
 const server = new McpServer(
   { name: 'machlab-light', version: '0.1.0' },
-  { instructions: 'Chạy firmware ATmega328P thật trong engine LabWired. Mọi kết quả là mô phỏng, chưa đối chiếu với bo hay động cơ thật.\n\nBài đèn: lab_run_light và các công cụ cùng nhóm. Mốc thời gian ở đó là số thứ tự mẫu, không phải giây.\n\nTrục động cơ bước: lab_run_axis chạy một chương trình và trả mã run; lab_read_axis_run với what "angles" cho các góc cần tư thế; hỏi CAD đúng các góc đó, rồi lab_report_axis_run nhận [độ, x, y, z] cùng đường mục tiêu và bằng chứng của CAD để tách sai số từng tầng. Với cơ cấu có đường mục tiêu, cad_path_check nhận grid và trả tư thế của mọi góc bước trong một lần gọi, thay cho nhiều lần cad_motion_solve. Mạch Lab không tự tính đầu công tác.\n\nMuốn có kết luận theo thời gian thì sau home phải là đúng một lượt turn liền, theo chiều dương, ít nhất ba vòng: {do: "turn", degrees: 1080}, và cả chương trình không quá 8 giây mô phỏng. Chia thành nhiều lượt hoặc quay một vòng thì không kết luận được. Ngưỡng là của chính sách, đề chỉ được chặt hơn: ' + TIMED_TEXT + '. Đề khai rộng hơn thì CAD có thể nói đạt mà ở đây vẫn trượt. Mức cao khi chuyển (levels.clear) là ngưỡng dưới cứng, không có dung sai: đặt bằng đúng độ cao đi chuyển thì chỉ lệch một phần nghìn mm cũng không đạt.' },
+  { instructions: 'Chạy firmware ATmega328P thật trong engine LabWired. Mọi kết quả là mô phỏng, chưa đối chiếu với bo hay động cơ thật.\n\nBài đèn: lab_run_light và các công cụ cùng nhóm. Mốc thời gian ở đó là số thứ tự mẫu, không phải giây.\n\nTrục động cơ bước: ba lần gọi cho một lần chạy: lab_run_axis trả mã run và angles.grid; cad_path_check nhận grid đó và trả atGrid, proof, scope; lab_report_axis_run nhận atGrid (vào grid), đường mục tiêu, proof và scope, rồi tách sai số từng tầng. Chạy lại cùng cơ cấu với tốc độ hay lỗi khác thì không phải gửi lại tư thế. Mạch Lab không tự tính đầu công tác.\n\nĐạt là nói về một trục và một đầu công tác. Mục outside của báo cáo ghi phần chuyển động CHƯA CHẤM và khớp chưa kiểm: phải nói lại cho người dùng, không gọi cả máy là đạt.\n\nMuốn có kết luận theo thời gian thì sau home phải là đúng một lượt turn liền, theo chiều dương, ít nhất ba vòng: {do: "turn", degrees: 1080}, và cả chương trình không quá 8 giây mô phỏng. Chia thành nhiều lượt hoặc quay một vòng thì không kết luận được. Ngưỡng là của chính sách, đề chỉ được chặt hơn: ' + TIMED_TEXT + '. Đề khai rộng hơn thì CAD có thể nói đạt mà ở đây vẫn trượt. Mức cao khi chuyển (levels.clear) là ngưỡng dưới cứng, không có dung sai: đặt bằng đúng độ cao đi chuyển thì chỉ lệch một phần nghìn mm cũng không đạt.' },
 );
 
 function tool(name, description, input, output, run) {
@@ -102,8 +104,16 @@ function tool(name, description, input, output, run) {
   });
 }
 
+/** Mã của hai phần mềm, đọc từ bản kê của gói đang chạy; null là chạy từ mã nguồn. */
+function buildOf() {
+  const file = join(resolve(import.meta.dirname, '../../../../..'), 'release-manifest.json');
+  if (!existsSync(file)) return null;
+  const { cad3d, labwired, pathContract } = JSON.parse(readFileSync(file, 'utf8'));
+  return pathContract ? { cad3dCommit: cad3d.sha, labCommit: labwired.sha, contractSha256: pathContract.sha256 } : null;
+}
+
 const TOOLS = ['lab_capabilities', 'lab_list_presets', 'lab_run_light', 'lab_compare_light', 'lab_export_trace', 'lab_verify_trace', 'lab_run_digit', 'lab_export_segment_trace', 'lab_verify_segment_trace', ...AXIS_TOOLS];
-const axis = axisTools(tool, lab);
+const axis = axisTools(tool, lab, { build: buildOf() });
 
 tool('lab_capabilities', 'Bo, firmware, giới hạn và phiên bản hợp đồng mà máy chủ này hỗ trợ.', {}, {
   board: z.literal('arduino-nano'), signal: z.literal('PB5'), input: z.literal('ADC0'), tools: z.array(z.string()),

@@ -87,7 +87,11 @@ describe('chạy trọn', { skip: process.platform === 'win32' && 'CAD giả là
     };
     const draft = { model: { ...base.draft.model, target } };
     const kinds = { kind: 'parametric', schema: 'hsa.parametric-model/v1', parameterKinds: [], notChecked: [], motion: { schema: SCHEMA, result: RESULT }, path: { target: 'hsa.path-target/v1', proof: 'hsa.path-proof/v1' } };
-    const set = (more, fake) => writeFileSync(join(place.cad, 'gia.json'), JSON.stringify({ projects: [{ ...base, contentHash: M, version: 3, draft, fake: { proof: { ...proof, ...fake } }, ...more }], kinds: [kinds] }));
+    const scope = { schema: 'hsa.scope/v1', judged: { tool: 'A', frame: 'khung' }, chain: ['truotA'], notJudged: [{ part: 'co', probes: ['la'], joints: [] }], otherProbes: [], support: ['r', 'truot', 'co_truot'].map((joint) => ({ joint, type: 'prismatic', apartMm: 0, status: 'UNVERIFIED' })), assumptions: [], machine: 'NOT_JUDGED' };
+    // Cờ chạy theo trục trên một thanh trượt riêng: chuyển động, có đầu đo, mà không đường mục tiêu nào nói tới.
+    const motion = base.draft.model.motion;
+    Object.assign(motion, { ground: ['khung'], probes: { ...motion.probes, la: { on: 'co', title: 'Lá cờ' } }, joints: { ...motion.joints, truot: { type: 'prismatic', base: { on: 'rotor' }, moving: { on: 'truotA' } }, co_truot: { type: 'prismatic', base: { on: 'rotor' }, moving: { on: 'co' } } } });
+    const set = (more, fake) => writeFileSync(join(place.cad, 'gia.json'), JSON.stringify({ projects: [{ ...base, contentHash: M, version: 3, draft, fake: { proof: { ...proof, ...fake }, scope }, ...more }], kinds: [kinds] }));
     set();
     await w.refresh();
     assert.deepEqual([w.state.way.ok, w.projects[0].wanted.ok, w.projects[0].wanted.tool], [true, true, 'A']);
@@ -101,6 +105,12 @@ describe('chạy trọn', { skip: process.platform === 'win32' && 'CAD giả là
     assert.deepEqual([createHash('sha256').update(text).digest('hex'), t.for.contentHash, t.for.targetSha256, t.for.proofSha256, t.events.at(-1).steps], [a.trace.sha256, M, '1'.repeat(64), null, 200]);
     assert.equal(createHash('sha256').update(w.axisFile(a.run, 'config').text).digest('hex'), t.source.configSha256);
     assert.equal(w.axisFile(a.run, 'integration'), null);
+
+    // Phần chưa chấm có trước khi chạy, tính từ mô hình, và lời của CAD3D phải khớp với nó.
+    assert.deepEqual([w.projects[0].wanted.scope.outputs, a.scope.outputs], [[{ part: 'co', name: 'co', probes: ['Lá cờ'] }], [{ part: 'co', probes: ['la'] }]]);
+    assert.match(a.scope.says.join(), /CHƯA CHẤM.*co \(la\)/);
+    writeFileSync(join(place.cad, 'gia.json'), JSON.stringify({ projects: [{ ...base, contentHash: M, version: 3, draft, fake: { proof, scope: { ...scope, notJudged: [] } } }], kinds: [kinds] }));
+    await assert.rejects(w.axis({ ...at, contentHash: M, ...ASK }), { code: 'contract', message: /notJudged là \[\].*"co"/ }, 'CAD3D giấu một đầu ra phụ thì phải lộ');
 
     for (const [name, wrong] of Object.entries({
       'tầng va chạm chưa xong mà vẫn ghi đạt': { layers: { ...proof.layers, clearance: layer('INCONCLUSIVE', ['x']) } },

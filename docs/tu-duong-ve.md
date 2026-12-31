@@ -71,10 +71,25 @@ Tên cụ thể thắng dấu `*`. Chỗ không ai nói thì trang ghi **chưa r
 
 Trang mô hình của ứng dụng có bảng từng đoạn: loại, góc, điểm, độ cao, mỗi ô kèm ai cho. Đọc bảng đó trước khi duyệt. Chỉ đổi người cho mà không đổi hình thì lời duyệt cũ vẫn hết hiệu lực. Đây là lời khai: không ai xác minh danh tính. Mô hình và hồ sơ của vòng 10 chỉ có một lời cho cả đường, và trang nói đúng như vậy.
 
+Một điểm mà người dùng cho kích thước còn agent chọn chỗ đặt thì không phải của riêng ai: khai `by: "agent"` và viết trong `evidence` phần nào là của người dùng, ví dụ "nét dài 8 mm của người dùng, chỗ đặt do tôi chọn".
+
 Đề không làm được thì CAD3D nói đoạn nào và giới hạn nào: `path_infeasible` là đã chứng minh cho loại cơ cấu này, `search_exhausted` chỉ là các cỡ đã thử không vừa. Nói lại đúng như vậy. Không tự nới `tolerance` hay sửa điểm để cho qua.
+
+### Đổi đường của dự án có sẵn
+
+Gửi `project` và `version` cho `cad_path_synthesize` thì nhận một đề xuất, và mốc cũ không đổi. Dự án đã có phần thêm bằng tay, hoặc số đã sửa, mà dựng lại sẽ mất thì CAD3D **từ chối** bằng mã `would_lose_work` và kể từng chỗ sẽ mất. Khi đó có hai cách: dựng thành dự án mới rồi thêm lại phần cần giữ, hoặc sửa trực tiếp bằng `cad_propose`. Hỏi người dùng, đừng tự chọn cách làm mất phần của họ.
+
+### Đầu ra phụ trên cùng trục
+
+Làm được ở mức **thử nghiệm**, không có bước tổng hợp: thêm một cam, con lăn, con trượt và một đầu đo vào mô hình bằng `cad_propose`, cùng kéo bởi trục có sẵn. Quét va chạm cả vòng bao gồm cả phần mới.
+
+- Đường mục tiêu vẫn chỉ có một. Đầu ra phụ **không được chấm**, dù đường chính đạt. Trang, báo cáo và hồ sơ đều nêu tên nó là chưa chấm.
+- Muốn biết nó ở đâu thì hỏi `cad_motion_solve` ở các góc cần, rồi tự so với yêu cầu. Nói với người dùng đó là số đọc ra, không phải kết luận đạt.
+- Thanh trượt mới có gì đỡ không, có lắp được không: chưa ai kiểm.
 
 ## Kết quả nói được gì
 
 - `PASS` cần đủ bốn thứ: chỉ một bậc tự do, đường danh nghĩa trong ngưỡng, cam và con lăn luôn tiếp xúc, cả vòng không va chạm.
 - Mọi thứ là hình danh nghĩa và khớp lý tưởng. **Chưa có then hay chốt giữ cam trên trục, chưa có lò xo ép con lăn vào cam**, chưa tính lực, độ rơ, dung sai, độ bền, thứ tự lắp, động cơ. Danh sách nằm trong `assumptions` và `notChecked`, và đi cùng hồ sơ.
+- `PASS` nói về một đầu công tác đã nêu tên. Cả máy luôn là chưa chấm.
 - Đây chưa phải bản vẽ để đem đi gia công.

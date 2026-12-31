@@ -21,6 +21,7 @@ const HOME = { do: 'home' };
 const near = (a, b, e, what) => assert.ok(Math.abs(a - b) <= e, `${what}: ${a}, chờ ${b}`);
 const lost = (count, afterPulse = 50) => ({ kind: 'lost_steps', afterPulse, count });
 
+const asked = new Map();
 /** Một client: chạy trục, lấy các góc, hỏi CAD3D đúng các góc đó, gửi lại tư thế để nhận báo cáo. */
 async function whole(lab, store, o, config) {
   const run = await lab.call('lab_run_axis', config);
@@ -28,7 +29,10 @@ async function whole(lab, store, o, config) {
   for (let offset = 0; offset !== null;) { const p = await lab.call('lab_read_axis_run', { run: run.run, what: 'angles', offset, limit: 400 }); angles.push(...p.rows.flat()); offset = p.next; }
   const mechanism = { contentHash: o.contentHash };
   let told = await lab.call('lab_report_axis_run', { run: run.run, mechanism });
-  assert.equal(told.angles.missing, angles.length, 'chưa gửi tư thế nào mà báo cáo không nói thiếu');
+  // Tư thế đã gửi được giữ theo mã nội dung của cơ cấu, nên lần chạy sau chỉ còn thiếu góc chưa từng hỏi.
+  const before = asked.get(o.contentHash) ?? new Set();
+  assert.equal(told.angles.missing, angles.filter((a) => !before.has(a)).length, 'báo cáo không nói đúng số góc còn thiếu');
+  asked.set(o.contentHash, new Set([...before, ...angles]));
   const poses = [];
   for (let k = 0; k < angles.length; k += cad.PAGE.poses) {
     const a = await store.call(cad.TOOL.solve, { project: o.project, contentHash: o.contentHash, angles: angles.slice(k, k + cad.PAGE.poses), limit: cad.PAGE.poses });

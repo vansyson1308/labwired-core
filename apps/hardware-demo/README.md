@@ -48,16 +48,19 @@ Màn **Chuyển động** hỏi CAD3D từng góc của trục dẫn và hiện 
 
 ## Trục mô phỏng
 
-Từ màn Chuyển động, bấm **Chạy với trục và firmware mô phỏng**: firmware thật phát STEP/DIR trong engine, mô hình trục đi theo từng xung, CAD3D giải đầu công tác ở đúng các góc đó. Mô hình có đường mục tiêu `hsa.path-target/v1` thì báo cáo so từng tầng với đường đó, theo `docs/round10-contract.json` của `cad3d`. Lời "đạt" của tầng cơ khí là của CAD3D; ứng dụng chỉ chép khi mọi phần bên trong cũng nói vậy. Hướng dẫn: [`docs/truc-mo-phong.md`](../../docs/truc-mo-phong.md).
+Từ màn Chuyển động, bấm **Chạy với trục và firmware mô phỏng**: firmware thật phát STEP/DIR trong engine, mô hình trục đi theo từng xung, CAD3D giải đầu công tác ở đúng các góc đó. Mô hình có đường mục tiêu `hsa.path-target/v1` thì báo cáo so từng tầng với đường đó, theo `docs/round11-contract.json` và `docs/timed-policy.v2.json` của `cad3d`. Mã của hai tệp đó được tính lại từ byte ở commit đã ghim, lúc đóng gói và lúc thử; ứng dụng không có bảng ngưỡng riêng. Lời "đạt" của tầng cơ khí là của CAD3D; ứng dụng chỉ chép khi mọi phần bên trong cũng nói vậy. Lời đó chỉ nói về một đầu công tác: phần chuyển động khác, khớp chưa kiểm và rủi ro lúc về gốc hiện trước khi duyệt và trước khi chạy. Hướng dẫn: [`docs/truc-mo-phong.md`](../../docs/truc-mo-phong.md).
 
 | Tệp | Việc |
 |---|---|
 | `axis.mjs`, `web/drive.js` | Chạy trục, hỏi tư thế, và màn một con trỏ thời gian |
-| `path.mjs` | Chỗ duy nhất đọc đường mục tiêu và bằng chứng đường của CAD3D |
+| `path.mjs` | Chỗ duy nhất đọc đường mục tiêu, bằng chứng đường và phạm vi chưa chấm của CAD3D |
+| `web/pham-vi.js` | "Điều chưa ai chấm", cạnh nút duyệt và trước nút chạy |
 | `sources.mjs` | Ai cho từng chỗ của đường mục tiêu: đọc từ hồ sơ và từ `cad_open`, đối với luật của hợp đồng rồi mới hiện. Chỗ không ai nói thì là "chưa rõ" |
-| [`../machlab/truc/`](../machlab/truc) | Firmware, mô hình trục, công tắc giả lập, trace, [bảng điều kiện theo thời gian](../../docs/truc-mo-phong.md#bảng-điều-kiện-theo-thời-gian) và báo cáo |
+| [`../machlab/truc/`](../machlab/truc) | Firmware, mô hình trục, công tắc giả lập, trace, [bảng điều kiện theo thời gian](../../docs/truc-mo-phong.md#bảng-điều-kiện-theo-thời-gian) và báo cáo. `doi-chieu.js` đối báo cáo với byte gốc và lần chạy, `pham-vi.js` tự tính phần nào chưa được chấm |
 | `test/truc.test.mjs` | Ứng dụng với máy chủ CAD **giả**: mâu thuẫn, số cũ, thiếu góc |
 | `e2e/truc.mjs` | Gói đã dựng, CAD3D thật, một client qua MCP rồi người dùng trên trang. X = 12·cos θ, tính tay |
+| `e2e/dau-phu.mjs` | Gói đã dựng, hai MCP và trang: thêm một đầu ra phụ cùng trục, nó phải hiện là chưa chấm ở mọi chỗ, và dựng lại không được làm mất nó. Đếm số lần gọi và số byte. Lời duyệt do phép thử bấm |
+| `e2e/phan-vi-du.mjs` | Chín bằng chứng mâu thuẫn mà QC đã tìm ra, chạy trên chính mã trong gói |
 | [`ve-duong/`](ve-duong/README.md) | Bộ chấm đường độc lập, và bộ tái lập đường chỉ từ STEP, khớp và góc |
 
 ## Kiểm hồ sơ và trace gốc
@@ -116,6 +119,18 @@ cd apps/hardware-demo && npm test
 ```
 
 Gồm cả 100 cặp chữ số liền nhau bằng firmware thật. Khi một khung CAD có một phần thanh theo mẫu trước và một phần theo mẫu này, launcher báo xé mẫu và dừng.
+
+## Bản kê của ứng viên đóng băng
+
+Viết sau khi hai lượt CI của đúng một commit đã xong, và nằm ngoài cả hai commit. [`hardware-studio-dong-bang.yml`](../../.github/workflows/hardware-studio-dong-bang.yml) làm việc này, rồi hai máy sạch kiểm lại và đổi từng mã để chắc là bị chặn.
+
+| Lệnh của [`dong-bang/dong-bang.mjs`](dong-bang/dong-bang.mjs) | Việc |
+|---|---|
+| `ghi` | Đọc hai commit, hai lượt CI, artifact và lượt thử AI; viết `freeze-manifest.json` và `SHA256SUMS`. Trạng thái chỉ là `BLOCKED` hoặc `READY_FOR_OWNER` |
+| `kiem` | Đọc lại mọi thứ từ hai repo, GitHub và từng ZIP, không tin gói. Chỗ không được cho nguồn thì nói chưa đối |
+| `tai`, `thu-sua` | Tải artifact và so mã băm; sửa từng giá trị rồi tính lại `SHA256SUMS`, phải bị chặn |
+
+Công cụ không có cách nào ghi `OWNER_CONNECTED` hay đóng băng. Danh sách việc: [`docs/freeze-checklist.md`](../../docs/freeze-checklist.md).
 
 ## Gói Windows để kiểm tra, không phải bản cá nhân
 
