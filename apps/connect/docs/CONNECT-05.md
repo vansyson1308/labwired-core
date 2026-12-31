@@ -1,0 +1,66 @@
+# CONNECT-05: một bản duy nhất cho Windows và người xét duyệt
+
+Nhánh `feature/connect-05-owner-rc`, tách từ `f3dda0becd2541f7bd7792871393263e00452074`. **Chỉ có ở máy dựng và trong bundle: chưa push, chưa PR, chưa chạy CI.** Kết quả đo: [KET-QUA-05](KET-QUA-05.md).
+
+## Vòng này đổi gì
+
+| Trước | Bây giờ |
+|---|---|
+| Mỗi job CI tự dựng một ZIP; số ca cộng từ nhiều tệp khác nhau | Dựng một lần. [Bảng thành phần](../phat-hanh/thanh-phan.mjs) ghi mã từng tệp, mọi bước so lại trước khi dùng, và so cả bản đã cài |
+| Hủy một lệnh ghi thì cửa nối chuyển nguyên câu "đã hủy" | Cửa nối nói **chưa rõ đã ghi hay chưa**, hoặc **đã ghi** nếu biết; không tự gọi lại lệnh ghi |
+| Bài trình duyệt dùng trace viết tay | Thêm bài lấy trace từ đúng ELF trong gói đã cài, rồi mới xem ảnh mẫu 2 và 4 |
+| Ba lệnh trên Windows, phần tay lẫn với phần dựng | Một lệnh. Máy dựng và tự kiểm trước; phần tay 10 phút, máy đọc kho để đối chiếu |
+| Mục nối cũ chỉ được đánh dấu trong Studio | Mọi chỗ kiểm đều gọi tên nó và đề nghị nối lại; chỉ thay khi người dùng bấm đồng ý |
+| Một công thức dựng, ký là tùy chọn | Hai đường: [QA](../phat-hanh/ban-qa.mjs) luôn UNSIGNED, [phát hành](../phat-hanh/ban-phat-hanh.mjs) dừng trước khi dựng nếu thiếu chứng thư |
+| Chưa biết về Microsoft Store | [Thử tính khả thi MSIX](../msix/README.md): chưa phát hành được, có hai chỗ phải sửa trước |
+| Bốn ô trong hồ sơ còn trống | Điền trong gói riêng. [Trang hỗ trợ](../submissions/ho-tro/dung.mjs) dựng từ tệp ngoài git; [phép dò](../phat-hanh/khong-lo.mjs) đọc cả lịch sử và ZIP lồng nhau |
+
+## 408 là gì, và không phải là gì
+
+- 408 là số ca bắt buộc trong bảng cố định `profiles.json` của agent CAD, cộng tám cột: 63 + 61 + 62 + 50 + 46 + 46 + 4 + 76. Mỗi nhóm môi trường chạy bảng đó một lần.
+- Trên Windows CI, bộ chạy còn đánh dấu X08 là bắt buộc cho ba plugin, vì ở đó có bản cũ phù hợp. Cả ba đạt. Đó là ca **thêm theo phiên**, ghi riêng: 408 theo bảng, và 3 ca X08.
+- 408 không phải số tính năng, không phải số người đã dùng.
+- Ở lượt CI [52801909067](https://github.com/vansyson1308/labwired-core/actions/runs/52801909067), các con số đến từ **nhiều tệp**:
+
+| Tệp | SHA-256, bắt đầu | Dùng cho |
+|---|---|---|
+| ZIP của job plugin Claude, Antigravity, trang | `496bc316` | Ba cột |
+| ZIP của job plugin Codex, `.mcpb` | `ee5a3a6b` | Hai cột |
+| ZIP của job Codex, STDIO, bộ v2 | `4cf42414` | Ba cột |
+| ZIP của tổng kiểm | `04fdbd87` | Tổng kiểm, 18 PASS |
+| Tệp cài `.exe` chưa ký | `cee6f226` | Cài, nâng cấp, gỡ |
+
+Cùng nguồn, **không cùng tệp**. Vì vậy không ai được nói "tệp `.exe` này đã qua 408 ca". Lịch sử 04 giữ nguyên, không sửa số.
+
+- Ca W01 tới W04 mở trang bằng trace **viết tay**. Chúng chứng minh trang vẽ đúng, không chứng minh firmware chạy đúng. Bài `e2e-firmware-trang.mjs` làm phần còn thiếu.
+
+## Ba điều từng chặn
+
+| Mã ca | Bây giờ | Vì sao |
+|---|---|---|
+| `chu-ky` | **BLOCKED** | Chưa có chứng thư. Chỉ hết khi một chữ ký thật được kiểm trên đúng tệp đã ký |
+| `b-hop-dong`, `b-ma-bam` | **BLOCKED**, bằng chứng lịch sử | Hợp đồng v2 của agent CAD ghi mã của bản dựng ở máy bên đó. Không có ZIP v2 thì không có gì để so; không ghi mã giả |
+| `b-tien-ich-a01-a10` | **BLOCKED**, chờ duyệt thay cổng | Bộ v2 so từng byte với máy chủ gốc. Từ 04, câu trả lời cho trợ lý cố ý che đường dẫn, nên phép so đó không áp vào được |
+
+## Bảng thay cổng kiểm
+
+Đề nghị, **chưa có hiệu lực cho tới khi chủ dự án ghi tên vào cột duyệt**. Không cổng cũ nào bị đổi kết quả.
+
+| Mã cũ | Lý do | Mã mới | Ca âm phải bắt được | Phạm vi | Duyệt |
+|---|---|---|---|---|---|
+| v2 A01, A02, A05–A10 | Vẫn đúng ý, cần chạy trên từng đường nối | v4 cùng mã, ở mỗi cột | V05: mười hai chỗ hỏng cố ý trên câu trả lời thật | Sáu đường nối của v4 | Chưa |
+| v2 A03 | Một phép so gộp hai lớp có hai đáp án khác nhau | **A03-native**: lớp gốc đúng từng byte. **A03-agent**: lớp gửi tới AI đúng bằng thứ bảng `hsa.agent-view.v1` tính ra | V05 (sót đường dẫn, che quá tay, đổi kích thước), V01 (chữ người dùng gõ phải nguyên vẹn) | Như trên | Chưa |
+| v2 A04 | Như A03, cho lời từ chối và lỗi | **A04-native**, **A04-agent** | V05, và lỗi hệ điều hành có kèm đường dẫn | Như trên | Chưa |
+| "Cùng nhãn nguồn" giữa các job | Cùng nguồn không phải cùng tệp | Bảng thành phần, kiểm trước mỗi bước, `da-cai` sau khi cài | Đổi 1 byte; thêm một tệp; tráo bản cùng phiên bản; sai mã của chính bảng | Mọi gói từ 05 | Chưa |
+| W01–W04 như bằng chứng firmware | Trace viết tay | Giữ W01–W04 cho phần vẽ, thêm `e2e-firmware-trang` | Trace sai ELF bị từ chối | Trang trong trình duyệt | Chưa |
+
+A03 tách do agent CAD đề ra và chấm bằng bộ đọc riêng, không dùng lại mã che của bên này. Ánh xạ đủ từng ca: `review4/mapping.json` ở cad3d `75a2e85a…`.
+
+## Hủy lệnh: ai nói gì
+
+Runtime `de5f00f595e10316ffdb23b2a177d6b7601e3614` có lỗi: hủy một lệnh ghi dài trong vài chục mili giây đầu thì máy chủ báo đã hủy nhưng bản nháp vẫn xuất hiện. Có hai lớp sửa, đo riêng:
+
+- **Cửa nối**, ở đây: thấy hủy, đứt kết nối hay quá hạn trong lúc một lệnh ghi còn dở thì nói chưa rõ, nhắc đọc danh sách dự án trước, và không gọi lại. Trả lời tới muộn thì nói đã ghi.
+- **Runtime CAD**, ở cad3d: một commit riêng của agent CAD. SHA đó, nếu đã nhận, đứng ở [release.json](../release.json); SHA của bộ kiểm không bao giờ đứng ở đó.
+
+Phép đo: `node test/e2e-huy.mjs GÓI RA`, thêm `--runtime-da-sua` khi runtime đã có bản sửa; khi đó còn sót một bản nháp là FAIL.

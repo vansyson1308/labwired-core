@@ -1,34 +1,50 @@
-# Tiến độ CONNECT-04
+# Tiến độ CONNECT-05
 
-Tệp trạng thái để làm tiếp sau khi đổi phiên. Nhánh `feature/connect-04-directory-rc`, tách từ `29cc9ba70408c34067c1c6f1c98c45b575fa8622`. Đã push cùng nhánh 03 theo quyền của chủ dự án, **chỉ mã nguồn và phép thử**. Không mở PR, không merge.
+Ngày 2026-12-31. Nhánh `feature/connect-05-owner-rc` từ `f3dda0be`. **RC_INTERNAL.** Chưa push, chưa PR, chưa chạy CI, chưa gửi gì cho ai.
 
-## Đã xong
+## Từng kênh
 
-- Chốt 03: chạy v3 trên gói A, push, đọc CI Windows theo mã ca, gửi B cách mở từng đường nối và nơi đặt tiêu đề công cụ.
-- `hsa.agent-view.v1` cho plugin, `.mcpb` và mục nối thẳng do bản 04 ghi; bảng quy tắc do agent CAD giữ.
-- Lệnh cho plugin kiểm biên nhận trước khi mở; bộ cài báo chương trình trùng tên; gỡ trả Path đúng từng chữ.
-- So hai cách plugin tìm Studio: [SO-SANH-PLUGIN](SO-SANH-PLUGIN.md).
-- Bảng công cụ của từng đường nối trong từng tổ hợp.
-- Hồ sơ ba kênh đã điền, giữ **ngoài git** vì có tên người.
+| Kênh | Máy tự kiểm, Linux | Windows | Trợ lý thật | Ký | Hồ sơ | Đã gửi |
+|---|---|---|---|---|---|---|
+| Plugin Claude | [KET-QUA-05](KET-QUA-05.md) | NOT_RUN ở 05 | NOT_RUN | SIGNING_BLOCKED | DRAFT | Chưa |
+| `.mcpb`, Claude Chat | Như trên | NOT_RUN ở 05 | NOT_RUN | SIGNING_BLOCKED | Không nộp danh mục | Không |
+| Plugin Antigravity | Như trên | NOT_RUN ở 05 | NOT_RUN | SIGNING_BLOCKED | DRAFT | Chưa |
+| Codex, nối thẳng | Như trên | NOT_RUN ở 05 | NOT_RUN | SIGNING_BLOCKED | Không cần | Không |
+| Plugin OpenAI | Như trên | NOT_RUN ở 05 | NOT_RUN | SIGNING_BLOCKED | ELIGIBILITY_BLOCKED | Chưa |
+| `.exe` tải thẳng | Chỉ đóng gói | NOT_RUN ở 05 | – | SIGNING_BLOCKED | – | Không |
+| MSIX qua Store | Chỉ thử một phần | NOT_RUN | – | Store ký | BLOCKED, xem [msix](../msix/README.md) | Không |
 
-Số đo, mã ca và lượt hỏng: [KET-QUA-04](KET-QUA-04.md).
+Số đo Windows của 04 là của các tệp 04, không chuyển sang 05.
+
+## Chưa chạy
+
+| Bài | Trạng thái | Cần gì |
+|---|---|---|
+| `Thu-Windows.cmd` trên Windows 11, gồm dựng, tự kiểm và buổi thử | NOT_RUN | Máy của chủ dự án |
+| Tệp `.exe`: cài, nâng cấp, gỡ, so bản đã cài | NOT_RUN | Windows |
+| `connect-05.yml` | NOT_RUN | Quyền push và chạy workflow |
+| Đóng và cài MSIX | NOT_RUN | Windows SDK |
+| Hai tài khoản Windows trên một máy | NOT_RUN | Máy của chủ dự án |
+| Claude Chat, Cowork, Antigravity, plugin Codex, mỗi thứ một phiên | NOT_RUN | Chủ dự án đăng nhập |
+| Kiểm chữ ký thật bằng SignTool | BLOCKED | Chứng thư |
+| Trang hỗ trợ và riêng tư qua HTTPS | NOT_RUN | Nơi đặt trang |
+| N8 | HISTORICAL / NOT_RETESTED | Dữ liệu ở dự án khác |
 
 ## Làm tiếp, theo thứ tự
 
-1. Chạy buổi thử trên Windows 11 thật: `Dung-tu-nguon.cmd`, `Bat-dau.cmd`, `The-thu-tay.md`.
-2. Việc chỉ chủ dự án làm được: `OWNER-REVIEW.vi.md` trong gói hồ sơ.
-3. Khi có chứng thư: ký theo [KY-SO](../phat-hanh/KY-SO.md), rồi đo lại mọi thứ trên tệp đã ký.
+1. Chủ dự án chạy `Thu-Windows.cmd`, gửi lại ZIP nhật ký nếu muốn.
+2. Chủ dự án làm các việc trong `OWNER-REVIEW.vi.md` của gói riêng.
+3. Khi có quyền push 05: chạy `connect-05.yml` với bốn mã đã được agent CAD duyệt.
+4. Chọn cách ký theo [KENH-GO-NOGO](KENH-GO-NOGO.md). Có chứng thư thì chạy `ban-phat-hanh.mjs`, đo lại mọi thứ trên tệp đã ký.
+5. MSIX: tách thư mục dữ liệu khỏi thư mục chương trình, đặt kho ở nơi không mất khi gỡ.
 
 ## Lưu ý cho người làm tiếp
 
-- Hai phép thử mở `cad3d-mcp` không được chạy cùng lúc: bộ cài nhìn tiến trình của cả máy.
-- Đổi mã chạy trong gói thì phải commit, ghim lại `release.json`, rồi dựng. Bộ cài, plugin và phép thử lấy từ HEAD, không cần ghim.
-- ZIP bộ cài mang giờ dựng bên trong, nên mỗi lần dựng ra một mã khác. `.mcpb` và ba plugin thì dựng ở đâu cũng ra cùng mã, miễn là git không đổi xuống dòng.
-- Chạy phép thử trong vùng cô lập tiến trình (`unshare -p`) thì tiến trình số 1 phải là `bash`, để có người dọn tiến trình đã thoát.
-- Phép C21 và B04 của agent CAD cần bản cũ có `cad3d-mcp` **khác byte**. 03 và 04 dùng chung một `cad3d-mcp`, nên bản cũ cho tổng kiểm là R11; nâng cấp từ 03 có phép riêng, `e2e-launcher.mjs --cu`.
-- Lượt push mới hủy lượt CI đang chạy của cùng nhánh. Đợi lượt đang chạy xong rồi mới push tài liệu.
-- LightDock lưu mốc được mà không cần người duyệt; chỉ tấm khoan và thiết kế tham số mới đòi. Đừng viết ngược lại trong hồ sơ.
-- Studio không có công cụ xóa dự án.
-- Bảng `agent-view` là của agent CAD. Đổi quy tắc thì đổi ở cad3d trước, chép nguyên byte sang, sửa `NGUON.json`.
-- Không dùng artifact `cach-ly-chua-duyet` của CI, và không lấy artifact CI làm đường dẫn tải.
-- Đã rà lịch sử nhánh trước khi push. Còn một đường dẫn mẫu tự đặt trong phép thử Rust ở commit `2ffb818f` của 03 (`C:\Users\Sơn\…`): đó là chuỗi thử dấu tiếng Việt, không phải đường dẫn của máy nào. Giữ nguyên, vì không được viết lại lịch sử.
+- Đổi mã trong `apps/hardware-demo` hay `apps/machlab` thì phải commit, ghim lại `release.json`, rồi dựng. Bộ cài, plugin và cửa nối lấy từ HEAD.
+- Hai phép thử mở `cad3d-mcp` không được chạy cùng lúc trên một máy.
+- Chạy trong `unshare -p` thì tiến trình số 1 phải là `bash`. Tiến trình đã thoát vẫn còn dạng zombie: xét cổng mạng và `dang-chay.json`, đừng xét số tiến trình.
+- C21 và B04 của agent CAD cần bản cũ có `cad3d-mcp` khác byte: dùng R11.
+- Bảng `agent-view` là của agent CAD. Đổi quy tắc thì đổi ở cad3d trước.
+- Thông tin riêng của chủ dự án không bao giờ vào git. Chạy `khong-lo.mjs` trước khi giao.
+- LightDock lưu mốc được mà không cần người duyệt; chỉ tấm khoan và thiết kế tham số mới đòi. Studio không có công cụ xóa dự án.
+- Trước khi mở PR có đích là `main`, đọc phần `fmt-autofix` trong [VE-MAIN](pr/VE-MAIN.md).

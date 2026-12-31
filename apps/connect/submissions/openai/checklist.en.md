@@ -1,13 +1,15 @@
 # ChatGPT and Codex: checklist
 
-Sources, read 2026-12-30: [desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only), [submission](https://developers.openai.com/plugins/deploy/submission), [build plugins](https://developers.openai.com/plugins/build/plugins).
+Sources: [desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only), [submission](https://developers.openai.com/plugins/deploy/submission) and [plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines), read 2026-12-31; [build plugins](https://developers.openai.com/plugins/build/plugins), read 2026-12-30.
 
 **State: ELIGIBILITY_BLOCKED.** "Local MCP submissions are limited to approved partners." A Plus or Pro subscription does not make anyone a partner. Until OpenAI answers, nothing here can be submitted.
 
 | Requirement | State |
 |---|---|
 | Organization approved and on the allowlist | **Blocked.** Owner sends `eligibility-request.en.md` |
-| Identity verification of the submitting organization | **Owner** |
+| Identity verification, individual or business | **Owner**, in the organization settings |
+| Suitable for general audiences, including users aged 13 to 17 (guideline 3.2) | **Open question.** This edition is offered to adults only. Its content is not mature, but the two statements may not fit together. Ask before applying; do not change the audience only to pass |
+| Support contact and published privacy policy (guidelines 2.2, 4.1) | **Missing**, needs an HTTPS address |
 | Server **and its dependencies** in the package | **Not met by design**, see below |
 | One MCP server per plugin | Met |
 | No hooks | Met |

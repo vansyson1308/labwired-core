@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Gom bộ bàn giao CONNECT-05 vào một thư mục mới:
-//   node ban-giao.mjs --out THƯ_MỤC --bang-chung THƯ_MỤC [--tien-ich TỆP.mcpb] [--b connect-handoff-v2.zip] [--kiem-cheo CÂU]
+//   node ban-giao.mjs --out THƯ_MỤC --bang-chung THƯ_MỤC [--tien-ich TỆP.mcpb] [--b connect-handoff-v2.zip] [--cad-bundle TỆP] [--kiem-cheo CÂU]
 // Bằng chứng nằm ngoài mọi gói đã đo. THƯ_MỤC bằng chứng được chép nguyên, chỉ nhận tệp chữ, ảnh và clip.
 // Chỉ gom thứ dựng được từ commit đang đứng. Không kèm gói cài nào: gói Windows phải dựng bằng installer/dung.mjs trên Windows.
 import { execFileSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import { zipFolder } from './installer/zip.mjs';
 import { all } from './plugins/dung.mjs';
 import { render } from './site/dung.mjs';
 
-const { values: v } = parseArgs({ options: { out: { type: 'string' }, 'bang-chung': { type: 'string' }, 'tien-ich': { type: 'string' }, b: { type: 'string' }, 'kiem-cheo': { type: 'string' } } });
+const { values: v } = parseArgs({ options: { out: { type: 'string' }, 'bang-chung': { type: 'string' }, 'tien-ich': { type: 'string' }, b: { type: 'string' }, 'cad-bundle': { type: 'string' }, 'kiem-cheo': { type: 'string' } } });
 const BASE = 'f3dda0becd2541f7bd7792871393263e00452074'; // đã có trên GitHub, nhánh feature/connect-04-directory-rc
 const BRANCH = 'feature/connect-05-owner-rc'; // chỉ có ở máy dựng và trong bundle, chưa đẩy lên
 const HERE = import.meta.dirname;
@@ -35,7 +35,7 @@ for (const lang of ['vi', 'en']) {
   mkdirSync(dir, { recursive: true });
   for (const client of Object.keys(CLIENTS)) for (const kind of KINDS) {
     const text = prompt(kind, { lang, client, release });
-    writeFileSync(join(dir, `${client}-${kind}.txt`), text ? `${text}\n` : 'Chưa có gói cài đã kiểm, nên chưa sinh lời nhắc này.\n');
+    writeFileSync(join(dir, `${client}-${kind}.txt`), text ? `${text}\n` : kind === 'source' ? 'Commit của bản này chưa có trên GitHub, nên chưa sinh lời nhắc này.\n' : 'Chưa có gói cài đã kiểm, nên chưa sinh lời nhắc này.\n');
     const link = openLink(client, text);
     if (link) writeFileSync(join(dir, `${client}-${kind}.url.txt`), `${link}\n`);
   }
@@ -48,15 +48,16 @@ rmSync(join(out, 'Kiem-thu-Connect.zip'));
 const kit = join(out, 'Kiem-thu-Connect');
 writeFileSync(join(kit, 'commit.txt'), `${git('rev-parse', 'HEAD')}\r\n`);
 execFileSync('git', ['-C', HERE, 'bundle', 'create', join(kit, 'nguon.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
+if (v['cad-bundle']) copyFileSync(resolve(v['cad-bundle']), join(kit, 'cad.bundle'));
 if (v.b) copyFileSync(resolve(v.b), join(kit, 'dau-vao/connect-handoff-v2.zip'));
 await zipFolder(kit, `${kit}.zip`, { under: 'Kiem-thu-Connect' });
 rmSync(kit, { recursive: true, force: true });
 all(join(out, 'plugin'));
 cpSync(join(HERE, 'submissions'), join(out, 'submissions'), { recursive: true, filter: (f) => !f.endsWith('.mjs') });
 cpSync(join(HERE, 'docs'), join(out, 'docs'), { recursive: true });
-copyFileSync(join(HERE, 'README-FIRST.md'), join(out, 'README-FIRST.md'));
-mkdirSync(join(out, 'phat-hanh'));
-copyFileSync(join(HERE, 'phat-hanh/KY-SO.md'), join(out, 'phat-hanh/KY-SO.md'));
+copyFileSync(join(HERE, 'README-FIRST.vi.md'), join(out, 'README-FIRST.vi.md'));
+for (const d of ['phat-hanh', 'msix']) cpSync(join(HERE, d), join(out, d), { recursive: true });
+cpSync(join(HERE, 'submissions/ho-tro'), join(out, 'submissions/ho-tro'), { recursive: true });
 copyFileSync(join(HERE, 'release.json'), join(out, 'release.json'));
 // Tiện ích đã đi qua phép thử thì đưa đúng tệp đó, không dựng lại.
 if (v['tien-ich']) copyFileSync(resolve(v['tien-ich']), join(out, 'Hardware-AI-Studio.mcpb'));

@@ -1,13 +1,15 @@
 # Antigravity plugin: checklist
 
-Sources, read 2026-12-30: [plugins](https://antigravity.google/docs/plugins), [marketplace](https://antigravity.google/docs/marketplace), [build plugins](https://antigravity.google/docs/build-plugins), [plugin.json schema v1](https://antigravity.google/schemas/v1/plugin.json).
+Sources, read 2026-12-30, marketplace and build pages again on 2026-12-31: [plugins](https://antigravity.google/docs/plugins), [marketplace](https://antigravity.google/docs/marketplace), [build plugins](https://antigravity.google/docs/build-plugins), [plugin.json schema v1](https://antigravity.google/schemas/v1/plugin.json).
 
 **State: DRAFT.** Partner listing: nothing sent, no answer promised.
 
 | Requirement | State | Evidence or gap |
 |---|---|---|
 | `plugin.json` valid against schema v1 | Met | Checked offline with the published schema |
-| Display name, description, version, author, logo for the Marketplace | Met as a draft | The author name is a placeholder for the owner's decision |
+| Display name, description, version, author, logo for the Marketplace | Met as a draft | The author name here is the repository owner's login; the submission copy takes it from the owner's private file. The description has the recommended 120 to 160 characters |
+| Way in | Known, form not read | The Marketplace page points to one interest form. It names "technology partners" and does not say whether an individual qualifies, so that is our first question |
+| Command outside the plugin | No rule found | The page's examples run files inside the plugin. Nothing read says that a separately installed program is refused |
 | Logo at least 128 px, legible on light and dark, about 10 % transparent padding | Met | See the plugin's `icon.png`; owner to look at it on both backgrounds |
 | `mcp_config.json` with a stdio server | Met | One program name, two fixed arguments, no environment |
 | Skill whose folder name matches its `name` | Met | `lightdock-lamp` |

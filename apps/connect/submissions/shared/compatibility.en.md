@@ -2,7 +2,7 @@
 
 One row is one route. A pass in one route says nothing about another. **MCP smoke** means an automated client opened the server through that route and called the tools. **Client verified** means a person used a signed-in assistant on a Windows PC and completed the whole card.
 
-Measured on 2026-12-30. Commits, hashes and case lists are in `docs/KET-QUA-04.md` and the evidence folder of the handoff. "Windows CI" is Windows Server 2025, not a Windows 11 PC.
+The Linux column was measured on 2026-12-31 with the CONNECT-05 package (`docs/KET-QUA-05.md`). The Windows CI column was measured on 2026-12-30 with the CONNECT-04 files (`docs/KET-QUA-04.md`); **CONNECT-05 has not run on Windows yet**. "Windows CI" is Windows Server 2025, not a Windows 11 PC.
 
 | Route | Linux, automated | Windows CI, automated | Windows 11 PC, signed in |
 |---|---|---|---|

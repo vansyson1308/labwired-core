@@ -17,6 +17,8 @@ export const NAME = 'hardware-ai-studio';
 export const SERVER = 'studio';
 export const VERSION = '0.1.0';
 export const LINE = 'Design a device enclosure, simulate its firmware, and inspect the result in 3D.';
+/** Trang Marketplace của Antigravity khuyên 120 đến 160 ký tự. */
+export const LINE_LONG = 'Design a small device, run its firmware in simulation and check the 3D enclosure on your own Windows PC. Needs the Hardware AI Studio app.';
 const KEYWORDS = ['cad', 'electronics', 'firmware', 'simulation', 'prototyping', 'arduino'];
 const REPOSITORY = 'https://github.com/vansyson1308/labwired-core';
 export const PROMPTS = [
@@ -64,7 +66,7 @@ const HOSTS = {
 const json = (o) => `${JSON.stringify(o, null, 2)}\n`;
 const manifests = {
   claude: (o) => ({ name: NAME, displayName: 'Hardware AI Studio', version: VERSION, description: LINE, author: { name: o?.publisherName ?? 'vansyson1308' }, homepage: o?.websiteUrl ?? REPOSITORY, repository: REPOSITORY, license: 'MIT', keywords: KEYWORDS, icon: './icon.png', ...(o && { documentationUrl: o.downloadPageUrl, supportUrl: o.supportUrl, privacyPolicyUrl: o.privacyPolicyUrl, termsOfServiceUrl: o.termsOfServiceUrl }) }),
-  antigravity: (o) => ({ $schema: 'https://antigravity.google/schemas/v1/plugin.json', name: NAME, displayName: 'Hardware AI Studio', description: LINE, version: VERSION, logo: 'icon.png', suggestedPrompts: PROMPTS, author: { name: o?.publisherName ?? 'vansyson1308' }, homepage: o?.websiteUrl ?? REPOSITORY, repository: REPOSITORY, license: 'MIT', keywords: KEYWORDS }),
+  antigravity: (o) => ({ $schema: 'https://antigravity.google/schemas/v1/plugin.json', name: NAME, displayName: 'Hardware AI Studio', description: LINE_LONG, version: VERSION, logo: 'icon.png', suggestedPrompts: PROMPTS, author: { name: o?.publisherName ?? 'vansyson1308' }, homepage: o?.websiteUrl ?? REPOSITORY, repository: REPOSITORY, license: 'MIT', keywords: KEYWORDS }),
   openai: (o) => ({ name: NAME, version: VERSION, description: LINE, author: { name: o?.publisherName ?? 'vansyson1308' }, homepage: o?.websiteUrl ?? REPOSITORY, repository: REPOSITORY, license: 'MIT', keywords: KEYWORDS, skills: './skills/', mcpServers: './.mcp.json', interface: { displayName: 'Hardware AI Studio', shortDescription: 'CAD and firmware simulation', longDescription: LINE, developerName: o?.publisherName ?? 'vansyson1308', category: 'Productivity', capabilities: ['Read', 'Write'], defaultPrompt: PROMPTS, logo: './icon.png' } }),
 };
 

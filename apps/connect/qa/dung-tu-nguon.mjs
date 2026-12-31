@@ -36,13 +36,29 @@ const table = () => join(ra, 'thanh-phan.json');
 const exeOf = () => { const f = existsSync(ra) && readdirSync(ra).find((n) => /^Hardware-AI-Studio-Setup-.*\.exe$/.test(n)); return f ? join(ra, f) : null; };
 const right = () => done.table && existsSync(table()) && spawnSync(process.execPath, [script('phat-hanh/thanh-phan.mjs'), 'kiem', '--bang', table(), '--bang-sha', done.table, '--tu', ra, '--plugin', join(ra, 'plugin'), ...(exeOf() ? ['--exe', exeOf()] : [])], { stdio: 'inherit' }).status === 0;
 
+// Commit CAD chưa có trên GitHub thì bộ kiểm mang theo cad.bundle. Lấy kho công khai rồi thêm đúng các commit trong bundle.
+const cadBundle = join(kit, 'cad.bundle');
+const cadFrom = () => {
+  if (!existsSync(cadBundle)) return [];
+  const at = join(home, 'cad'); const { cad } = json(script('release.json'));
+  const has = () => spawnSync('git', ['-C', at, 'cat-file', '-e', `${cad.sha}^{commit}`], { stdio: 'ignore' }).status === 0;
+  if (!existsSync(join(at, '.git'))) {
+    rmSync(`${at}.tam`, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    execFileSync('git', ['clone', '-c', 'core.autocrlf=false', '-c', 'core.longpaths=true', '--no-checkout', '--quiet', cad.repo, `${at}.tam`], { stdio: 'inherit' });
+    renameSync(`${at}.tam`, at);
+  }
+  if (!has()) execFileSync('git', ['-C', at, 'fetch', '--quiet', cadBundle, '+refs/heads/*:refs/bundle/*'], { stdio: 'inherit' });
+  if (!has()) stop(`cad.bundle không có commit CAD đã ghim ${cad.sha}.`);
+  return ['--cad-tu', at];
+};
+
 // 1. Dựng một lần. Bản dựng dở, hoặc không còn đúng bảng, thì bỏ và dựng lại trong chính thư mục này.
 if (!right()) {
   const { bavail, bsize } = statfsSync(home);
   if (bavail * bsize < 6e9) stop(`Ổ chứa ${home} chỉ còn ${Math.round(bavail * bsize / 1e9)} GB, cần chừng 8 GB.`);
   const from = Date.now();
   rmSync(ra, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
-  run('phat-hanh/ban-qa.mjs', '--out', ra, '--cho-dung', join(home, 'd'));
+  run('phat-hanh/ban-qa.mjs', '--out', ra, '--cho-dung', join(home, 'd'), ...cadFrom());
   const { build, table: made } = json(join(ra, 'ban.json'));
   keep({ table: made, build, minutes: { ...done.minutes, build: minutes(from) }, check: null });
   if (!right()) stop('Bản vừa dựng không khớp bảng thành phần của chính nó.');

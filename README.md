@@ -6,7 +6,7 @@
 >
 > Bảo agent trên máy bạn: *"Đọc PERSONAL-SETUP.md của repo này ở commit `<SHA>` rồi cài Hardware Studio AI và nối với client tôi đang dùng."* Dùng Claude Desktop thì có thể tự chạy các lệnh trong đó từ PowerShell mở ở menu Start. Hướng dẫn: **[PERSONAL-SETUP.md](PERSONAL-SETUP.md)**. Chưa có ứng dụng thì agent dựng từ mã nguồn; có rồi thì chỉ kiểm và nối; muốn lên bản mới thì theo mục [Cập nhật](PERSONAL-SETUP.md#cập-nhật-khi-đã-có-ứng-dụng).
 >
-> Muốn chọn ứng dụng rồi lấy lời nhắc soạn sẵn, xem trang kết nối ở [apps/connect](apps/connect/README-FIRST.md). Trang đang là bản xem thử chạy trên máy, chưa đăng lên mạng.
+> Muốn chọn ứng dụng rồi lấy lời nhắc soạn sẵn, xem trang kết nối ở [apps/connect](apps/connect/README-FIRST.vi.md). Trang đang là bản xem thử chạy trên máy, chưa đăng lên mạng.
 >
 > | | |
 > |---|---|
