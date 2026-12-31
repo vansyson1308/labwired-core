@@ -17,7 +17,6 @@ const { values: v } = parseArgs({ options: { commit: { type: 'string' }, bo: { t
 if (!/^[0-9a-f]{40}$/.test(v.commit ?? '') || !v.bo || !v['cho-dung']) throw new Error('Cần --commit đủ 40 ký tự, --bo và --cho-dung');
 const HERE = import.meta.dirname;
 const [kit, home] = [resolve(v.bo), resolve(v['cho-dung'])];
-const windows = process.platform === 'win32';
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const json = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
 const git = (...a) => execFileSync('git', ['-C', HERE, ...a], { encoding: 'utf8' }).trim();
@@ -43,12 +42,9 @@ if (!right()) {
   if (bavail * bsize < 6e9) stop(`Ổ chứa ${home} chỉ còn ${Math.round(bavail * bsize / 1e9)} GB, cần chừng 8 GB.`);
   const from = Date.now();
   rmSync(ra, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
-  run('installer/dung.mjs', '--out', ra, '--cho-dung', join(home, 'd'));
-  const built = json(join(ra, 'da-dung.json'));
-  if (windows) run('exe/dung-exe.mjs', '--goi', join(ra, built.installer.name.replace(/\.zip$/, '')), '--out', ra, '--cho-dung', join(home, 'd'));
-  run('plugins/dung.mjs', '--out', join(ra, 'plugin'));
-  run('phat-hanh/thanh-phan.mjs', 'ghi', '--tu', ra, '--ra', table(), '--plugin', join(ra, 'plugin'), ...(exeOf() ? ['--exe', exeOf()] : []));
-  keep({ table: sha(table()), build: built.build, minutes: { ...done.minutes, build: minutes(from) }, check: null });
+  run('phat-hanh/ban-qa.mjs', '--out', ra, '--cho-dung', join(home, 'd'));
+  const { build, table: made } = json(join(ra, 'ban.json'));
+  keep({ table: made, build, minutes: { ...done.minutes, build: minutes(from) }, check: null });
   if (!right()) stop('Bản vừa dựng không khớp bảng thành phần của chính nó.');
 } else console.log('Dùng lại bản đã dựng, đã so từng byte với bảng thành phần.');
 
@@ -60,7 +56,7 @@ mkdirSync(join(half, 'dau-vao'), { recursive: true });
 copyTree(join(kit, 'ma'), join(half, 'ma'));
 for (const f of ['Thu-Windows.cmd', 'Bat-dau.cmd', 'THE-10-PHUT.md', 'The-thu-tay.md', 'commit.txt']) copyFileSync(join(kit, f), join(half, f));
 const into = join(half, 'dau-vao');
-const files = readdirSync(ra).filter((f) => /-x64\.zip$|\.mcpb$|^Hardware-AI-Studio-Setup-.*\.exe$|^(da-dung|bo-cai-exe|thanh-phan)\.json$/.test(f));
+const files = readdirSync(ra).filter((f) => /-x64\.zip$|\.mcpb$|^Hardware-AI-Studio-Setup-.*\.exe$|^(ban|da-dung|bo-cai-exe|thanh-phan)\.json$/.test(f));
 for (const f of files) copyFileSync(join(ra, f), join(into, f));
 copyTree(join(ra, 'plugin'), join(half, 'plugin'));
 const partner = existsSync(join(kit, 'dau-vao')) ? readdirSync(join(kit, 'dau-vao')).filter((f) => /^connect-handoff.*\.zip$/.test(f)) : [];
