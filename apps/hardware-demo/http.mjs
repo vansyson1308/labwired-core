@@ -17,7 +17,7 @@ const SAFE = {
 };
 const MAX_BODY = 200 * 1024;
 /** Những lệnh ghi vào kho CAD: trang phải đang đứng trên đúng lần đọc mới nhất. */
-const WRITES = new Set(['/api/link', '/api/create', '/api/revision', '/api/export', '/api/import']);
+const WRITES = new Set(['/api/link', '/api/create', '/api/revision', '/api/export', '/api/import', '/api/travel']);
 
 async function bytesOf(req, most) {
   const parts = [];
@@ -157,7 +157,11 @@ export function serve({ studio, workshop, connect, diagnosis, about, instance, p
       if (res.headersSent) { res.destroy(); return; }
       if (error instanceof Problem) json(error.code === 'input' ? 400 : 409, { error: error.message, code: error.code });
       else if (error.code === 'ENOENT') json(404, { error: 'Không có tệp này.' });
-      else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error.code)) json(409, { error: `Không ghi được ${error.path ?? 'xuống đĩa'}: ${error.code === 'ENOSPC' ? 'đĩa đầy' : 'thư mục chỉ đọc hoặc thiếu quyền'}. Chưa có gì được lưu.`, code: 'disk' });
+      else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error.code)) {
+        // CAD3D có thể đã ghi xong trước khi ứng dụng hỏng ở phần ghi của mình, nên không nói là chưa lưu gì.
+        const why = `Không ghi được ${error.path ?? 'xuống đĩa'}: ${error.code === 'ENOSPC' ? 'đĩa đầy' : 'thư mục chỉ đọc hoặc thiếu quyền'}.`;
+        json(409, WRITES.has(req.url) ? { error: why, code: 'unsure' } : { error: `${why} Lệnh này chưa làm xong.`, code: 'disk' });
+      }
       else { console.error(error); json(500, { error: 'Ứng dụng gặp lỗi. Xem nhật ký.' }); }
     }
   });

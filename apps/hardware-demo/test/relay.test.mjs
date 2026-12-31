@@ -20,6 +20,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   let m; try { m = JSON.parse(line); } catch { say({ id: null, error: { code: -32700, message: 'hỏng: ' + line } }); return; }
   if (m.method === 'xa') process.exit(7);
   if (m.method === 'tieng-on') { process.stdout.write('khong phai json ' + folder + '\\n'); return; }
+  if (m.method === 'lo') { process.stdout.write(JSON.stringify([{ jsonrpc: '2.0', id: m.id, result: { dataFolder: folder } }]) + '\\n'); return; }
   if (m.method === 'lon') { say({ id: m.id, result: { content: [{ type: 'image', data: 'A'.repeat(m.params.n) }] } }); return; }
   if (m.method === 'tools/call') { const v = { dataFolder: folder, got: line, node: process.env.NODE_OPTIONS ?? null }; say({ id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(v) }], structuredContent: v } }); }
 });
@@ -53,7 +54,7 @@ test('câu hỏi đi vào nguyên từng byte, câu trả lời và stderr ra kh
   assert.equal(v.got, asked);
   assert.equal(v.node, null);
   assert.equal(s.text.err, 'mở <workspace>\n');
-  s.input.write('{"jsonrpc":"2.0","method":"tieng-on"}\n{"jsonrpc":"2.0","id":2,"method":"lon","params":{"n":3000000}}\n');
+  s.input.write('{"jsonrpc":"2.0","method":"tieng-on"}\n{"jsonrpc":"2.0","id":3,"method":"lo"}\n{"jsonrpc":"2.0","id":2,"method":"lon","params":{"n":3000000}}\n');
   await s.until(() => s.text.out.length > 3e6 && s.text.out.endsWith('\n'));
   assert.equal(s.answers()[1].result.content[0].data.length, 3000000);
   assert.ok(!(s.text.out + s.text.err).includes(dir));

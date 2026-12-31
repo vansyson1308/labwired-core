@@ -4,6 +4,8 @@ rem   Lan dau, chua co goi: dung mot lan tu dung commit da ghim, may tu kiem, xe
 rem   Da co goi canh tep nay: mo buoi thu 10 phut, xuat mot ZIP nhat ky da loc ra Desktop. Khong gui gi di.
 rem Khong xin quyen quan tri, khong doi PATH cua may, khong tat lop bao ve nao. Bi chan thi luu nguyen cau bao roi dung.
 setlocal
+rem cmd.exe tim lenh trong thu muc dang dung truoc: tat dieu do, de mot tep la canh goi khong duoc chay thay.
+set "NoDefaultCurrentDirectoryInExePath=1"
 set "HS_IN=%~dp0dau-vao"
 set "HS_SYS=%SystemRoot%\System32"
 set "HS_E=%TEMP%\hs-loi-%RANDOM%%RANDOM%.txt"
@@ -14,7 +16,10 @@ rem ---- Chuan bi. Thoi gian phan nay tinh rieng, khong tinh vao 10 phut cua ngu
 if not exist "%~dp0nguon.bundle" (echo Thieu nguon.bundle canh tep nay. Giai nen lai 2-Bo-kiem-thu.zip. & goto stop)
 set /p HS_COMMIT=<"%~dp0commit.txt"
 set "HS_W=%SystemDrive%\hs-dung\%HS_COMMIT:~0,8%"
-if exist "%HS_W%\san-sang\dau-vao\thanh-phan.json" goto ready
+if exist "%HS_W%\san-sang\dau-vao\thanh-phan.json" (
+  call :lock || goto stop
+  goto ready
+)
 echo Chua co goi. May se dung mot lan tu ma nguon da ghim, trong %HS_W%.
 echo Can Git, mang va khoang 8 GB trong. Thuong mat 30 den 60 phut, khong phai lam gi them. Lan sau dung lai, khong dung lai tu dau.
 choice /c CK /n /m "Bam C de bat dau, bam K de thoi: "
@@ -23,8 +28,7 @@ set "HS_VIEC=tim Git"
 where git >nul 2>nul || (echo Can Git: https://git-scm.com/download/win & goto stop)
 set "HS_NODE_SHA=4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366"
 set "HS_NODE=%HS_W%\node-v22.24.0-win-x64\node.exe"
-set "HS_VIEC=tao %HS_W%"
-if not exist "%HS_W%" mkdir "%HS_W%" 2>"%HS_E%" || goto stop
+call :lock || goto stop
 if exist "%HS_W%\ma\.git" goto have
 rem ma.tam la ban lay do dang cua chinh lenh nay o lan truoc.
 if exist "%HS_W%\ma.tam" rmdir /s /q "%HS_W%\ma.tam"
@@ -84,6 +88,16 @@ echo.
 pause
 exit /b %HS_CODE%
 
+rem Goc o dia cho moi tai khoan ghi. Khoa lai: tai khoan nay ghi, nguoi khac chi doc, vi tai khoan thu se mo goi o day.
+rem Thu muc do nguoi khac tao san thi khong khoa duoc, va lenh dung, khong dung thu gi co san trong do.
+:lock
+set "HS_VIEC=khoa quyen ghi cua %HS_W%"
+for %%d in ("%SystemDrive%\hs-dung" "%HS_W%") do (
+  if not exist "%%~d\" mkdir "%%~d" 2>"%HS_E%" || exit /b 1
+  "%HS_SYS%\icacls.exe" "%%~d" /inheritance:r /grant:r "%USERDOMAIN%\%USERNAME%:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" /q >nul 2>"%HS_E%" || exit /b 1
+)
+exit /b 0
+
 :sha
 set "HS_GOT="
 for /f "skip=1 delims=" %%h in ('%HS_SYS%\certutil.exe -hashfile "%~1" SHA256') do if not defined HS_GOT set "HS_GOT=%%h"
@@ -97,19 +111,22 @@ call set "HS_L=%%HS_L:%USERPROFILE%=(nha)%%"
 call set "HS_L=%%HS_L:%USERNAME%=(nguoi dung)%%"
 call set "HS_L=%%HS_L:%COMPUTERNAME%=(may)%%"
 setlocal enabledelayedexpansion
->>"%~dp0Bao-loi.txt" echo(!HS_L!
+>>"!HS_BAO!" echo(!HS_L!
 endlocal
 exit /b 0
 
 :stop
 echo.
 echo DUNG o buoc: %HS_VIEC%
+rem Tai khoan thu chi doc duoc thu muc nay: khi do cau bao nam trong TEMP cua chinh tai khoan do.
+set "HS_BAO=%~dp0Bao-loi.txt"
+2>nul (>>"%HS_BAO%" echo off) || set "HS_BAO=%TEMP%\Bao-loi.txt"
 if exist "%HS_E%" (
   type "%HS_E%"
-  >"%~dp0Bao-loi.txt" echo Dung o buoc: %HS_VIEC%
+  >"%HS_BAO%" echo Dung o buoc: %HS_VIEC%
   for /f "usebackq delims=" %%l in ("%HS_E%") do call :keep "%%l"
   del "%HS_E%"
-  echo Cau bao, da bo ten nguoi va ten may, nam trong "%~dp0Bao-loi.txt". Xem truoc khi gui cho ai.
+  echo Cau bao, da bo ten nguoi va ten may, nam trong "%HS_BAO%". Xem truoc khi gui cho ai.
 )
 echo Khong thu cach khac va khong tat lop bao ve nao. Neu Windows hien cua so chan, chup lai cua so do.
 pause

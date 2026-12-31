@@ -22,6 +22,7 @@ import { storeHash, workspace } from '../layout.mjs';
 import { cadOf, check, inspect, LAUNCHER, needWritable, open, runsFrom, running, quit, smoke } from './app.mjs';
 import { clientOf as makeClient, conflicts } from './client.mjs';
 import { CodexFile } from './codex-file.mjs';
+import { swapStore, undo } from './kho.mjs';
 import { Place, Stop, copyTree, programs, sameTree, windows } from './place.mjs';
 import { readBundle } from './release.mjs';
 import { defender } from './scan.mjs';
@@ -174,24 +175,6 @@ function next(name) {
 // ------------------------------------------------------------------ đổi bản đang dùng
 
 /**
- * Đổi chỗ kho đang dùng lấy một bản sao. Kho đang dùng chỉ đổi tên, không xóa, không chép đè.
- * @returns nơi kho đang dùng vừa được dời tới
- */
-function swapStore(data, from) {
-  const live = join(data, 'workspaces');
-  const half = `${live}.dang-chep`;
-  rmSync(half, { recursive: true, force: true, maxRetries: 5 });
-  copyTree(from, half);
-  const aside = `${live}-${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`;
-  try { renameSync(live, aside); } catch (error) {
-    rmSync(half, { recursive: true, force: true, maxRetries: 5 });
-    throw new Stop(`Còn chương trình đang mở kho (${error.code}), nên chưa đổi gì. Đóng hẳn Claude, Codex và trang CAD3D rồi chạy lại.`);
-  }
-  renameSync(half, live);
-  return aside;
-}
-
-/**
  * Thử trong kho tạm, rồi mới chuyển. Hỏng sau khi chuyển thì trả mọi thứ về bản trước.
  * `snapshot` là kho đã sao lưu lúc rời bản `v`. Quay lại bản cũ thì dùng đúng kho đó: phần mềm
  * cũ không bao giờ mở kho mà bản mới đã ghi vào.
@@ -200,7 +183,7 @@ async function switchTo(v, data, snapshot) {
   const before = place.state;
   const was = before.current;
   if (!snapshot && was && v.contract < was.contract) throw new Stop(`Bản ${v.id} hiểu hợp đồng dữ liệu ${v.contract}, kho đang ở ${was.contract}. Không mở kho mới bằng bản cũ.`);
-  let left = null;
+  let store = null;
   if (was?.root !== v.root) {
     at = 'MCP_SMOKE';
     const tried = await stage('Thử trong kho tạm', () => smoke(v.root));
@@ -213,26 +196,36 @@ async function switchTo(v, data, snapshot) {
     if (existsSync(join(data, 'workspaces'))) {
       const to = join(place.backup(), 'workspaces');
       if (snapshot) {
-        left = await stage(`Đưa kho sao lưu của ${v.id} vào dùng`, () => swapStore(data, snapshot));
-        say(`  Kho của bản vừa rời được giữ nguyên ở ${left}. Việc làm sau lần nâng cấp nằm ở đó; chạy Rollback lần nữa là quay về nó.`);
+        store = await stage(`Đưa kho sao lưu của ${v.id} vào dùng`, () => swapStore(data, snapshot));
+        say(`  Kho của bản vừa rời được giữ nguyên ở ${store}. Việc làm sau lần nâng cấp nằm ở đó; chạy Rollback lần nữa là quay về nó.`);
       } else {
         const files = await stage('Sao lưu kho thiết kế', () => copyTree(join(data, 'workspaces'), to));
         say(`  ${files} tệp ở ${to}`);
-        left = to;
+        store = to;
       }
     }
-    place.save({ current: v, previous: was ? { ...was, store: left } : before.previous, data });
+    place.save({ current: v, previous: was ? { ...was, store } : before.previous, data });
   }
-  return async () => {
-    if (!was || was.root === v.root) return;
+  // Từng việc một: hỏng ở một client không được bỏ dở các client còn lại, và không được che lỗi ban đầu.
+  return async (added) => {
+    if (!was || was.root === v.root) return [];
     say(`Trả về bản trước: ${was.id}`);
+    const left = [];
     const now = await running(data);
     if (now) await quit(now, data);
     // Bản vừa thử đã ghi vào kho thì bản trước không mở kho đó, mà mở bản sao lưu lúc chuyển.
-    if (left && (snapshot || !sameTree(join(left, 'v1', 'cad'), join(data, 'workspaces', 'v1', 'cad')))) { const tried = swapStore(data, left); say(`  Kho đã trả về như trước. Kho của lần thử được giữ ở ${tried}`); }
+    if (store && (snapshot || !sameTree(join(store, 'v1', 'cad'), join(data, 'workspaces', 'v1', 'cad')))) {
+      try { say(`  Kho đã trả về như trước. Kho của lần thử được giữ ở ${swapStore(data, store)}`); } catch (error) {
+        // Kho chưa về thì bản cũ không được mở nó: ở lại bản mới, cả ứng dụng lẫn các client đã trỏ sang.
+        return [`${error.message}\nĐang dùng: ${v.id}. Kho lúc trước khi chạy còn đủ ở ${store}.`];
+      }
+    }
     place.save({ current: was, previous: before.previous });
-    for (const name of Object.keys(before.clients)) await connect(name, was.root, data);
-    await open(was.root, data);
+    // Client vừa được nối trong chính lần hỏng này thì trước đó chưa nối: ngắt nó, không để nó trỏ vào bản bị bỏ.
+    if (added && !before.clients[added.name]) try { await disconnect(added.name, added.client); } catch (error) { left.push(`${LABEL[added.name]} có thể còn trỏ vào ${v.id}: ${error.message}`); }
+    for (const name of Object.keys(before.clients)) try { await connect(name, was.root, data); } catch (error) { left.push(`${LABEL[name]} chưa trỏ lại ${was.id}: ${error.message}`); }
+    try { await open(was.root, data); } catch (error) { left.push(`Chưa mở lại được ứng dụng: ${error.message}`); }
+    return left;
   };
 }
 
@@ -334,7 +327,7 @@ async function setup(name, asked, scope) {
       say(`  Dữ liệu: ${data}`);
       next(name);
       if (!wrote) say('  Cấu hình không đổi: phiên đang có sẵn hai MCP này thì dùng tiếp được.');
-    } catch (error) { await back(); throw error; }
+    } catch (error) { await undo(() => back({ name, client }), error); }
   } finally { free(); }
 }
 
@@ -389,7 +382,7 @@ async function install(folder, replace) {
       await verify(v, data, await openApp(v, data));
       describe(v);
       say(`  Dữ liệu: ${data}`);
-    } catch (error) { await back(); throw error; }
+    } catch (error) { await undo(back, error); }
   } finally { free(); }
 }
 
@@ -442,13 +435,13 @@ async function rollback() {
       await verify(v, data, await openApp(v, data));
       describe(v);
       for (const name of Object.keys(place.state.clients)) next(name);
-    } catch (error) { await back(); throw error; }
+    } catch (error) { await undo(back, error); }
   } finally { free(); }
 }
 
-async function disconnect(name) {
+async function disconnect(name, client) {
   const state = place.state;
-  const client = await needClient(name);
+  client ??= await needClient(name);
   const servers = state.clients[name] ?? (state.current ? await serversOf(state.current.root, place.data()) : null);
   const seen = await client.look(servers ?? { cad: { command: '', args: [] }, lab: { command: '', args: [] } }, owned(state, name));
   const mine = ['cad', 'lab'].filter((k) => ['same', 'ours'].includes(seen[k].status));

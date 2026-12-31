@@ -42,10 +42,11 @@ export function relay([command, args, folder], { input = process.stdin, output =
     let out;
     try {
       const m = JSON.parse(line);
+      if (Array.isArray(m)) throw new Error(); // lô JSON-RPC: MCP đã bỏ, và lớp che chỉ đọc từng câu một
       const call = m.method === undefined ? calls.get(m.id) : null;
       if (m.method === undefined) calls.delete(m.id);
       out = view.line(line, call ?? null);
-    } catch { say('hardware-studio: máy chủ ghi một dòng không phải JSON-RPC, đã bỏ'); return; }
+    } catch { say('hardware-studio: máy chủ ghi một dòng không phải một câu JSON-RPC, đã bỏ'); return; }
     // Ứng dụng đọc chậm thì chờ: một câu trả lời có ảnh dài hàng triệu chữ.
     if (!output.write(`${out}\n`)) { child.stdout.pause(); output.once('drain', () => child.stdout.resume()); }
   });

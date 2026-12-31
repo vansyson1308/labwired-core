@@ -2,6 +2,8 @@
 rem Cai Hardware AI Studio cho rieng tai khoan nay. Chi chay node.exe co san trong goi, bang duong dan
 rem tuyet doi. Khong PowerShell, khong can quyen quan tri, khong tai gi, khong doi chinh sach cua may.
 setlocal
+rem cmd.exe tim lenh trong thu muc dang dung truoc: tat dieu do, de mot tep la canh goi khong duoc chay thay.
+set "NoDefaultCurrentDirectoryInExePath=1"
 title Hardware AI Studio
 set "HS_ROOT=%~dp0"
 set "HS_NODE=%HS_ROOT%ung-dung\app\node\node.exe"

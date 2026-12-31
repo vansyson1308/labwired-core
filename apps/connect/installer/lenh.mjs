@@ -3,7 +3,7 @@
 // Mã nguồn ở ../native. Đặt tệp ở đây không đổi Path; việc đó chỉ xảy ra khi người dùng chọn (Cai-dat.cmd plugin on).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join, relative, resolve } from 'node:path';
 import { EXE, windows } from '../../hardware-demo/personal/place.mjs';
 
@@ -57,9 +57,23 @@ export function putLauncher({ home, kit, from = join(KIT, 'bin', `${COMMAND}${EX
   } catch (error) { return `Không đặt được lệnh cho plugin (${error.code}): ${file}`; }
 }
 
-export function takeLauncher({ home }) {
-  const file = launcherFile(home);
-  if (!existsSync(file)) return 'Không có lệnh cho plugin để gỡ.';
-  if (windows) spawnSync(file, ['--path', 'remove'], { windowsHide: true });
-  try { rmSync(join(home, 'bin'), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); return 'Đã gỡ lệnh cho plugin và bỏ thư mục của nó khỏi Path.'; } catch (error) { return `Không gỡ hết được ${join(home, 'bin')} (${error.code}). Đóng trợ lý rồi xóa thư mục đó.`; }
+const OURS = new RegExp(`^(?:${COMMAND}(?:\\.exe)?(?:\\.moi)?|${COMMAND}\\.cu-\\d+|(?:ban|bien-nhan)\\.txt(?:\\.moi)?)$`);
+const callPath = (file) => spawnSync(file, ['--path', 'remove'], { encoding: 'utf8', windowsHide: true });
+/** Bỏ Path trước, rồi chỉ xóa tệp do putLauncher đặt. Chỗ nào không làm được thì nói đúng chỗ đó. `path` chỉ để phép thử thay. */
+export function takeLauncher({ home, from = join(KIT, 'bin', `${COMMAND}${EXE}`), path = windows ? callPath : null }) {
+  const bin = join(home, 'bin');
+  const said = [];
+  if (path) {
+    // Tệp đã đặt có thể bị trình diệt virus cất đi, còn mục trong Path thì ở lại: dùng bản kèm bộ công cụ để bỏ nó.
+    const tool = [launcherFile(home), from].find((f) => existsSync(f));
+    const r = tool ? path(tool) : null;
+    said.push(r?.status === 0 ? 'Đã bỏ thư mục lệnh của Studio khỏi Path.' : `Chưa bỏ được ${bin} khỏi Path của tài khoản này${r ? ` (${(r.stderr || r.error?.message || `mã ${r.status}`).trim()})` : ', vì tệp lệnh không còn'}. Mở "Edit environment variables for your account" trong Windows để tự bỏ dòng đó.`);
+  }
+  if (!existsSync(bin)) return [...said, 'Không có lệnh cho plugin để gỡ.'].join(' ');
+  const stuck = [];
+  for (const name of readdirSync(bin).filter((n) => OURS.test(n))) try { rmSync(join(bin, name), { force: true, maxRetries: 5, retryDelay: 200 }); } catch (error) { stuck.push(`${name} (${error.code})`); }
+  if (stuck.length) return [...said, `Không gỡ hết được trong ${bin}: ${stuck.join(', ')}. Đóng trợ lý rồi xóa các tệp đó.`].join(' ');
+  const left = readdirSync(bin);
+  if (!left.length) rmdirSync(bin);
+  return [...said, `Đã gỡ lệnh cho plugin.${left.length ? ` Trong ${bin} còn tệp không phải của Studio, được để yên.` : ''}`].join(' ');
 }

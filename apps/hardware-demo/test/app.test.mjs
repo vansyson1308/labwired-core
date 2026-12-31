@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -18,10 +18,10 @@ const dir = mkdtempSync(join(tmpdir(), 'ứng dụng '));
 const closers = [];
 after(() => { for (const close of closers) close(); rmSync(dir, { recursive: true, force: true }); });
 
-async function web() {
+async function web(more = {}) {
   const studio = Object.assign(new EventEmitter(), { state: { parts: {}, run: null }, runs: new Map([['lan-1', { folder: dir }]]), ran: [], run(body) { this.ran.push(body); if (body.bad) throw new Problem('input', 'sai'); return { id: 'lan-2' }; }, stop() {}, start(p) { this.ran.push(p); } });
   let quits = 0;
-  const w = await serve({ studio, about: {}, instance: 'i', quit: () => { quits += 1; } });
+  const w = await serve({ ...more, studio, about: {}, instance: 'i', quit: () => { quits += 1; } });
   closers.push(w.close);
   const ask = (method, path, { body, ...headers } = {}) => new Promise((done, failed) => {
     const req = request({ host: '127.0.0.1', port: w.port, method, path, headers: { host: `127.0.0.1:${w.port}`, ...headers } }, (res) => {
@@ -47,6 +47,17 @@ describe('trang điều khiển', () => {
     assert.equal((await ask('POST', '/api/restart', { origin, body: '{"part":"cmd.exe"}' })).status, 400);
     assert.equal((await ask('POST', '/api/__proto__', { origin, body: '{}' })).status, 404);
     assert.equal((await ask('DELETE', '/')).status, 405);
+  });
+  test('đĩa hỏng giữa một lệnh ghi thì không nói là chưa lưu gì', async () => {
+    const full = () => { throw Object.assign(new Error(), { code: 'ENOSPC', path: 'lien-ket.json' }); };
+    const workshop = Object.assign(new EventEmitter(), { state: {}, hold() {}, create: full, link: full, saveRevision: full, export: full, travel: full, check: full });
+    const { ask, origin } = await web({ workshop });
+    for (const what of ['create', 'link', 'revision', 'export', 'travel']) {
+      const said = await ask('POST', `/api/${what}`, { origin, body: '{}' });
+      assert.deepEqual([said.status, JSON.parse(said.text).code], [409, 'unsure'], what);
+      assert.doesNotMatch(said.text, /[Cc]hưa có gì/, what);
+    }
+    assert.equal(JSON.parse((await ask('POST', '/api/check', { origin, body: '{}' })).text).code, 'disk');
   });
   test('không ra khỏi thư mục lần chạy', async () => {
     const { ask } = await web();
@@ -85,6 +96,18 @@ describe('mỗi thư mục dữ liệu một ứng dụng', () => {
     assert.ok(!existsSync(file));
     writeFileSync(file, JSON.stringify({ instance: 'x', pid: 2 ** 30, port: null }));
     assert.equal((await claim(home, 'm')).mine, true);
+  });
+  test('ứng dụng đang bận mà còn sống thì giữ được khóa; không còn ai nghe thì khóa được dọn', async () => {
+    const slow = createServer(() => {}); // nhận kết nối mà không trả lời
+    await new Promise((done) => { slow.listen(0, '127.0.0.1', done); });
+    const home = mkdtempSync(join(dir, 'nhà '));
+    const mark = JSON.stringify({ instance: 'x', pid: process.pid, port: slow.address().port });
+    writeFileSync(join(home, 'dang-chay.json'), mark);
+    await assert.rejects(claim(home, 'n', 700, 150), /đang bận/);
+    assert.equal(readFileSync(join(home, 'dang-chay.json'), 'utf8'), mark);
+    slow.closeAllConnections();
+    await new Promise((done) => { slow.close(done); });
+    assert.equal((await claim(home, 'n', 700, 150)).mine, true);
   });
   test('hai lần mở cùng lúc: chỉ một lần được', async () => {
     const { port } = await web();

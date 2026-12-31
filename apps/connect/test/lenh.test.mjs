@@ -2,11 +2,11 @@
 // Biên nhận của launcher, chương trình trùng tên trong Path, và hai bản plugin thử.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
-import { launcherFile, onPath, putLauncher, receiptOf } from '../installer/lenh.mjs';
+import { launcherFile, onPath, putLauncher, receiptOf, takeLauncher } from '../installer/lenh.mjs';
 import { NAME, trials } from '../plugins/dung.mjs';
 import { EXE, windows } from '../../hardware-demo/personal/place.mjs';
 
@@ -44,6 +44,27 @@ test('tên lệnh trong Path: tệp đầu tiên quyết định, kể cả khi 
   assert.deepEqual(see(join(home, 'bin'), other), { first: launcherFile(home), ours: true });
   assert.equal(see(other, join(home, 'bin')).ours, false);
   assert.equal(see(other, join(home, 'bin')).first.toLowerCase(), theirs.toLowerCase());
+});
+
+test('gỡ lệnh: bỏ Path trước, chỉ xóa tệp của Studio, không bỏ được thì nói', (t) => {
+  const from = join(made(t), `goc${EXE}`);
+  put(from, 'lệnh');
+  const place = () => { const home = made(t); put(launcherFile(home), 'của Studio'); for (const n of ['ban.txt', 'bien-nhan.txt', 'hardware-ai-studio-mcp.cu-123']) put(join(home, 'bin', n), 'x'); return home; };
+  const calls = [];
+  const path = (status) => (file) => { calls.push(file); return { status, stderr: status ? 'bị chặn' : '' }; };
+  const a = place();
+  assert.match(takeLauncher({ home: a, from, path: path(0) }), /^Đã bỏ .* Đã gỡ lệnh/);
+  assert.ok(!existsSync(join(a, 'bin')) && calls[0] === launcherFile(a));
+  const b = place();
+  put(join(b, 'bin/cua-toi.txt'), 'của người dùng');
+  const said = takeLauncher({ home: b, from, path: path(1) });
+  assert.match(said, /Chưa bỏ được .*bị chặn/);
+  assert.match(said, /không phải của Studio/);
+  assert.deepEqual(readdirSync(join(b, 'bin')), ['cua-toi.txt']);
+  const c = made(t); // tệp lệnh đã mất nhưng mục trong Path vẫn phải được bỏ, bằng bản trong bộ công cụ
+  assert.match(takeLauncher({ home: c, from, path: path(0) }), /^Đã bỏ .*Không có lệnh/);
+  assert.equal(calls.at(-1), from);
+  assert.match(takeLauncher({ home: c, from: join(c, 'khong-co'), path: path(0) }), /Chưa bỏ được/);
 });
 
 test('hai bản thử: tệp vào chỉ mở launcher ở chỗ cố định, không shell, không mạng, không tìm trong Path', (t) => {
