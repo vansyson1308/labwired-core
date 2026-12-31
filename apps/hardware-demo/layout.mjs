@@ -22,8 +22,8 @@ export const cadProgram = (cad) => (cad ? resolve(cad) : packageRoot && join(pac
 /** Chỗ ghi dữ liệu. Không bao giờ là nơi cài đặt. */
 export function dataHome(env = process.env) {
   if (env.HARDWARE_STUDIO_DATA) return resolve(env.HARDWARE_STUDIO_DATA);
-  if (process.platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData/Local'), 'HardwareStudioAI');
-  return join(env.XDG_DATA_HOME ?? join(homedir(), '.local/share'), 'hardware-studio-ai');
+  if (process.platform === 'win32') return join(env.LOCALAPPDATA || join(homedir(), 'AppData/Local'), 'HardwareStudioAI');
+  return join(env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'hardware-studio-ai');
 }
 
 /** Gốc của bộ cài cá nhân, nơi có biên nhận ca-nhan.json. HARDWARE_STUDIO_DATA chỉ dời dữ liệu, không dời chỗ cài. */
