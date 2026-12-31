@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const DOCS = ['PERSONAL-SETUP.md', 'apps/hardware-demo/README.md', 'apps/hardware-demo/ve-duong/README.md', 'apps/hardware-demo/ve-duong/CHAM-LAI.md', 'apps/machlab/mcp/README.md',
-  'docs/truc-mo-phong.md', 'docs/tu-duong-ve.md', 'docs/chuyen-dong.md', 'docs/thiet-ke-tham-so.md', 'docs/freeze-checklist.md', 'docs/round11-results.md'];
+  'docs/truc-mo-phong.md', 'docs/tu-duong-ve.md', 'docs/chuyen-dong.md', 'docs/thiet-ke-tham-so.md', 'docs/freeze-checklist.md', 'docs/round11-results.md',
+  'apps/connect/README-FIRST.md', ...['DIEU-KIEN', 'NGUON', 'KIEM-TREN-WINDOWS', 'HUONG-DAN.vi', 'GUIDE.en', 'KET-QUA', 'PROGRESS'].map((n) => `apps/connect/docs/${n}.md`)];
 /** Neo của một tiêu đề theo cách GitHub làm. */
 const slug = (t) => t.trim().toLowerCase().replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 const anchors = (text) => new Set([...text.replace(/```[\s\S]*?```/g, '').matchAll(/^>?\s*#{1,6}\s+(.+)$/gm)].map((m) => slug(m[1])));

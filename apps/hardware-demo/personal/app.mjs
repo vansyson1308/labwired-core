@@ -7,8 +7,7 @@ import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkPackage } from '../layout.mjs';
-import { Stop, windows } from './place.mjs';
-import { programs } from './source.mjs';
+import { Stop, programs, windows } from './place.mjs';
 
 export const LAUNCHER = 'Start-Hardware-Studio.cmd';
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
@@ -25,9 +24,10 @@ export async function inspect(root, receipts) {
   if (!existsSync(at('release-manifest.json')) || !existsSync(at('SHA256SUMS'))) throw new Stop(`${root} không phải thư mục ứng dụng: thiếu release-manifest.json hoặc SHA256SUMS.`);
   let m;
   try { m = JSON.parse(readFileSync(at('release-manifest.json'), 'utf8')); } catch { throw new Stop('release-manifest.json không đọc được.'); }
-  if (m.kind !== 'PERSONAL_BUILD') throw new Stop(`Đây là "${m.internal ?? 'gói không rõ loại'}", không phải bản cá nhân. Bản vòng 6 và gói cách ly vòng 7 chưa được duyệt nên không cài. Dùng đường dựng từ mã nguồn: Setup không kèm -AppRoot.`);
   const sums = sha256(at('SHA256SUMS'));
   const receipt = receipts[sums];
+  // Bản cài bằng gói (personal/release.mjs) có biên nhận ghi rõ loại; không có thì chỉ nhận bản tự dựng.
+  if (m.kind !== (receipt?.kind ?? 'PERSONAL_BUILD')) throw new Stop(`Đây là "${m.internal ?? 'gói không rõ loại'}", không phải bản cá nhân. Bản vòng 6 và gói cách ly vòng 7 chưa được duyệt nên không cài. Dùng đường dựng từ mã nguồn: Setup không kèm -AppRoot.`);
   if (!receipt) throw new Stop('Không có biên nhận nào của bộ cài trên máy này cho thư mục đó, nên không chắc ai đã dựng nó. Dùng đường dựng từ mã nguồn: Setup không kèm -AppRoot.');
   const { missing, changed } = await checkPackage(root);
   if (missing.length || changed.length) throw Object.assign(new Stop(`Bản ở ${root} không còn nguyên. Thiếu: ${missing.slice(0, 5).join(', ') || 'không'}. Đã đổi: ${changed.slice(0, 5).join(', ') || 'không'}.`, 'FAIL'), { damaged: true });

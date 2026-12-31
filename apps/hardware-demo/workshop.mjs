@@ -66,7 +66,7 @@ export class Workshop extends EventEmitter {
 
   get state() {
     return {
-      folder: this.place.cad, exportsFolder: this.exports, url: this.url, line: this.line, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
+      folder: this.place.cad, storeId: this.storeId ?? null, exportsFolder: this.exports, url: this.url, line: this.line, readAt: this.readAt, trouble: this.trouble, note: this.drawings.note, figures: FIGURES, contract: this.contract && { ...this.contract, say: this.contract.missing.map((k) => NEEDED[k]) },
       parametric: this.parametric && { ...this.parametric, say: this.parametric.missing.map((k) => NEEDED_PARAMETRIC[k]) },
       homing: HOMING,
       motion: this.motion && { ...this.motion, say: this.motion.missing.map((k) => NEEDED_MOTION[k]) },
@@ -83,7 +83,9 @@ export class Workshop extends EventEmitter {
   #call(tool, args) { return this.studio.call('store', tool, args); }
 
   /** Đọc lại kho. Đọc hỏng thì giữ danh sách cũ nhưng nói rõ là cũ, và từ lúc nào. */
-  async refresh() {
+  async refresh({ fresh = false } = {}) {
+    // Vừa ghi xong thì lần đọc đang dở có thể bắt đầu từ trước lần ghi: chờ nó, rồi đọc lần mới.
+    if (fresh && this.#reading) await this.#reading;
     this.#reading ??= this.#read().catch((error) => { this.#set({ trouble: error.message }); }).finally(() => { this.#reading = null; });
     return this.#reading;
   }
@@ -135,7 +137,7 @@ export class Workshop extends EventEmitter {
       } catch (error) { this.#refused.set(key, error.message); }
       card.sourceTrouble = this.#refused.get(key) ?? null;
     }
-    this.#set({ projects: cards, url, run, line: createHash('sha256').update(`${meta.place} ${url} ${run}`).digest('hex').slice(0, 16), contract, parametric, motion, wayAbility, exports: can.exportsFolder, readAt: new Date().toISOString(), trouble: '' });
+    this.#set({ projects: cards, storeId: meta.place, url, run, line: createHash('sha256').update(`${meta.place} ${url} ${run}`).digest('hex').slice(0, 16), contract, parametric, motion, wayAbility, exports: can.exportsFolder, readAt: new Date().toISOString(), trouble: '' });
   }
 
   /** Đưa ảnh gốc cho CAD3D giữ, hoặc gỡ ra. CAD3D tự tính mã SHA-256 từ các byte nhận được. */

@@ -41,13 +41,13 @@ function run(program, args, cwd) {
 }
 
 /** Mục đang có so với mục cần có. `owned` là các thư mục và lệnh đã biết là của ứng dụng. */
-function compare(k, seen, servers, owned) {
+export function compare(k, seen, servers, owned) {
   if (sameServer(seen, servers[k])) return { status: 'same' };
   const was = owned.entries?.[k];
   const mine = owned.roots.some((r) => seen.command && inside(seen.command, r)) || (was && sameServer({ ...seen, enabled: true }, was));
   return { status: mine ? 'ours' : 'foreign', command: seen.command, enabled: seen.enabled };
 }
-const digest = (rest) => createHash('sha256').update(JSON.stringify(rest)).digest('hex');
+export const digest = (rest) => createHash('sha256').update(JSON.stringify(rest)).digest('hex');
 
 export class Client {
   /**

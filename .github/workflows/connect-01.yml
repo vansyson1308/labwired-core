@@ -1,0 +1,80 @@
+# CONNECT-01: dựng gói cài từ đúng hai commit đã ghim trên Windows, rồi chạy cả bộ nghiệm thu trong
+# một hồ sơ tạm: gói hỏng, cài, nối, ngắt, quay lại, gỡ, tiện ích một cửa, bài LightDock, trang /connect
+# bằng Edge và Chrome.
+#
+# Không đăng nhập client nào, không gọi AI, nên không bao giờ chứng minh được CLIENT_VERIFIED. Không đưa
+# gói cài ra làm artifact, không ký, không phát hành. Không có bí mật, chỉ quyền đọc.
+name: connect-01
+
+on:
+  push:
+    branches: [feature/connect-01]
+    paths: ["apps/connect/**", "apps/hardware-demo/**", "apps/machlab/mcp/**", ".github/workflows/connect-01.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connect-01-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # công thức dựng cần commit Lab đã ghim
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Phụ thuộc của phép thử
+        run: |
+          npm ci --prefix apps/machlab/mcp --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE) { exit 1 }
+          npm ci --prefix apps/machlab --no-audit --no-fund --ignore-scripts
+          exit $LASTEXITCODE
+      - name: Phép thử không cần gói
+        run: |
+          node --test (Get-ChildItem apps/connect/test/*.test.mjs).FullName apps/hardware-demo/test/codex-file.test.mjs
+          exit $LASTEXITCODE
+      - name: Dựng gói cài từ cặp đã ghim
+        run: |
+          node apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\ra" --cho-dung "$env:RUNNER_TEMP\d"
+          exit $LASTEXITCODE
+      - name: Lệnh claude, không đăng nhập
+        run: |
+          npm install -g --prefix "$env:RUNNER_TEMP\cli" --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
+          exit $LASTEXITCODE
+      - name: Nghiệm thu từ ZIP, như người nhận gói
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\ra\*.zip"
+          Expand-Archive $zip.FullName "$env:RUNNER_TEMP\giai nen"
+          $goi = (Get-ChildItem "$env:RUNNER_TEMP\giai nen" -Directory).FullName
+          node apps/connect/test/dong-runner.mjs "$env:RUNNER_TEMP\runner"
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive "$env:RUNNER_TEMP\runner\Kiem-thu-Connect-01.zip" "$env:RUNNER_TEMP\r"
+          & "$env:RUNNER_TEMP\r\Kiem-thu-Connect-01\Chay-thu.cmd" $goi "$env:RUNNER_TEMP\ra\mcpb" "$env:RUNNER_TEMP\kq" "$env:RUNNER_TEMP\cli"
+          exit $LASTEXITCODE
+      - name: Gom kết quả, không có ứng dụng
+        if: always()
+        run: |
+          New-Item -ItemType Directory kq | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\kq\*" kq -Include *.txt, *.json, *.md -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\ra\da-dung.json" kq -ErrorAction SilentlyContinue
+          if (Test-Path kq\KET-QUA.md) { Get-Content kq\KET-QUA.md | Add-Content $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: connect-01-ket-qua
+          path: kq
+          retention-days: 30

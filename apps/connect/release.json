@@ -1,0 +1,27 @@
+{
+  "schema": "hardware-studio.connect-release",
+  "version": 1,
+  "id": "0.1.0-b303d156-de5f00f5",
+  "channel": "internal-qa",
+  "lab": { "repo": "https://github.com/vansyson1308/labwired-core", "sha": "b303d156a2ff8147e71427092b07454d4c8dcb23" },
+  "cad": { "repo": "https://github.com/vansyson1308/cad3d", "sha": "de5f00f595e10316ffdb23b2a177d6b7601e3614" },
+  "sourceGuide": "https://github.com/vansyson1308/labwired-core/blob/b303d156a2ff8147e71427092b07454d4c8dcb23/PERSONAL-SETUP.md",
+  "page": null,
+  "guide": null,
+  "cadHandoff": null,
+  "installer": { "name": "Hardware-AI-Studio-0.1.0-b303d156-de5f00f5-win32-x64.zip", "platform": "win32-x64", "url": null, "bytes": null, "sha256": null, "signature": null },
+  "extension": { "name": "Hardware-AI-Studio.mcpb", "version": "0.1.0", "platform": "win32", "url": null, "bytes": null, "sha256": null, "signature": null },
+  "official": {
+    "codex": { "url": "https://learn.chatgpt.com/docs/windows/windows-app", "checked": "2026-12-29", "read": true },
+    "claude": { "url": "https://claude.com/download", "checked": "2026-12-29", "read": true },
+    "codex-cli": { "url": "https://developers.openai.com/codex/cli", "checked": "2026-12-29", "read": false },
+    "claude-cli": { "url": "https://code.claude.com/docs/en/setup", "checked": "2026-12-29", "read": true }
+  },
+  "clients": {
+    "codex": { "status": "NOT_RUN" },
+    "claude-code": { "status": "NOT_RUN" },
+    "claude-chat": { "status": "NOT_RUN" },
+    "codex-cli": { "status": "NOT_RUN" },
+    "claude-cli": { "status": "NOT_RUN" }
+  }
+}

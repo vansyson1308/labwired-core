@@ -1,0 +1,5 @@
+smol-toml 1.9.1, BSD-3-Clause, https://github.com/squirrelchat/smol-toml
+index.cjs la dist/index.cjs trong goi npm chinh thuc, khong sua.
+npm integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==
+sha256 index.cjs: f9029370259e9a43a2f3e64fa1d39e72f3598188380ace83a0abb8261fa33555
+Chi dung de doc va doi chieu config.toml cua Codex; khong dung de viet lai tep do.

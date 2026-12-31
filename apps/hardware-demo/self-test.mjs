@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Session } from '../machlab/mcp/integration/session.mjs';
+import { compareStores } from './cung-kho.mjs';
 import { DESIGN_TOOLS, saidBy } from './studio.mjs';
 
 const LAB_TOOLS = ['lab_export_segment_trace', 'lab_verify_segment_trace', 'lab_export_trace', 'lab_verify_trace'];
@@ -15,10 +16,11 @@ const same = (a, b) => (process.platform === 'win32' ? resolve(a).toLowerCase() 
 const need = (ok, say) => { if (!ok) throw new Error(say); };
 
 /**
- * @param {{servers: object, folder: string, home: string, url: string|null, projects: {id: string, version: number, contentHash: string}[], onStep?: (steps: object[]) => void}} options
+ * `mine` hỏi cad_capabilities của chính ứng dụng, để so hai bên đang mở cùng lúc.
+ * @param {{servers: object, folder: string, home: string, mine: () => Promise<object>, projects: {id: string, version: number, contentHash: string}[], onStep?: (steps: object[]) => void}} options
  * @returns {Promise<{ok: boolean, at: string, steps: {name: string, ok: boolean, say: string, ms: number}[]}>}
  */
-export async function selfTest({ servers, folder, home, url, projects, onStep = () => {} }) {
+export async function selfTest({ servers, folder, home, mine, projects, onStep = () => {} }) {
   const steps = [];
   const open = [];
   const place = join(home, 'tu-kiem');
@@ -53,9 +55,10 @@ export async function selfTest({ servers, folder, home, url, projects, onStep = 
       await step('Đúng kho của ứng dụng', async () => {
         const can = await cad.call('cad_capabilities');
         need(same(can.dataFolder, folder), `Nhầm kho: client thấy ${can.dataFolder}, ứng dụng dùng ${folder}.`);
-        need(can.workbench.url === url, `Hai bên không nói với cùng một bàn làm việc: ${can.workbench.url} và ${url}.`);
+        const found = await compareStores(mine, () => cad.call('cad_capabilities'));
+        need(found.verdict === 'same', `${found.verdict === 'unknown' ? 'Chưa xác minh được cùng kho. ' : ''}${found.say}`);
         need(can.segmentTrace?.version === 1 && can.lightTrace?.version === 1, 'Lệch phiên bản: CAD3D không nhận hợp đồng tín hiệu phiên bản 1.');
-        return can.dataFolder;
+        return `${can.dataFolder}. ${found.say}`;
       });
       await step('Cùng dự án, cùng phiên bản, cùng mã nội dung', async () => {
         const seen = (await cad.call('cad_list_projects')).projects;
