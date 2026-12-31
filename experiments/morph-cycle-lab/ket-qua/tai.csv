@@ -1,0 +1,7 @@
+tai,vong,so_lenh,buoc_truc,doi_chieu,trang_thai_di_qua,tong_bit_doi,vi_tri_dung
+100 cặp lệnh,đếm 0…9,100,250,0,160,750,
+100 cặp lệnh,ít bit đổi,100,250,0,160,400,
+808619,đếm 0…9,5,13,3,8,37,9
+808619,ít bit đổi,5,10,3,5,15,3
+0…9 rồi về 0,đếm 0…9,10,10,0,0,30,0
+0…9 rồi về 0,ít bit đổi,10,30,3,20,46,0

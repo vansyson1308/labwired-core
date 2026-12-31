@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: MIT
+// Kiểm hồ sơ ZIP cùng đúng tệp trace đã sinh ra nó, và nhớ kết quả.
+//
+// Ba điều khác nhau, không gộp: hình học của gói (plate-studio verify GÓI.zip), gói có đúng là
+// lấy từ mẫu đó của trace không (plate-studio verify GÓI.zip TRACE.json), và cơ cấu thật, thứ
+// chưa ai kiểm. Thiếu trace là "chưa đối chiếu", không phải đạt. Trace luôn là đúng từng byte
+// gốc, nhận ra bằng SHA-256 mà gói ghi; tệp có mã khác thì không bao giờ được gắn vào gói.
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { inflateRawSync } from 'node:zlib';
+import { Problem } from './problem.mjs';
+
+export const MAX_PACKAGE = 32 * 1024 * 1024;
+export const MAX_TRACE = 64 * 1024;
+const MOST = 200; // số gói nhớ kết quả
+const HASH = /^[0-9a-f]{64}$/;
+const KINDS = { 'morph-one/package': 'digit', 'lightdock/package': 'lightdock', 'plate-studio/package': 'plate' };
+const SCHEMA = 'hardware-studio.evidence';
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+const bad = (say) => { throw new Problem('input', say); };
+
+/** Nội dung manifest.json trong ZIP. Chỉ để biết gói nói gì; đúng hay sai là việc của verifier. */
+export function readManifest(zip) {
+  let end = -1;
+  for (let at = zip.length - 22; at >= Math.max(0, zip.length - 22 - 0xffff); at -= 1) if (zip.readUInt32LE(at) === 0x06054b50) { end = at; break; }
+  if (end < 0) bad('Tệp này không phải ZIP, hoặc bị cụt phần cuối.');
+  try {
+    let found = null;
+    for (let left = zip.readUInt16LE(end + 10), at = zip.readUInt32LE(end + 16); left > 0; left -= 1) {
+      if (zip.readUInt32LE(at) !== 0x02014b50) throw new Error('mục lục');
+      const [method, packed, size, name, extra, note, from] = [zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 24), zip.readUInt16LE(at + 28), zip.readUInt16LE(at + 30), zip.readUInt16LE(at + 32), zip.readUInt32LE(at + 42)];
+      if (zip.toString('utf8', at + 46, at + 46 + name) === 'manifest.json') {
+        if (found || size > 1 << 20) throw new Error('manifest lạ');
+        const data = from + 30 + zip.readUInt16LE(from + 26) + zip.readUInt16LE(from + 28);
+        const raw = zip.subarray(data, data + packed);
+        found = JSON.parse((method === 8 ? inflateRawSync(raw, { maxOutputLength: 1 << 20 }) : raw).toString('utf8'));
+      }
+      at += 46 + name + extra + note;
+    }
+    if (found === null || typeof found !== 'object') throw new Error('không có manifest');
+    return found;
+  } catch { return bad('Không đọc được manifest.json trong ZIP. Đây không phải hồ sơ của CAD3D, hoặc tệp đã hỏng.'); }
+}
+
+/** Những gì gói nói về chính nó, đã lọc: trường lạ hay sai dạng thì là null. */
+export function readPackage(zip) {
+  const m = readManifest(zip);
+  const kind = KINDS[m.format];
+  if (!kind) bad('ZIP này không phải hồ sơ tấm, vỏ đèn hay chữ số của CAD3D.');
+  const r = kind === 'plate' ? m.revision : { id: m.revision, contentHash: m.contentHash };
+  const text = (v, most = 120) => (typeof v === 'string' ? v.slice(0, most) : null);
+  const of = m.stand?.of;
+  const whole = (v) => (Number.isInteger(v) ? v : null);
+  return {
+    kind, name: text(m.project), revision: text(r?.id, 12), contentHash: HASH.test(r?.contentHash ?? '') ? r.contentHash : null, exportedAt: text(m.exportedAt, 40),
+    stand: m.stand ? { mask: whole(m.stand.mask), before: whole(m.stand.before), turnDegrees: Number.isFinite(m.stand.turnDegrees) ? m.stand.turnDegrees : null } : null,
+    trace: of && HASH.test(of.sha256 ?? '') ? { sha256: of.sha256, sample: whole(of.sample), digit: whole(of.digit), source: text(of.source, 40) } : null,
+  };
+}
+
+/** Từng dòng của mức xác nhận, dùng chung cho trang và báo cáo. */
+export function levels(r) {
+  const { trace: t } = r;
+  const rows = [['Hình học', r.geometryVerified ? 'good' : 'bad', r.geometryVerified ? 'Đạt. Mọi tệp trong gói cùng nói một khối danh nghĩa, khớp bảng số và manifest.' : `Không đạt: ${r.say}`]];
+  rows.push(['Trong kho này', r.cad === 'recorded' ? 'good' : '', {
+    recorded: `Dự án ${r.project}, mốc ${r.revision}: kho ghi đúng gói này và mã nội dung trùng.`,
+    'same-content': `Dự án ${r.project}, mốc ${r.revision} có cùng mã nội dung, nhưng kho không ghi lần xuất ra gói này.`,
+    none: 'Không mốc nào trong kho này trùng với gói. Có thể gói thuộc kho khác.',
+    unknown: 'Chưa đọc được kho lúc kiểm, nên chưa so.',
+  }[r.cad]]);
+  const trace = {
+    match: ['good', () => `Đã đối chiếu với đúng tệp trace gốc: mẫu ${t.sample}, số ${t.digit}, mặt nạ ${r.stand.mask}.`],
+    mismatch: ['bad', () => `KHÔNG KHỚP trace gốc: ${r.traceSay}`],
+    missing: ['notice', () => 'Chưa đối chiếu trace. Chữ số, số mẫu và nguồn mới chỉ là lời của gói.'],
+    none: ['', () => 'Tư thế do người xuất chọn theo mặt nạ, không lấy từ trace nào.'],
+    unsupported: ['', () => 'Chưa hỗ trợ. Gói vỏ đèn chỉ có hình học, không ghi trace nào, nên không nói gì về đèn sáng hay tắt.'],
+    plate: ['', () => 'Không áp dụng cho tấm.'],
+    unchecked: ['', () => 'Chưa xét, vì hình học của gói không đạt.'],
+  }[r.traceStatus];
+  rows.push(['Trace', trace[0], trace[1]()]);
+  if (r.firmware) rows.push(['Chạy lại firmware', r.firmware.ok ? 'good' : 'bad', r.firmware.message]);
+  if (t) rows.push(['Mã trace gốc', '', t.sha256]);
+  rows.push(['Cơ cấu thật', 'notice', 'Chưa kiểm: không có truyền động, lực, thời gian lật, dung sai hay bo thật.']);
+  return rows;
+}
+/** Một câu cho danh sách. */
+export const verdict = (r) => (!r.geometryVerified ? ['bad', 'gói không đạt'] : {
+  match: ['good', 'hình học đạt, trace khớp'], mismatch: ['bad', 'hình học đạt, trace KHÔNG khớp'], missing: ['notice', 'hình học đạt, chưa đối chiếu trace'],
+  none: ['good', 'hình học đạt, không lấy từ trace'], unsupported: ['good', 'hình học đạt, tín hiệu đèn không nằm trong gói'], plate: ['good', 'hình học đạt'],
+}[r.traceStatus]);
+
+export class Evidence {
+  /**
+   * @param {{place: {evidence: string, traces: string, cad: string}, verifier: string, home: string, sessions?: () => string[]}} options
+   * `home` là thư mục phiên, nơi giữ tạm ZIP; `sessions` trả các kho bài mẫu cũng có thể có trace gốc.
+   */
+  constructor({ place, verifier, home, sessions = () => [] }) {
+    Object.assign(this, { place, verifier, home, sessions });
+    this.note = '';
+    this.kept = [];
+    if (!existsSync(place.evidence)) return;
+    try {
+      const read = JSON.parse(readFileSync(place.evidence, 'utf8'));
+      if (read.schema !== SCHEMA || read.version !== 1 || !Array.isArray(read.packages)) throw new Error('lạ');
+      this.kept = read.packages;
+    } catch {
+      const aside = `${place.evidence}.khong-doc-duoc-${Date.now()}`;
+      try { renameSync(place.evidence, aside); this.note = `Không đọc được kết quả kiểm cũ. Tệp cũ được giữ ở ${aside}.`; } catch { this.note = 'Không đọc được kết quả kiểm cũ.'; }
+    }
+  }
+
+  get list() { return this.kept; }
+  get(sha) { return this.kept.find((r) => r.packageSha256 === sha) ?? null; }
+  #zip(sha) { return join(this.home, 'ho-so-kiem', `${sha}.zip`); }
+  /** ZIP đã đưa vào trong lần mở này, để thêm trace mà không phải chọn lại. */
+  held(sha) { return HASH.test(sha ?? '') && existsSync(this.#zip(sha)); }
+
+  /** Tệp trace gốc có đúng mã này, từ bất kỳ nơi nào đang giữ nó. Chỉ đọc; tệp sai mã thì bỏ qua. */
+  trace(sha) {
+    const id = `s-${sha.slice(0, 16)}.json`;
+    for (const file of [join(this.place.traces, `${sha}.json`), ...[this.place.cad, ...this.sessions()].map((cad) => join(cad, 'segment-traces', id))]) {
+      try { const bytes = readFileSync(file); if (sha256(bytes) === sha) return bytes; } catch { /* không có ở đây */ }
+    }
+    return null;
+  }
+
+  /** Giữ lại bản gốc, đúng từng byte, dưới tên là mã của nó. Không bao giờ ghi đè. */
+  #keepTrace(sha, bytes) {
+    const file = join(this.place.traces, `${sha}.json`);
+    mkdirSync(this.place.traces, { recursive: true });
+    if (existsSync(file)) {
+      if (sha256(readFileSync(file)) === sha) return;
+      renameSync(file, `${file}.hong-${Date.now()}`);
+    }
+    writeFileSync(file, bytes, { flag: 'wx' });
+  }
+
+  /** @returns {Promise<{ok: boolean, say: string}>} Không chạy được verifier thì ném lỗi, không coi là gói hỏng. */
+  #verify(...files) {
+    return new Promise((done, failed) => {
+      execFile(this.verifier, ['verify', ...files], { timeout: 120000, windowsHide: true, encoding: 'utf8' }, (error, stdout, stderr) => {
+        if (!error) done({ ok: true, say: stdout.trim() });
+        else if (typeof error.code === 'number' && !error.killed) done({ ok: false, say: String(stderr || stdout).split('\n\n')[0].trim().replace(/^Lỗi: /, '').slice(0, 600) });
+        else failed(new Problem('verifier', `Không chạy được plate-studio verify (${error.code ?? 'quá thời gian'}). Gói chưa được kiểm.`));
+      });
+    });
+  }
+
+  /**
+   * Kiểm một ZIP. `find` so với kho; `replay` cho firmware chạy lại theo trace.
+   * @param {Buffer} zip
+   * @param {{find: (said: object, sha: string) => Promise<object>, replay: (trace: object) => Promise<object|null>, given?: Buffer}} help
+   */
+  async check(zip, { find, replay, given }) {
+    if (zip.length > MAX_PACKAGE) bad('ZIP lớn hơn 32 MB.');
+    const said = readPackage(zip);
+    const packageSha256 = sha256(zip);
+    const want = said.trace?.sha256;
+    if (given) {
+      const got = sha256(given);
+      if (!want) bad(said.kind === 'digit' ? 'Gói này không lấy tư thế từ trace nào, nên không gắn trace vào nó.' : 'Chỉ hồ sơ chữ số đối chiếu được với trace.');
+      if (got !== want) bad(`Tệp này có mã ${got.slice(0, 16)}…, còn gói lấy từ trace ${want.slice(0, 16)}…. Không gắn trace khác vào hồ sơ cũ. Tìm đúng tệp gốc; tạo lại trace mới không thay được.`);
+    }
+    mkdirSync(join(this.home, 'ho-so-kiem'), { recursive: true });
+    const file = this.#zip(packageSha256);
+    writeFileSync(file, zip);
+    const shape = await this.#verify(file);
+    const r = { packageSha256, ...said, ...await find(said, packageSha256), geometryVerified: shape.ok, traceVerified: null, traceStatus: null, say: shape.say, traceSay: null, firmware: null, at: new Date().toISOString() };
+    const bytes = want ? given ?? this.trace(want) : null;
+    if (!shape.ok) r.traceStatus = 'unchecked';
+    else if (said.kind !== 'digit') r.traceStatus = said.kind === 'plate' ? 'plate' : 'unsupported';
+    else if (!want) r.traceStatus = 'none';
+    else if (!bytes) r.traceStatus = 'missing';
+    else {
+      const trace = join(this.home, 'ho-so-kiem', `${want}.json`);
+      writeFileSync(trace, bytes);
+      const held = await this.#verify(file, trace);
+      // Verifier cũ bỏ qua tham số thứ hai rồi báo đạt. Chỉ tin khi chính nó nói đã đối chiếu.
+      if (held.ok && !held.say.includes('Khớp tệp trace đi kèm')) throw new Problem('verifier', 'plate-studio đi kèm chưa biết đối chiếu trace. Gói chưa được kiểm.');
+      Object.assign(r, { traceVerified: held.ok, traceStatus: held.ok ? 'match' : 'mismatch', ...(held.ok ? { say: held.say } : { traceSay: held.say }) });
+      r.firmware = await replay(JSON.parse(bytes.toString('utf8')));
+      if (r.firmware) r.firmware = { ok: r.firmware.ok === true, status: r.firmware.status, message: String(r.firmware.message).slice(0, 300) };
+    }
+    this.#keep(r, r.traceStatus === 'match' ? bytes : null);
+    return r;
+  }
+
+  #keep(r, trace) {
+    this.kept = [r, ...this.kept.filter((x) => x.packageSha256 !== r.packageSha256)].slice(0, MOST);
+    try {
+      if (trace) this.#keepTrace(r.trace.sha256, trace);
+      writeFileSync(`${this.place.evidence}.moi`, `${JSON.stringify({ schema: SCHEMA, version: 1, packages: this.kept }, null, 2)}\n`);
+      renameSync(`${this.place.evidence}.moi`, this.place.evidence);
+      this.note = '';
+    } catch (error) { this.note = `Kết quả kiểm vẫn hiện ở đây nhưng chưa lưu được xuống đĩa (${error.code ?? error.message}).`; }
+  }
+
+  zipOf(sha) {
+    if (!this.held(sha)) throw new Problem('gone', 'Ứng dụng không còn giữ ZIP này. Chọn lại tệp ZIP.');
+    return readFileSync(this.#zip(sha));
+  }
+}
+
+/** Các kho bài mẫu của những lần mở trước: người dùng có thể đã xuất hồ sơ từ đó. */
+export function sampleStores(data) {
+  try { return readdirSync(data).filter((n) => /^phien-\d+$/.test(n)).sort().reverse().map((n) => join(data, n, 'cad')); } catch { return []; }
+}

@@ -1,0 +1,32 @@
+# Thí nghiệm offline experiments/morph-cycle-lab: tính lại, và so trace với firmware chạy thật.
+# Không phải cổng của ứng dụng, lớp học hay kernel. Không bí mật, chỉ quyền đọc.
+name: experiments-morph-cycle
+
+on:
+  push:
+    branches: [claude/hardware-studio-demo]
+    paths:
+      - "experiments/morph-cycle-lab/**"
+      - ".github/workflows/experiments-morph-cycle.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tinh-lai:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - run: node --test "experiments/morph-cycle-lab/test/*.test.mjs"
+      - run: node apps/machlab/tools/engine-dung-san.mjs mo
+      - run: npm ci --prefix apps/machlab/mcp --ignore-scripts --no-audit --no-fund
+      - name: Firmware chạy lại cho đúng từng byte trace đang giữ
+        run: node experiments/morph-cycle-lab/lay-trace.mjs --kiem

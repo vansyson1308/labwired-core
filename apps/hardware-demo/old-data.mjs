@@ -50,6 +50,8 @@ export function oldStores(session, env = process.env) {
 export async function ask(url, path, body, method = 'POST') {
   const said = await fetch(url + path, { ...(body && { method, body, headers: { origin: url.slice(0, -1), 'content-type': 'application/json' } }), signal: AbortSignal.timeout(30000) });
   const value = await said.json();
+  // Hợp đồng khai một đằng mà cửa không có: nói đúng là bản CAD3D thiếu, không đổ cho tệp của người dùng.
+  if (said.status === 404 && value.error?.code === 'notFound' && path.endsWith('/import')) throw new Problem('outdated', 'Bản CAD3D đi kèm chưa có chỗ nhập loại dự án này. Kho cũ còn nguyên.');
   if (!said.ok) throw new Problem(value.error?.code === 'conflict' ? 'conflict' : 'refused', value.error?.message ?? `CAD3D trả ${said.status}`);
   return value;
 }

@@ -1,0 +1,198 @@
+{
+  "trace": "c04a79779781132bc896707431c065c65053b41ed21d2936918913f10d4fe6d3",
+  "masks": [
+    63,
+    6,
+    91,
+    79,
+    102,
+    109,
+    125,
+    7,
+    127,
+    111
+  ],
+  "search": {
+    "bruteForce": {
+      "orders": 362880,
+      "peak": 2,
+      "total": 16,
+      "optimal": [
+        [
+          0,
+          6,
+          5,
+          9,
+          4,
+          1,
+          7,
+          3,
+          2,
+          8
+        ],
+        [
+          0,
+          8,
+          2,
+          3,
+          7,
+          1,
+          4,
+          9,
+          5,
+          6
+        ]
+      ]
+    },
+    "dynamic": {
+      "peak": 2,
+      "total": 16,
+      "count": 2
+    }
+  },
+  "cycles": [
+    {
+      "name": "đếm 0…9",
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "peak": 5,
+      "total": 30,
+      "edges": [
+        4,
+        5,
+        2,
+        3,
+        3,
+        1,
+        5,
+        4,
+        1,
+        2
+      ]
+    },
+    {
+      "name": "ít bit đổi",
+      "order": [
+        0,
+        6,
+        5,
+        9,
+        4,
+        1,
+        7,
+        3,
+        2,
+        8
+      ],
+      "peak": 2,
+      "total": 16,
+      "edges": [
+        2,
+        1,
+        1,
+        2,
+        2,
+        1,
+        2,
+        2,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "ít bit đổi (đi ngược)",
+      "order": [
+        0,
+        8,
+        2,
+        3,
+        7,
+        1,
+        4,
+        9,
+        5,
+        6
+      ],
+      "peak": 2,
+      "total": 16,
+      "edges": [
+        1,
+        2,
+        2,
+        2,
+        1,
+        2,
+        2,
+        1,
+        1,
+        2
+      ]
+    }
+  ],
+  "tradeoffs": [
+    {
+      "metric": "steps",
+      "difference": [
+        {
+          "load": "100 cặp lệnh",
+          "value": 0
+        },
+        {
+          "load": "808619",
+          "value": -3
+        },
+        {
+          "load": "0…9 rồi về 0",
+          "value": 20
+        }
+      ],
+      "mixed": true
+    },
+    {
+      "metric": "turns",
+      "difference": [
+        {
+          "load": "100 cặp lệnh",
+          "value": 0
+        },
+        {
+          "load": "808619",
+          "value": 0
+        },
+        {
+          "load": "0…9 rồi về 0",
+          "value": 3
+        }
+      ],
+      "mixed": false
+    },
+    {
+      "metric": "bits",
+      "difference": [
+        {
+          "load": "100 cặp lệnh",
+          "value": -350
+        },
+        {
+          "load": "808619",
+          "value": -22
+        },
+        {
+          "load": "0…9 rồi về 0",
+          "value": 16
+        }
+      ],
+      "mixed": true
+    }
+  ]
+}

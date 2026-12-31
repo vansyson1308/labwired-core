@@ -66,15 +66,17 @@ Workflow [`hardware-studio-r6-tinh.yml`](../.github/workflows/hardware-studio-r6
 
 | Phép kiểm | Kết quả |
 |---|---|
-| Đúng tệp đã giao; trùng ZIP trung gian | CHƯA CHẠY |
-| Cấu trúc ZIP: đường dẫn, tên trùng, liên kết, dữ liệu thừa | CHƯA CHẠY |
-| Mọi tệp, cả `thu-ai`, có nguồn khai báo | CHƯA CHẠY |
-| So từng byte với git, npm, nodejs.org | CHƯA CHẠY |
-| Chữ ký của `node.exe`; trạng thái ký của hai tệp tự xây | CHƯA CHẠY |
-| Defender: phiên bản engine, chữ ký nhận diện | CHƯA CHẠY |
-| Defender: ZIP và cây giải nén | CHƯA CHẠY |
+| Đúng tệp đã giao; trùng ZIP trung gian | Đúng: 56.010.041 byte, SHA-256 `e195548c…13ca`, trùng từng byte |
+| Cấu trúc ZIP: đường dẫn, tên trùng, liên kết, dữ liệu thừa | Không thấy gì lạ trong 1.613 tệp |
+| Mọi tệp, cả `thu-ai`, có nguồn khai báo | Có. Ba tệp PE, hai tệp `.cmd`, một `.wasm`; 51 tệp ELF là firmware AVR cho bài mẫu, không phải tệp chạy của Windows |
+| So từng byte với git, npm, nodejs.org | Khớp git 117, npm 1.484, nodejs.org 2, job Linux cùng lượt 4. Sáu tệp chỉ có mã lúc dựng, gồm hai tệp `.exe` tự xây |
+| Chữ ký của `node.exe`; trạng thái ký của hai tệp tự xây | `node.exe` hợp lệ, OpenJS Foundation, có dấu thời gian. `cad3d-mcp.exe` và `plate-studio.exe`: **chưa ký** |
+| Defender: phiên bản engine, chữ ký nhận diện | Sản phẩm 4.18.26100.4, engine 1.1.26110.10, chữ ký 1.467.152.0 ngày 24/12/2026. Bảo vệ thời gian thực của máy CI đang tắt sẵn; đây là quét theo lệnh. Nhật ký Windows không cấp ID lần quét |
+| Defender: ZIP và cây giải nén | Không phát hiện, mã 0 cả hai. Đối chứng: EICAR bị bắt cả khi nằm trong ZIP, tệp chữ thường thì không |
 
 Defender không thấy gì cũng chỉ nói về bộ chữ ký trên máy đó vào lúc đó. Nó không giải thích được cảnh báo của Chrome.
+
+Lượt chạy: [51646408772](https://github.com/vansyson1308/labwired-core/actions/runs/51646408772), 24/12/2026. Điều này **không** chứng minh gói an toàn và **không** chứng minh Chrome báo nhầm. Hai tệp `.exe` tự xây không dựng lại cho ra đúng từng byte được, nên nguồn của chúng dựa vào nhật ký của lượt dựng.
 
 ## Quy trình của bản mới
 

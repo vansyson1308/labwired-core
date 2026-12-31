@@ -44,7 +44,7 @@ jobs:
         id: khai
         run: node apps/hardware-demo/package/gate.mjs || [ $? -eq 3 ]
       - name: Lượt đã chọn phải là lượt đóng gói của nhánh này, và đạt toàn bộ
-        if: steps.khai.outputs.trial == 'true'
+        if: steps.khai.outputs.claimed == 'true'
         env:
           RUN: ${{ steps.khai.outputs.run }}
         run: |
@@ -53,7 +53,7 @@ jobs:
           gh run download "$RUN" -n bao-cao-doi-chieu -D bao-cao
       - name: Xét lại bằng báo cáo của chính lượt đó
         id: xet
-        if: steps.khai.outputs.trial == 'true'
+        if: steps.khai.outputs.claimed == 'true'
         run: node apps/hardware-demo/package/gate.mjs --report bao-cao
       - name: Lấy đúng tệp ZIP đã kiểm
         if: steps.xet.outputs.trial == 'true'

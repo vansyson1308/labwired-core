@@ -87,8 +87,13 @@ jobs:
           cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
       - run: npm ci
       - run: npm run engine
+      - name: Engine vừa dịch từ nguồn đúng từng byte bản dựng sẵn mà bộ cài cá nhân dùng
+        run: node tools/engine-dung-san.mjs so
       - run: npm ci
         working-directory: apps/machlab/mcp
+      - name: "Hồi quy engine: 155 câu trả lời của firmware không đổi"
+        working-directory: apps/machlab/mcp
+        run: node --test test/hoi-quy.test.mjs
       - name: Phép thử của ứng dụng
         working-directory: apps/hardware-demo
         run: npm test
@@ -101,6 +106,11 @@ jobs:
           driver="$RUNNER_TEMP/driver"
           mkdir -p "$driver/apps/hardware-demo" "$driver/apps/machlab/mcp/integration" "$driver/node_modules"
           cp -r ../hardware-demo/e2e "$driver/apps/hardware-demo/e2e"
+          mkdir -p "$driver/apps/hardware-demo/package"
+          cp ../hardware-demo/package/audit-zip.mjs "$driver/apps/hardware-demo/package/"
+          mkdir -p "$driver/apps/hardware-demo/test"
+          cp -r ../hardware-demo/ho-so-mau "$driver/apps/hardware-demo/ho-so-mau"
+          cp -r ../hardware-demo/test/ho-so-mau "$driver/apps/hardware-demo/test/ho-so-mau"
           cp mcp/integration/{png,session}.mjs "$driver/apps/machlab/mcp/integration/"
           cp mcp/package.json "$driver/apps/machlab/mcp/"
           cp -r mcp/node_modules "$driver/apps/machlab/mcp/node_modules"
@@ -250,6 +260,7 @@ jobs:
         include:
           - { phep: driver, phong: "Phòng STEM 8" }
           - { phep: design, phong: "Phòng STEM 8" }
+          - { phep: ho-so, phong: "Phòng Ân's 8" }
           - { phep: cold, phong: "Phòng STEM 8" }
           - { phep: clients, phong: "Phòng Ân's 8" }
     env:
