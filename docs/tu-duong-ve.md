@@ -53,7 +53,23 @@ Chưa quét thì tầng va chạm là BLOCKED và cả bài chưa đạt. Đó k
 
 Đoạn đầu bắt đầu từ `start`; mỗi đoạn kết thúc ở góc `to`, điểm `at`. Đoạn cuối phải kết thúc ở 360° và đúng điểm đầu. `draw` ở mức `levels.drawing`, `travel` không thấp hơn `levels.clear`. `levels.clear` là ngưỡng cứng, không có dung sai: đặt thấp hơn độ cao đi chuyển, như 2 so với 2,5 ở trên, nếu không thì hụt một phần nghìn mm cũng là không đạt. Giữa hai mốc, đầu công tác đi theo luật `poly345`: 10u³ − 15u⁴ + 6u⁵, nên đứng yên ở mỗi mốc.
 
-`sources` chỉ nhận cả `target` hoặc từng giới hạn, không nhận từng đoạn. Bảng có số của người dùng lẫn số agent tự chọn thì ghi `by` là `agent` và nêu trong `evidence` số nào của ai.
+### Ai cho đoạn nào
+
+Người dùng thường chỉ cho điểm và nét. Agent chia góc, thêm nhấc, hạ và đoạn quay về. Phải khai đúng như vậy, từng chỗ một, trong `sources` của `cad_path_synthesize`, `cad_create_model` hoặc `cad_propose`:
+
+```json
+{
+  "target.segments.*.to": { "by": "agent", "evidence": "chia đều góc" },
+  "target.segments.*.kind": { "by": "agent", "evidence": "tự thêm nhấc, hạ và quay về" },
+  "target.segments.net-doc.kind": { "by": "user", "evidence": "nét dọc" },
+  "target.segments.net-doc.xy": { "by": "user", "evidence": "điểm (-2; -3)" },
+  "target.segments.ve.xy": { "by": "derived", "from": ["target.start.xy"], "evidence": "về điểm đầu" }
+}
+```
+
+Tên cụ thể thắng dấu `*`. Chỗ không ai nói thì trang ghi **chưa rõ**, không đoán hộ. Tối đa 200 chữ mỗi lời, không ghi tên người hay đường dẫn máy.
+
+Trang mô hình của ứng dụng có bảng từng đoạn: loại, góc, điểm, độ cao, mỗi ô kèm ai cho. Đọc bảng đó trước khi duyệt. Chỉ đổi người cho mà không đổi hình thì lời duyệt cũ vẫn hết hiệu lực. Đây là lời khai: không ai xác minh danh tính. Mô hình và hồ sơ của vòng 10 chỉ có một lời cho cả đường, và trang nói đúng như vậy.
 
 Đề không làm được thì CAD3D nói đoạn nào và giới hạn nào: `path_infeasible` là đã chứng minh cho loại cơ cấu này, `search_exhausted` chỉ là các cỡ đã thử không vừa. Nói lại đúng như vậy. Không tự nới `tolerance` hay sửa điểm để cho qua.
 

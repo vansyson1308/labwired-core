@@ -49,7 +49,7 @@ def goi_gia(de, goc=(0.0, 45.0), moi_do=2):
     tep["target.json"] = json.dumps(muc_tieu(de)).encode()
     tep["samples.csv"] = ("angle.deg,x.mm,y.mm,z.mm,of\n" + "".join(f"{g!r},{','.join(map(repr, ket[g][0]))},grid\n" for g in luoi)).encode()
     cung = [[b["on"] for b in v["ben"]] for v in noi["khop"].values() if v["loai"] == "fixed"]
-    tep["sources.json"], tep["scan.json"] = json.dumps({"assumptions": [{"code": "held_fixed", "between": c} for c in cung]}).encode(), b'{"gia": true}'
+    tep["sources.json"], tep["scan.json"] = json.dumps({"schema": "hsa.sources/v1", "assumptions": [{"code": "held_fixed", "between": c} for c in cung]}).encode(), b'{"gia": true}'
     ok = {"status": "PASS", "worstMm": 0.001, "limitMm": 0.05}
     tep["path-proof.json"] = json.dumps({
         "schema": "hsa.path-proof/v1", "physicallyMeasured": False, "contentHash": "c" * 64, "status": "PASS", "target": {"sha256": ""}, "samples": {"file": "samples.csv", "sha256": ""}, "sources": {"file": "sources.json", "sha256": ""},

@@ -3,7 +3,7 @@
 // những góc đã đi qua, còn ở đây chỉ hỏi hai bên, ghép theo góc và gọi phép so sánh chung với máy chủ MCP.
 import { createHash } from 'node:crypto';
 import { anglesOf, integration, poseTable, readTarget, report } from '../machlab/truc/bao-cao.js';
-import { driveTrace } from '../machlab/truc/hsa-trace.js';
+import { driveTrace, named } from '../machlab/truc/hsa-trace.js';
 import { Problem } from './problem.mjs';
 
 const need = (ok, say) => { if (!ok) throw new Problem('input', say); };
@@ -69,9 +69,12 @@ export async function runAxis({ lab, solve }, { config, driver, probe, model, ta
       trace = { sha256: sha256(made.text), events: made.trace.events.length };
       if (!pack) missing.push('chưa xuất hồ sơ hành trình của đúng nội dung này');
       if (pack?.bare) missing.push('hồ sơ hành trình đã xuất không kèm path-proof.json và target.json, CAD3D này chưa ghi chúng');
+      // Báo cáo nêu mã của bằng chứng trong hồ sơ, còn tầng cơ khí chép lời CAD3D vừa trả. Hai thứ phải là một.
+      const same = !pack || pack.bare || (pack.proofStatus === proof?.status && pack.targetSha256 === proof?.targetSha256);
+      if (!same) missing.push('bằng chứng trong hồ sơ đã xuất khác bằng chứng CAD3D vừa trả; xuất lại hồ sơ rồi chạy lại');
       if (!programs) missing.push('không biết mã nguồn của hai phần mềm, vì đây không phải bản đóng gói');
-      if (pack && !pack.bare && programs) {
-        const sheet = integration(told, { proof: { sha256: pack.proofSha256, packageSha256: pack.packageSha256, contentHash: model, targetSha256: pack.targetSha256, revision: pack.revision }, programs, traces: [{ file: `drive-trace-${said.run.slice(0, 12)}.json`, sha256: trace.sha256 }] });
+      if (pack && !pack.bare && same && programs) {
+        const sheet = integration(told, { proof: { sha256: pack.proofSha256, packageSha256: pack.packageSha256, contentHash: model, targetSha256: pack.targetSha256, revision: pack.revision }, programs, traces: [named(made.trace, `drive-trace-${said.run.slice(0, 12)}.json`, trace.sha256)] });
         files.integration = sheet.text;
         whole = { overall: sheet.doc.overall, sha256: sha256(sheet.text) };
       }

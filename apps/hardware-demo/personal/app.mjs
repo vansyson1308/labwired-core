@@ -3,7 +3,7 @@
 // mở, tắt, thử. Mọi phép thử chạy bằng node.exe và mã của chính bản đó.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkPackage } from '../layout.mjs';
@@ -96,6 +96,10 @@ export function needWritable(data) {
   if (!existsSync(at)) return;
   const probe = join(at, `.thu-ghi-${process.pid}`);
   try { writeFileSync(probe, ''); rmSync(probe); } catch (error) { throw new Stop(`Không ghi được vào kho ${at} (${error.code}): thư mục chỉ đọc, thiếu quyền hoặc đĩa đầy. Chưa đổi gì; mở lại quyền ghi cho đúng thư mục này rồi chạy lại.`); }
+  // Kho cho tạo mà cấm xóa thì lần thử trước để lại tệp rỗng của nó. Ghi và xóa được rồi thì dọn; tệp có nội dung không phải của phép thử.
+  for (const name of readdirSync(at).filter((n) => /^\.thu-ghi-\d+$/.test(n))) {
+    try { if (statSync(join(at, name)).size === 0) rmSync(join(at, name)); } catch { /* lệnh khác đang thử cùng lúc: nó tự dọn */ }
+  }
 }
 
 /** Mở bản này. Đang mở sẵn đúng bản này thì không mở thêm. */

@@ -30,6 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "cham-hinh"), str(HERE.parent / "dong-hoc")]
 import cham  # noqa: E402
+import nguon  # noqa: E402
 import noi_cum  # noqa: E402
 
 P, F, I, B = "PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"
@@ -101,7 +102,7 @@ def lech(a, b):
     return math.dist(a[g], b[g]), g, len(chung)
 
 
-def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nhanh=False, chi_vo=False):
+def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nguon_khai=None, nhanh=False, chi_vo=False):
     """`nhanh` bớt góc đối chiếu, không bớt góc chấm. `chi_vo` chỉ xem các tầng không cần tính lại đường."""
     tang = {}
 
@@ -154,7 +155,16 @@ def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nhanh=False, c
                 sai.append(f"{ten} không nói thứ giữ cứng {', '.join(' và '.join(c) for c in sorted(chua))} chưa được vẽ")
         ghi("bang_chung", F if sai else p["status"], f"tự nói ngược: {'; '.join(sai)}" if sai else "chép lời CAD3D: " + ", ".join(f"{n} {p['layers'][n]['status']}" for n in noi_cum.CO), chep_tu="path-proof.json", chua_chung_minh=p.get("unproved"))
 
-    for ten, viec in (("ma_bam", ma_bam), ("dung_mau", dung_mau), ("dung_ban", dung_ban), ("dung_de", dung_de), ("bang_chung", bang_chung)):
+    nguon_ra = {}
+
+    def nguon_doan():
+        k = nguon.xet(doc(tep["sources.json"]), doc(tep["target.json"]), sha(tep["target.json"]), nguon_khai)
+        nguon_ra.update(muc=k["muc"], dem=k["dem"], noi=k["noi"])
+        if k["muc"] in ("ca_duong", "khong_co") and not nguon_khai:
+            return  # gói cũ: nói ở mục "nguon", không có gì để chấm và cũng không được tính là đạt
+        ghi("nguon_tung_doan", F if k["sai"] or k["muc"] != "tung_cho" else P, "; ".join(k["sai"][:4]) or k["noi"], **k)
+
+    for ten, viec in (("ma_bam", ma_bam), ("dung_mau", dung_mau), ("dung_ban", dung_ban), ("dung_de", dung_de), ("bang_chung", bang_chung), ("nguon_tung_doan", nguon_doan)):
         an_toan(ten, viec)
     if chi_vo:
         return {"ket_luan": None, "tang": tang}
@@ -212,7 +222,7 @@ def kiem(zip_bytes, de, hoi, *, cad=None, moc=None, goi_sha=None, nhanh=False, c
             ghi("loi_giai_cad", F if xa else tt, f"xa đường tính lại {d:.3g} mm ở {g:g}°" if xa else vi, lech_voi_tai_lap_mm=d, **them)
         an_toan("loi_giai_cad", loi_giai)
     tt = [t["trang_thai"] for t in tang.values()]
-    return {"schema": "hardware-studio.kiem-duong/v1", "goi_sha256": sha(zip_bytes), "de": de["ten"], "ket_luan": next((x for x in (F, B, I) if x in tt), P), "tang": tang}
+    return {"schema": "hardware-studio.kiem-duong/v1", "goi_sha256": sha(zip_bytes), "de": de["ten"], "nguon": nguon_ra, "ket_luan": next((x for x in (F, B, I) if x in tt), P), "tang": tang}
 
 
 # ------------------------------------------------------------------ làm hỏng
@@ -328,11 +338,23 @@ def pha_san(de, cu):
     return ra
 
 
-def pha(zip_bytes, de, hoi, cu=None, chi=None):
+def pha_nguon(khai):
+    """Sửa ai cho một chỗ của đường mục tiêu, giữ nguyên hình. Chỉ thử được khi gói có nguồn từng chỗ và biết đã khai gì."""
+    if not khai:
+        return {}
+    cho = next(k for k, a in khai.items() if k.endswith(".xy") and a == "user" and k.startswith("segments."))
+    f = f"target.{cho}"
+    return {
+        "nguon-doi-nguoi": _sua("sources.json", lambda s: s["figures"][f].update(source={"by": "agent", "evidence": {"kind": "told", "words": "x"}})),
+        "nguon-ghi-tri-khac": _sua("sources.json", lambda s: s["figures"][f].update(value=[v + 1 for v in s["figures"][f]["value"]])),
+    }
+
+
+def pha(zip_bytes, de, hoi, cu=None, chi=None, nguon_khai=None):
     goc = mo(zip_bytes)
     moc = doc(goc["manifest.json"])["contentHash"]
     viec = [("goc", True, zip_bytes)]
-    for ten, lam in pha_san(de, cu).items():
+    for ten, lam in {**pha_san(de, cu), **pha_nguon(nguon_khai)}.items():
         if chi and ten not in chi:
             continue
         for lai in (False, True):
@@ -345,7 +367,7 @@ def pha(zip_bytes, de, hoi, cu=None, chi=None):
             viec.append((ten, lai, dong(tep)))
     with ThreadPoolExecutor(os.cpu_count() or 1) as p:
         # Chưa băm lại thì chỉ hỏi tầng cấu trúc: hình bên trong y hệt bản đã băm lại, tính lần nữa không thêm gì.
-        kq = list(p.map(lambda v: kiem(v[2], de, hoi, moc=moc, nhanh=True, chi_vo=not v[1]), viec))
+        kq = list(p.map(lambda v: kiem(v[2], de, hoi, moc=moc, nguon_khai=nguon_khai, nhanh=True, chi_vo=not v[1]), viec))
     # Đối chứng: tầng nào hỏng sẵn với hồ sơ nguyên vẹn thì không được tính là đã bắt được chỗ sửa.
     san = {t: v["trang_thai"] for t, v in kq[0]["tang"].items()}
     hang = []
@@ -386,4 +408,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    for x in (sys.stdout, sys.stderr):  # python -I bỏ qua PYTHONIOENCODING; Windows mặc định không có chữ Việt
+        x.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

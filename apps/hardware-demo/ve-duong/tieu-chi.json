@@ -1,6 +1,7 @@
 {
   "schema": "hardware-studio.tieu-chi-ve-duong",
-  "version": 1,
+  "version": 2,
+  "phien_ban": "2 (vòng 10.1): phần chạy theo thời gian có đủ mọi điều kiện của đề, trước đó thiếu lệch Z, Z khi vẽ, XY khi nhấc hạ và khép từng vòng. Không ngưỡng nào đổi số. Kết luận ĐẠT của bản 1 không phải ĐẠT của bản 2: phải chấm lại.",
   "chot": "Viết và đẩy lên nhánh trước khi Lab thấy cơ cấu hay kết quả vòng 10 nào của CAD3D. Không nới theo kết quả.",
   "nguon": "đề vòng 10, mục 10B",
   "luoi_do": 0.1,
@@ -24,10 +25,15 @@
     "so_vong": 3,
     "giua_hai_xung": "giữ nguyên vị trí của xung trước",
     "goc_thoi_gian": "xung đầu của lượt trừ một nhịp",
-    "luoi_us": 1000,
+    "cach_xet": "khoảng [đầu, đầu + số vòng × chu kỳ), nửa mở; cắt ở mọi xung và mọi ranh giới đoạn, xét cả hai đầu của từng mảnh. RMS là tích phân theo thời gian chia cho đúng độ dài khoảng đó, không phải trung bình của lưới mẫu",
+    "nguong_dung": "mức chặt hơn giữa bảng này và ngưỡng đề tự khai",
     "xy_max_mm": 0.10,
     "xy_rms_mm": 0.05,
+    "z_theo_lich_mm": 0.10,
+    "z_ve_mm": 0.05,
     "z_chuyen_it_nhat_mm": 2.0,
+    "xy_khi_nhac_ha_mm": 0.05,
+    "khep_kin_mm": 0.01,
     "mat_buoc_xy_mm": 0.10
   }
 }

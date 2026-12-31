@@ -54,7 +54,8 @@ Từ màn Chuyển động, bấm **Chạy với trục và firmware mô phỏng
 |---|---|
 | `axis.mjs`, `web/drive.js` | Chạy trục, hỏi tư thế, và màn một con trỏ thời gian |
 | `path.mjs` | Chỗ duy nhất đọc đường mục tiêu và bằng chứng đường của CAD3D |
-| [`../machlab/truc/`](../machlab/truc) | Firmware, mô hình trục, công tắc giả lập, trace và báo cáo |
+| `sources.mjs` | Ai cho từng chỗ của đường mục tiêu: đọc từ hồ sơ và từ `cad_open`, đối với luật của hợp đồng rồi mới hiện. Chỗ không ai nói thì là "chưa rõ" |
+| [`../machlab/truc/`](../machlab/truc) | Firmware, mô hình trục, công tắc giả lập, trace, [bảng điều kiện theo thời gian](../../docs/truc-mo-phong.md#bảng-điều-kiện-theo-thời-gian) và báo cáo |
 | `test/truc.test.mjs` | Ứng dụng với máy chủ CAD **giả**: mâu thuẫn, số cũ, thiếu góc |
 | `e2e/truc.mjs` | Gói đã dựng, CAD3D thật, một client qua MCP rồi người dùng trên trang. X = 12·cos θ, tính tay |
 | [`ve-duong/`](ve-duong/README.md) | Bộ chấm đường độc lập, và bộ tái lập đường chỉ từ STEP, khớp và góc |

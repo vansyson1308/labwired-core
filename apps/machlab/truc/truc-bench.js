@@ -19,7 +19,8 @@ export const SETUP_CYCLES = 80;
 export const PULSE_CYCLES = 78; // _delay_us(5) là 80 chu kỳ, trừ hai chu kỳ của chính lệnh ghi cổng
 /** Lô bước đủ nhỏ để công tắc kịp đổi trước nhịp kế, kể cả ở tốc độ nhanh nhất (3200 chu kỳ). */
 const BATCH = 800;
-const REPLY_BUDGET = 4 * HZ;
+/** Chờ một câu trả lời lâu hơn cả chương trình dài nhất được nhận (LIMITS.simulatedSeconds). Ngắn hơn thì một lượt quay chậm bị báo là firmware câm. */
+export const REPLY_BUDGET = 10 * HZ;
 
 export const mod360 = (deg) => ((deg % 360) + 360) % 360;
 
