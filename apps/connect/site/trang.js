@@ -3,6 +3,7 @@
 import { RELEASE, KIND } from './ban.js';
 import { TEXT } from './chu.js';
 import { clientName, openLink, prompt } from './loi-nhac.js';
+import { start } from './trinh-dien.js';
 
 const lang = document.documentElement.lang === 'en' ? 'en' : 'vi';
 const t = TEXT[lang];
@@ -103,6 +104,7 @@ const bodies = {
 function draw() {
   const { client, task } = at;
   for (const b of document.querySelectorAll('[data-client]')) b.setAttribute('aria-expanded', String(Boolean(client) && (b.dataset.client === client || (b.dataset.client === 'claude' && ['claude-code', 'claude-chat'].includes(client)))));
+  if (hostOf(client) && hostOf(client) !== shown) host(hostOf(client));
   const panel = $('panel');
   panel.hidden = !client;
   if (!client) return panel.replaceChildren();
@@ -115,16 +117,35 @@ function draw() {
   return panel.replaceChildren(h('h2', { textContent: clientName(client, lang) }), pick(t.tasksAria, t.tasks, task, (k) => go(client, k), 'task'), ...bodies[task]().filter(Boolean));
 }
 
-function lamp(button) {
-  const on = button.classList.contains('on');
-  $('lamp-on').hidden = !on;
-  $('lamp-off').hidden = on;
-  for (const b of $('levels').children) b.setAttribute('aria-pressed', String(b === button));
+/** Mỗi trợ lý là một đường riêng; chỉ hiện nút làm được thật. */
+const HOSTS = { chat: 'claude-chat', code: 'claude-code', codex: 'codex', antigravity: null };
+const hostOf = (client) => ({ 'claude-chat': 'chat', 'claude-code': 'code', 'claude-cli': 'code', codex: 'codex', 'codex-cli': 'codex' })[client];
+export const samplePrompt = (host, x = t) => `${x.hosts.start[host]}\n\n${x.hosts.prompt}\n\n${x.hosts.guard}`;
+let shown = 'chat';
+function host(id) {
+  shown = id;
+  const x = t.hosts.list[id];
+  const w = t.hosts;
+  for (const b of document.querySelectorAll('[data-host]')) b.setAttribute('aria-pressed', String(b.dataset.host === id));
+  const client = HOSTS[id];
+  const field = h('textarea', { id: 'cau-thu', readOnly: true, value: samplePrompt(id), rows: 11, spellcheck: false });
+  const get = exe ? RELEASE.setup : RELEASE.installer;
+  const row = (state, name, text) => h('li', { data: { state } }, h('b', { textContent: name }), h('span', { textContent: text }));
+  $('host').replaceChildren(h('div', { className: 'work' },
+    h('div', {}, h('h3', { textContent: x.name }),
+      h('ul', { className: 'checks wide' }, row('way', w.way, x.way), row('done', w.tried, x.tried), row('none', w.untried, x.untried), row('need', w.need, x.need), row('gone', w.remove, x.remove)),
+      x.stepsList && h('div', {}, h('h4', { textContent: w.steps }), steps(x.stepsList)),
+      h('div', { className: 'row' },
+        client && h('button', { type: 'button', className: 'primary', data: { client }, 'aria-expanded': String(at.client === client), 'aria-controls': 'panel', textContent: w.steps, onclick: () => go(client) }),
+        get.url && KIND !== 'fixture' ? h('a', { className: 'button', href: get.url, rel: 'noreferrer', textContent: w.get }) : h('button', { type: 'button', disabled: true, 'aria-describedby': 'chua-tai', textContent: w.get })),
+      !(get.url && KIND !== 'fixture') && h('p', { className: 'hint', id: 'chua-tai', textContent: w.noGet }),
+      h('p', { className: 'hint', textContent: w.confirm })),
+    h('div', {}, h('label', { htmlFor: 'cau-thu', textContent: w.ask }), h('p', { className: 'hint', textContent: w.askHint }), field, h('div', { className: 'row' }, h('button', { type: 'button', data: { copy: 'cau-thu' }, textContent: w.copy, onclick: () => copy(field) })))));
 }
 
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 for (const b of document.querySelectorAll('[data-client]')) b.onclick = () => go(b.dataset.client);
-for (const b of $('levels').children) b.onclick = () => lamp(b);
+for (const b of document.querySelectorAll('[data-host]')) b.onclick = () => host(b.dataset.host);
 $('lang').addEventListener('click', (e) => { e.currentTarget.hash = location.hash; });
 window.addEventListener('hashchange', () => {
   const before = at.client;
@@ -132,5 +153,17 @@ window.addEventListener('hashchange', () => {
   draw();
   if (at.client && at.client !== before) { $('panel').scrollIntoView({ block: 'start' }); $('panel').focus({ preventScroll: true }); }
 });
+// Không mở được ứng dụng thì trình duyệt không báo gì. Sau vài giây mà trang vẫn đang ở trước mặt thì nhắc đường sao chép.
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('a[data-open]')) return;
+  let left = false;
+  const gone = () => { left = true; };
+  window.addEventListener('blur', gone, { once: true });
+  setTimeout(() => { window.removeEventListener('blur', gone); if (!left && !document.hidden) say(t.hosts.openFailed); }, 2500);
+});
 read();
+host('chat');
 draw();
+const demo = await import('./mau.js').then((m) => m.DEMO, () => null);
+await start({ demo, t: t.demo, lang, h });
+document.documentElement.dataset.ready = '1';

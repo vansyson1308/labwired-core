@@ -25,13 +25,14 @@ const sums = () => writeFileSync(join(vao, 'SHA256SUMS.txt'), readdirSync(vao).f
 sums();
 
 /** Một buổi: mỗi câu hỏi khớp mẫu nào thì trả lời theo mẫu đó, theo đúng thứ tự. */
-async function sitting(script) {
+let words = '';
+async function sitting(script, keep = 'c') {
   const child = spawn(process.execPath, [join(HERE, '../qa/buoi-thu.mjs'), '--vao', vao, '--ra', ra], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   let text = '';
   let seen = 0;
-  const steps = [...script];
+  const steps = [...script, [/Lưu thành một tệp ZIP/, keep]];
   let chain = Promise.resolve();
-  const look = () => { chain = chain.then(async () => { while (steps.length && steps[0][0].test(text.slice(seen))) { const [, act] = steps.shift(); seen = text.length; const answer = typeof act === 'function' ? await act() : act; child.stdin.write(`${answer}\n`); } }); };
+  const look = () => { chain = chain.then(async () => { while (steps.length && steps[0][0].test(text.slice(seen))) { const [, act] = steps.shift(); seen = text.length; words = text; const answer = typeof act === 'function' ? await act() : act; child.stdin.write(`${answer}\n`); } }); };
   for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (t) => { text += t; look(); });
   const code = await new Promise((done) => { child.on('close', done); });
   await chain;
@@ -61,7 +62,7 @@ async function assistant() {
   const [cad, lab] = [await talk('cad'), await talk('lab')];
   const { presets } = await lab.call('lab_list_presets');
   const file = await lab.call('lab_export_trace', { preset: presets.find((x) => x.onBelow === 40 && x.offAtOrAbove === 60).id, samples: [80, 51, 20, 51, 80] });
-  const dock = await cad.call('cad_create_lightdock', { name: 'Thử 10 phút' });
+  const dock = await cad.call('cad_create_lightdock', { name: /LightDock tên "([^"]+)"/.exec(words)[1] });
   const { trace } = await cad.call('cad_import_light_trace', { json: file.text, sha256: file.sha256 });
   for (const sample of [2, 4]) await cad.call('cad_light_frame', { project: dock.project, trace, sample, stateOnly: true });
   await cad.close(); await lab.close();
@@ -70,8 +71,8 @@ async function assistant() {
 const again = async () => { await quit(await running(base)); await openApp(state().current.root, base); return ''; };
 const YES = [/Cài vào tài khoản/, 'c'];
 const lesson = (answers = {}, act = assistant, back = again) => [
-  [/Số mấy\?/, '3'], [/Đã nối và mở phiên mới/, 'c'], [/trả lời xong cả bốn ý/, act],
-  ...['gọi được công cụ', 'chỉ tạo bản nháp', 'hai ảnh cùng số 51', 'Với vỏ 70 mm', 'không tự duyệt'].map((q) => [new RegExp(q), answers[q] ?? 'd']),
+  [/Số mấy\?/, '2'], [/Đã nối và mở phiên mới/, 'c'], [/trả lời xong cả bốn ý/, act],
+  ...['gọi được công cụ', 'chỉ tạo bản nháp', 'đúng bản nháp mang tên', 'hai ảnh cùng số 51', 'Với vỏ 70 mm', 'không tự duyệt'].map((q) => [new RegExp(q), answers[q] ?? 'd']),
   [/bấm Tắt, rồi mở lại/, back], [/Tên và phiên bản/, 'Codex 1.2, an.nguyen@thu.example'], [/ứng dụng thật/, 'c'],
 ];
 
@@ -85,9 +86,15 @@ try {
   assert.equal(r.code, 3);
   assert.match(r.text, /không cài đè/);
   assert.deepEqual([readFileSync(theirs, 'utf8'), existsSync(join(base, 'ca-nhan.json')), JSON.parse(newest(had).get('buoi-thu.json')).result.status], ['của tôi', false, 'NOT_RUN']);
-  rmSync(join(base, 'workspaces'), { recursive: true });
-  step('Đã có kho từ trước: dừng, không cài đè');
+  // Xem xong mà không muốn giữ thì không có tệp nào ra Desktop.
+  had = zips();
+  r = await sitting([], 'k');
+  assert.deepEqual([r.code, zips()], [3, had]);
+  assert.match(r.text, /Bản xem trước của báo cáo[\s\S]*Không lưu gì/);
+  assert.match(r.text, /Xem máy trước khi thử[\s\S]*Bộ cài: [\s\S]*Kho thử còn trống: đã có kho/);
+  step('Đã có kho từ trước: dừng, không cài đè; không đồng ý thì không lưu báo cáo');
 
+  rmSync(join(base, 'workspaces'), { recursive: true });
   // Tráo tiện ích và sửa cả danh sách mã cho khớp: bảng thành phần vẫn bắt được.
   const kept = readFileSync(gx);
   const bad = Buffer.from(kept); bad[bad.length - 30] ^= 1;
@@ -121,6 +128,8 @@ try {
   assert.deepEqual(said.prepare, { build: 31.5, check: 12 });
   for (const [name, text] of log) for (const word of [env.HOME, basename(env.HOME), 'an.nguyen@thu.example', 'sk-', 'khoa-gia']) assert.ok(!text.includes(word), `${name} còn ${word}`);
   assert.ok([...log.keys()].every((f) => /^(buoi-thu\.json|BUOI-THU\.md|nhat-ky-cai\/[^/]+\.txt)$/.test(f)), [...log.keys()].join());
+  assert.match(said.draftName, /^Thử 10 phút [A-Z2-9]{4}$/);
+  assert.deepEqual([said.gateId, said.preflight.fit, said.snapshots.after.projects.filter((x) => x.name === said.draftName).length], ['a-codex-that', false, 1]);
   step('Trọn một buổi tự động: máy so đạt đủ, kết quả vẫn là NOT_RUN, nhật ký sạch', `${log.size} tệp`);
 
   // Trợ lý kể xong mà kho không có gì mới, và không ai mở lại Studio: hai ý đó phải hỏng.

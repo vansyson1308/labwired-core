@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { compare, judge, report, PROMPT, STEPS } from '../qa/buoi-thu.mjs';
+import { HOSTS, PROMPT, STEPS, compare, judge, promptFor, report, seeMachine } from '../qa/buoi-thu.mjs';
 import { mask } from '../qa/bat-dau.mjs';
 
 const ELF = 'e'.repeat(64);
@@ -56,9 +56,40 @@ test('Thu-Windows.cmd: chỉ chữ ASCII, mọi nhãn có thật, không nâng q
   const text = readFileSync(new URL('../qa/Thu-Windows.cmd', import.meta.url), 'utf8');
   assert.doesNotMatch(text, /[^\x00-\x7f]/);
   const labels = new Set([...text.matchAll(/^:(\w+)/gm)].map((m) => m[1]));
-  for (const [, l] of text.matchAll(/\b(?:goto|call) :?(\w+)/g)) assert.ok(labels.has(l), l);
+  for (const [, l] of text.matchAll(/\b(?:goto :?|call :)(\w+)/g)) assert.ok(labels.has(l), l);
   const code = text.split('\n').filter((l) => !/^\s*(rem|echo)\b/.test(l)).join('\n');
   assert.doesNotMatch(code, /setx|reg(\.exe)? add|runas|powershell|bypass|Unblock|Set-MpPreference/i);
   // Mọi thứ tải về đều được so mã trước khi mở.
   assert.ok(code.indexOf('curl.exe') < code.indexOf('SAI MA SHA-256 cua Node') && code.indexOf('SAI MA SHA-256 cua Node') < code.indexOf('node.zip" -C'));
+});
+
+test('buổi mang tên riêng: bản nháp tên khác, hoặc hai bản cùng tên, đều không được nhận', () => {
+  const x = good();
+  for (const at of [x.after, x.again]) at.projects[1].name = 'Thử 10 phút AB12';
+  assert.deepEqual(failed({ ...x, name: 'Thử 10 phút AB12' }), []);
+  assert.ok(failed({ ...x, name: 'Thử 10 phút ZZ99' }).includes('nhap-moi'));
+  const twice = structuredClone(x); twice.after.projects.push({ ...twice.after.projects[1], project: 'd-2' });
+  assert.deepEqual(failed({ ...twice, name: 'Thử 10 phút AB12' }), ['nhap-moi']);
+  assert.ok(promptFor('Thử 10 phút AB12').includes('tên "Thử 10 phút AB12"'));
+});
+
+test('năm ca chưa chạy của tổng kiểm mỗi ca đúng một trợ lý; trợ lý khác không được tính thay', () => {
+  const run = readFileSync(new URL('./nghiem-thu.mjs', import.meta.url), 'utf8');
+  const open = JSON.parse(/for \(const id of (\['codex-that'[^\]]+\])/.exec(run)[1].replaceAll("'", '"')).map((x) => `a-${x}`).sort();
+  assert.deepEqual(HOSTS.map((h) => h[3]).filter(Boolean).sort(), open);
+  assert.deepEqual(HOSTS.filter((h) => !h[3]).map(([k]) => k), ['cowork', 'antigravity', 'codex-plugin']);
+});
+
+test('xem máy: chỉ Windows 11 cho máy cá nhân và không nâng quyền mới được tính', () => {
+  const say = (type, groups) => (name) => (name === 'reg.exe' ? `    InstallationType    REG_SZ    ${type}\r\n` : groups);
+  const normal = '"BUILTIN\\Users","Alias","S-1-5-32-545"\r\n"Mandatory Label\\Medium","Label","S-1-16-8192"';
+  const at = (type, groups, build = '10.0.26200') => seeMachine({}, 'win32', say(type, groups), build);
+  assert.deepEqual([at('Client', normal).fit, at('Client', normal).administratorAccount], [true, false]);
+  assert.match(at('Server', normal).why[0], /không phải Windows 11/);
+  assert.equal(at('Client', normal, '10.0.19045').fit, false);
+  assert.match(at('Client', `${normal}\r\n"x","Label","S-1-16-12288"`).why[0], /quyền quản trị/);
+  assert.equal(at('Client', '').fit, false);
+  assert.equal(seeMachine({}, 'linux').fit, false);
+  assert.equal(said({ machine: at('Server', normal) }), 'NOT_RUN');
+  assert.equal(said({ machine: at('Client', normal) }), 'CLIENT_VERIFIED');
 });

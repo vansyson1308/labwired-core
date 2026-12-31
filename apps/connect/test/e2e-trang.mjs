@@ -25,6 +25,7 @@ report.browser = browser.version();
 const open = async (path = '', { kind = 'preview', viewport = { width: 1280, height: 860 }, ...options } = {}) => {
   const context = await browser.newContext({ viewport, ...options });
   const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
   page.asked = []; page.errors = [];
   page.on('request', (r) => page.asked.push(r.url()));
   page.on('pageerror', (e) => page.errors.push(e.message));
@@ -32,6 +33,7 @@ const open = async (path = '', { kind = 'preview', viewport = { width: 1280, hei
   // Ghi lại mọi lần mở giao thức, và không cho nó ra khỏi trình duyệt thử.
   await page.addInitScript(() => { window.opened = []; document.addEventListener('click', (e) => { const a = e.target.closest?.('a[href^="codex:"],a[href^="claude:"]'); if (a) { window.opened.push(a.href); e.preventDefault(); } }, true); });
   await page.goto(sites[kind].url + path);
+  if (options.javaScriptEnabled !== false) await page.waitForFunction(() => document.documentElement.dataset.ready);
   return page;
 };
 const text = (page) => page.locator('body').innerText();
@@ -84,16 +86,17 @@ try {
 
   // Bấm như người dùng, đo số lần bấm.
   page = await open('', { permissions: ['clipboard-read', 'clipboard-write'] });
-  await page.getByRole('button', { name: /^Dùng với Codex/ }).click();
+  await page.locator('[data-host=codex]').click();
+  await page.locator('#host').getByRole('button', { name: 'Xem từng bước nối' }).click();
   await page.getByText('Chưa có gói công khai để tải').waitFor();
   assert.equal(await page.locator('#panel a[href*=".zip"], #panel textarea').count(), 0);
   await page.screenshot({ path: join(out, 'codex.png'), fullPage: true });
   await page.getByRole('button', { name: 'Nâng cao: dựng từ mã nguồn' }).click();
   await page.getByRole('link', { name: 'Mở trong Codex' }).click();
   assert.deepEqual(await page.evaluate(() => window.opened), [openLink('codex', prompt('source', { client: 'codex', release }))]);
-  report.measured.codexFromSource = { clicksOnPage: 3, pastes: 0 };
-  await page.getByRole('button', { name: /^Dùng với Claude Desktop/ }).click();
-  await page.getByRole('button', { name: /^Tab Code/ }).click();
+  report.measured.codexFromSource = { clicksOnPage: 4, pastes: 0 };
+  await page.locator('[data-host=code]').click();
+  await page.locator('#host').getByRole('button', { name: 'Xem từng bước nối' }).click();
   await page.getByRole('button', { name: 'Nâng cao: dựng từ mã nguồn' }).click();
   await page.getByRole('button', { name: 'Sao chép hướng dẫn cài' }).click();
   await page.getByText('Đã sao chép.').waitFor();
@@ -101,7 +104,8 @@ try {
   report.measured.claudeCodeFromSource = { clicksOnPage: 4, pastes: 1 };
   await page.screenshot({ path: join(out, 'claude-code.png'), fullPage: true });
   await page.goBack();
-  await page.getByRole('button', { name: /^Tab Chat/ }).click();
+  await page.locator('[data-host=chat]').click();
+  await page.locator('#host').getByRole('button', { name: 'Xem từng bước nối' }).click();
   await page.getByText('Hoặc nối bằng tiện ích').click();
   await page.getByText('Chưa có liên kết tải').waitFor();
   assert.equal(await page.locator('#panel a[href*=".zip"], #panel a[href*=".mcpb"]').count(), 0);
@@ -117,7 +121,7 @@ try {
 
   // Chỉ dùng bàn phím.
   page = await open();
-  for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement.dataset.client === 'codex-cli')); i += 1) await page.keyboard.press('Tab');
+  for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement.dataset.client === 'codex-cli')); i += 1) await page.keyboard.press('Tab');
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none');
   await page.keyboard.press('Enter');
   await page.locator('#panel ol').first().waitFor();
@@ -141,7 +145,7 @@ try {
     return Math.round(worst * 100) / 100;
   };
   report.measured.worstContrast = 99;
-  for (const width of [320, 390, 768, 1280]) {
+  for (const width of [320, 360, 768, 1440]) {
     for (const path of ['', '#codex/new', 'en/#claude-chat/new', '#manual', 'en/#codex-cli/check']) {
       page = await open(path, { viewport: { width, height: 800 } });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width} ${path} tràn ngang`);
@@ -155,11 +159,11 @@ try {
   step(`Không tràn ngang từ 320 điểm, tương phản thấp nhất ${report.measured.worstContrast}`);
 
   // Đèn trên trang phát lại đúng kết quả đã ghi.
-  const light = JSON.parse(readFileSync(new URL('../site/anh/lightdock.json', import.meta.url), 'utf8'));
+  const { frames } = JSON.parse(readFileSync(new URL('../site/mau/lightdock.json', import.meta.url), 'utf8'));
   page = await open();
-  for (const [i, on] of light.outputs.entries()) {
-    await page.locator('#levels button').nth(i).click();
-    assert.deepEqual([await page.locator('#lamp-on').isVisible(), await page.locator('#lamp-off').isVisible()], [Boolean(on), !on]);
+  for (const f of frames) {
+    await page.locator(`#levels [data-sample="${f.sample}"]`).click();
+    assert.deepEqual([await page.locator('#frame-label').getAttribute('data-lamp'), await page.locator('#frame-label').innerText()], [String(f.lamp), `Mẫu ${f.sample}/5, mức sáng ${f.level}, đèn ${f.lamp ? 'SÁNG' : 'TẮT'}`]);
   }
   // Đổi ngôn ngữ giữ đúng chỗ; tắt JavaScript vẫn có lối đi.
   await page.goto(`${sites.preview.url}#claude-cli/check`);

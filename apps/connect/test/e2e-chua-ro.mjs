@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+// Mất câu trả lời của một lệnh ghi ngay trong trang Studio, và hai bản nháp trùng tên.
+//
+//   node e2e-chua-ro.mjs GÓI_ĐÃ_GIẢI_NÉN TIỆN_ÍCH_ĐÃ_GIẢI_NÉN THƯ_MỤC_RA
+//
+// Cắt câu trả lời ở hai phía: lệnh đã tới ứng dụng và đã ghi, hoặc chưa từng tới. Trang không biết được là phía nào, nên phải nói
+// đúng một câu, không tự gửi lại, không xóa gì, và chỉ chỗ để người dùng tự xem.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
+import { launch } from './trinh-duyet.mjs';
+import { Session } from '../../machlab/mcp/integration/session.mjs';
+import { profile, windows } from '../../hardware-demo/e2e/profile.mjs';
+
+const [gift, extension, out] = process.argv.slice(2).map((p) => resolve(p));
+const p = profile({ out, bin: join(out, 'khong-co-lenh'), client: 'codex' });
+const { env, step, lock } = p;
+const [node, cai] = [join(gift, 'ung-dung/app/node', windows ? 'node.exe' : 'node'), join(gift, 'bo-cai/apps/connect/installer/cai.mjs')];
+const setup = (...args) => { const r = spawnSync(node, [cai, ...args], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout); };
+const url = () => `http://127.0.0.1:${lock().port}`;
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+/** Ảnh PNG trắng, chỉ để có một bản vẽ. */
+function picture(width, height, tone) {
+  const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]); const n = Buffer.alloc(4); n.writeUInt32BE(data.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(body)); return Buffer.concat([n, body, c]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head.set([8, 0, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height, tone))), chunk('IEND', Buffer.alloc(0))]);
+}
+const FIGURES = { 'plate.width': 100, 'plate.height': 70, 'plate.thickness': 4, 'a.diameter': 5, 'a.pitchX': 80, 'a.pitchY': 50, 'a.centerX': 0, 'a.centerY': 0, 'b.diameter': 3, 'b.pitchX': 30, 'b.pitchY': 20, 'b.centerX': 2, 'b.centerY': 1 };
+
+let browser;
+let session;
+try {
+  setup('install');
+  const entry = JSON.parse(readFileSync(join(extension, 'manifest.json'))).server.mcp_config.args[0].replace('${__dirname}', extension);
+  Object.assign(process.env, { HOME: env.HOME, USERPROFILE: env.USERPROFILE, LOCALAPPDATA: env.LOCALAPPDATA, APPDATA: env.APPDATA });
+  delete process.env.XDG_DATA_HOME;
+  session = new Session('trung-ten', { command: process.execPath, args: [entry], cwd: out }, { log: join(out, 'mcp.txt'), timeoutMs: 60000, name: 'trung-ten' });
+  await session.open();
+  const all = async () => (await session.call('cad_list_projects')).projects;
+  const named = async (name) => (await all()).filter((x) => x.name === name);
+
+  // 1. Hai bản nháp trùng tên: hai ID, hai dòng, không bản nào đè bản nào.
+  const TWIN = 'Trùng tên';
+  const one = await session.call('cad_create_plate', { name: TWIN, set: FIGURES });
+  const two = await session.call('cad_create_plate', { name: TWIN, set: { ...FIGURES, 'plate.width': 110 } });
+  assert.notEqual(one.project, two.project);
+  setup('start');
+  browser = await launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.setDefaultTimeout(15000);
+  await page.goto(`${url()}/#/du-an`);
+  for (const x of [one, two]) {
+    const row = page.locator(`#project-list tr[data-project="${x.project}"]`);
+    await row.waitFor();
+    assert.deepEqual([await row.locator('a').first().textContent(), await row.locator('code').first().textContent()], [TWIN, x.project]);
+  }
+  await page.screenshot({ path: join(out, 'trung-ten.png') });
+  step('Hai bản nháp cùng tên: hai ID khác nhau, cả hai đều hiện, kèm ID', { ids: [one.project, two.project] });
+
+  // 2 và 3. Cắt câu trả lời của lệnh tạo, sau khi ứng dụng đã ghi, rồi trước khi lệnh tới ứng dụng.
+  const posts = [];
+  page.on('request', (r) => { if (r.method() === 'POST') posts.push(new URL(r.url()).pathname); });
+  const says = async () => {
+    await page.locator('#wrong[data-unsure]').waitFor();
+    const text = await page.locator('#wrong').textContent();
+    assert.match(text, /^Chưa xác định đã lưu hay chưa/);
+    assert.doesNotMatch(text, /không thay đổi|đã hủy|chưa lưu gì/i);
+    return text;
+  };
+  const create = async (name, tone, lose) => {
+    await page.goto(`${url()}/#/ban-ve`);
+    await page.setInputFiles('#picture', { name: `${name}.png`, mimeType: 'image/png', buffer: picture(64, 48, tone) });
+    await page.locator('#drawing-head .sheet').waitFor();
+    if (!(await page.locator('#way-hand').evaluate((d) => d.open))) await page.click('#way-hand summary');
+    for (const [k, v] of Object.entries(FIGURES)) await page.fill(`#manual [name="${k}"]`, String(v));
+    const title = await page.inputValue('#manual [name="name"]');
+    posts.length = 0;
+    await page.route('**/api/create', lose);
+    await page.click('#manual button');
+    await says();
+    await page.unroute('**/api/create');
+    return title;
+  };
+  const before = (await all()).map((x) => x.project);
+  const kept = await create('da-ghi', 255, async (route) => { await route.fetch(); await route.abort('connectionreset'); });
+  await page.screenshot({ path: join(out, 'chua-ro.png') });
+  await pause(4000);
+  assert.deepEqual(posts.filter((x) => x === '/api/create'), ['/api/create']);
+  const [made, ...more] = await named(kept);
+  assert.ok(made && !more.length, 'Phải có đúng một bản');
+  await page.click('#see-projects');
+  await page.locator(`#project-list tr[data-project="${made.project}"]`).waitFor();
+  assert.deepEqual((await all()).map((x) => x.project).filter((x) => x !== made.project).sort(), before.sort());
+  step('Đã ghi nhưng mất câu trả lời: nói chưa xác định, không gửi lại, bấm Xem dự án thấy đúng một bản', { project: made.project });
+
+  const lost = await create('chua-toi', 200, (route) => route.abort('connectionreset'));
+  await pause(4000);
+  assert.deepEqual(posts.filter((x) => x === '/api/create'), ['/api/create']);
+  assert.deepEqual(await named(lost), []);
+  await page.click('#see-projects');
+  await page.locator(`#project-list tr[data-project="${made.project}"]`).waitFor();
+  assert.equal(await page.locator('#project-list tr', { hasText: lost }).count(), 0);
+  step('Lệnh chưa từng tới ứng dụng: vẫn đúng một câu đó, không gửi lại, danh sách cho thấy chưa có bản nào');
+
+  // 4. Lưu mốc rồi mất câu trả lời.
+  await page.goto(`${url()}/#/du-an/${made.project}`);
+  await page.locator('#save-revision').waitFor();
+  posts.length = 0;
+  await page.route('**/api/revision', async (route) => { await route.fetch(); await route.abort('connectionreset'); });
+  await page.click('#save-revision');
+  await says();
+  await page.unroute('**/api/revision');
+  await pause(4000);
+  assert.deepEqual(posts.filter((x) => x === '/api/revision'), ['/api/revision']);
+  const { workshop } = await (await fetch(`${url()}/api/state`)).json();
+  assert.equal(workshop.projects.find((x) => x.id === made.project).revisions.length, 1);
+  step('Lưu mốc rồi mất câu trả lời: chưa xác định, đúng một mốc, không gửi lại');
+
+  // 5. Lệnh chỉ đọc hỏng thì không được nói như trên: không có gì để mà chưa rõ.
+  await page.goto(`${url()}/#/du-an`);
+  await page.route('**/api/refresh', (route) => route.abort('connectionreset'));
+  await page.click('#project-list button:has-text("Đọc lại kho")');
+  await page.locator('#wrong', { hasText: 'Không nhận được câu trả lời của ứng dụng.' }).waitFor();
+  assert.equal(await page.locator('#wrong[data-unsure]').count(), 0);
+  step('Lệnh chỉ đọc hỏng: báo lỗi thường, không nói chưa rõ đã lưu');
+  p.finish();
+} catch (error) { p.finish(error); } finally { await browser?.close(); await session?.close().catch(() => {}); }
+if (process.exitCode) process.exit();
