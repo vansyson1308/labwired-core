@@ -22,7 +22,7 @@ Số đo Windows của 04 là của các tệp 04, không chuyển sang 05.
 |---|---|---|
 | `Thu-Windows.cmd` trên Windows 11, gồm dựng, tự kiểm và buổi thử | NOT_RUN | Máy của chủ dự án |
 | Tệp `.exe`: cài, nâng cấp, gỡ, so bản đã cài | NOT_RUN | Windows |
-| `connect-05.yml` | NOT_RUN | Quyền push và chạy workflow |
+| `connect-05.yml` | NOT_RUN | Quyền push 05, quyền chạy workflow, và commit CAD `434e8225…` đã ở GitHub |
 | Đóng và cài MSIX | NOT_RUN | Windows SDK |
 | Hai tài khoản Windows trên một máy | NOT_RUN | Máy của chủ dự án |
 | Claude Chat, Cowork, Antigravity, plugin Codex, mỗi thứ một phiên | NOT_RUN | Chủ dự án đăng nhập |
@@ -34,7 +34,7 @@ Số đo Windows của 04 là của các tệp 04, không chuyển sang 05.
 
 1. Chủ dự án chạy `Thu-Windows.cmd`, gửi lại ZIP nhật ký nếu muốn.
 2. Chủ dự án làm các việc trong `OWNER-REVIEW.vi.md` của gói riêng.
-3. Khi có quyền push 05: chạy `connect-05.yml` với bốn mã đã được agent CAD duyệt.
+3. Khi có quyền push 05, và agent CAD đã đưa `434e8225…` lên GitHub: chạy `connect-05.yml` với bốn mã đã được agent CAD duyệt.
 4. Chọn cách ký theo [KENH-GO-NOGO](KENH-GO-NOGO.md). Có chứng thư thì chạy `ban-phat-hanh.mjs`, đo lại mọi thứ trên tệp đã ký.
 5. MSIX: tách thư mục dữ liệu khỏi thư mục chương trình, đặt kho ở nơi không mất khi gỡ.
 

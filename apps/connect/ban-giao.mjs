@@ -48,7 +48,7 @@ rmSync(join(out, 'Kiem-thu-Connect.zip'));
 const kit = join(out, 'Kiem-thu-Connect');
 writeFileSync(join(kit, 'commit.txt'), `${git('rev-parse', 'HEAD')}\r\n`);
 execFileSync('git', ['-C', HERE, 'bundle', 'create', join(kit, 'nguon.bundle'), `${BASE}..${BRANCH}`], { stdio: 'ignore' });
-if (v['cad-bundle']) copyFileSync(resolve(v['cad-bundle']), join(kit, 'cad.bundle'));
+if (v['cad-bundle']) for (const at of [join(kit, 'cad.bundle'), join(out, 'cad-runtime.bundle')]) copyFileSync(resolve(v['cad-bundle']), at);
 if (v.b) copyFileSync(resolve(v.b), join(kit, 'dau-vao/connect-handoff-v2.zip'));
 await zipFolder(kit, `${kit}.zip`, { under: 'Kiem-thu-Connect' });
 rmSync(kit, { recursive: true, force: true });

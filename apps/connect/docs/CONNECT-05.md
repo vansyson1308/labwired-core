@@ -39,7 +39,7 @@ Cùng nguồn, **không cùng tệp**. Vì vậy không ai được nói "tệp 
 | Mã ca | Bây giờ | Vì sao |
 |---|---|---|
 | `chu-ky` | **BLOCKED** | Chưa có chứng thư. Chỉ hết khi một chữ ký thật được kiểm trên đúng tệp đã ký |
-| `b-hop-dong`, `b-ma-bam` | **BLOCKED**, bằng chứng lịch sử | Hợp đồng v2 của agent CAD ghi mã của bản dựng ở máy bên đó. Không có ZIP v2 thì không có gì để so; không ghi mã giả |
+| `b-hop-dong` | **BLOCKED**, bằng chứng lịch sử | Hợp đồng v2 của agent CAD ghi mã của bản dựng ở máy bên đó. ZIP v2 gốc vẫn còn và đúng mã, nên `b-ma-bam` đạt; nhưng bản dựng mà hợp đồng nói tới thì không có, nên không kết luận được. Không ghi mã giả |
 | `b-tien-ich-a01-a10` | **BLOCKED**, chờ duyệt thay cổng | Bộ v2 so từng byte với máy chủ gốc. Từ 04, câu trả lời cho trợ lý cố ý che đường dẫn, nên phép so đó không áp vào được |
 
 ## Bảng thay cổng kiểm

@@ -30,17 +30,20 @@ Bộ này không kèm gói Windows dựng sẵn, vì gói chưa ký không đư�
 | `submissions/` | Hồ sơ kênh, bản không có thông tin riêng |
 | `trang-xem-thu`, `trang-du-lieu-mau`, `loi-nhac` | Trang tải và lời nhắc đã sinh |
 | `connect-05.bundle` | Mã nguồn 05 |
+| `cad-runtime.bundle` | Một commit CAD3D `434e8225…`, bản sửa hủy lệnh, chưa có trên GitHub |
 | `SHA256SUMS`, `BAN-GIAO.json`, `release.json` | Mã băm và mô tả |
 
 ## Dựng lại từ nguồn
 
-Trong một clone của [labwired-core](https://github.com/vansyson1308/labwired-core):
+Runtime CAD lấy từ bundle, vì commit đó chưa có trên GitHub. Trong một clone của [labwired-core](https://github.com/vansyson1308/labwired-core), với hai tệp bundle đặt ở gốc clone:
 
 ```
 git fetch connect-05.bundle feature/connect-05-owner-rc
 git worktree add --detach ../connect-05 FETCH_HEAD
+git clone --no-checkout https://github.com/vansyson1308/cad3d ../cad3d-05
+git -C ../cad3d-05 fetch "$PWD/cad-runtime.bundle" '+refs/heads/*:refs/bundle/*'
 cd ../connect-05
-node apps/connect/phat-hanh/ban-qa.mjs --out RA
+node apps/connect/phat-hanh/ban-qa.mjs --out RA --cad-tu ../cad3d-05
 node apps/connect/tong-kiem/tong-kiem.mjs
 ```
 
