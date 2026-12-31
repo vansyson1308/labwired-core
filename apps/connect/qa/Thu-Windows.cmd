@@ -11,7 +11,7 @@ set "HS_VIEC=mo bo kiem"
 if exist "%HS_IN%\thanh-phan.json" goto session
 
 rem ---- Chuan bi. Thoi gian phan nay tinh rieng, khong tinh vao 10 phut cua nguoi thu. ----
-if not exist "%~dp0nguon.bundle" (echo Thieu nguon.bundle canh tep nay. Giai nen lai Kiem-thu-Connect.zip. & goto stop)
+if not exist "%~dp0nguon.bundle" (echo Thieu nguon.bundle canh tep nay. Giai nen lai 2-Bo-kiem-thu.zip. & goto stop)
 set /p HS_COMMIT=<"%~dp0commit.txt"
 set "HS_W=%SystemDrive%\hs-dung\%HS_COMMIT:~0,8%"
 if exist "%HS_W%\san-sang\dau-vao\thanh-phan.json" goto ready

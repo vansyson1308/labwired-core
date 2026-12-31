@@ -4,7 +4,7 @@ Dành cho chủ dự án, hoặc người được chủ dự án mời. Bạn d
 
 ## Chuẩn bị một lần, không tính vào 10 phút
 
-1. Trên tài khoản Windows hằng ngày, giải nén `Kiem-thu-Connect.zip` rồi bấm đúp `Thu-Windows.cmd`, bấm C. Máy dựng gói từ đúng commit đã ghim và tự kiểm, thường 30 đến 60 phút. Cần Git, mạng, 8 GB trống. Không có gì được cài vào máy.
+1. Trên tài khoản Windows hằng ngày, giải nén `2-Bo-kiem-thu.zip` rồi bấm đúp `Thu-Windows.cmd`, bấm C. Máy dựng gói từ đúng commit đã ghim và tự kiểm, thường 30 đến 60 phút. Cần Git, mạng, 8 GB trống. Không có gì được cài vào máy.
 2. Tạo một tài khoản Windows **thường** chỉ để thử: Settings, Accounts, Other users.
 3. Đăng nhập tài khoản đó, cài và đăng nhập sẵn **một** trợ lý. Nên bắt đầu với Claude Desktop, tab Chat, rồi một buổi khác cho Codex.
 

@@ -1,54 +1,52 @@
-# Đọc trước: CONNECT-05
+# Đọc trước: CONNECT-06
 
-**Một lệnh:** trên máy Windows 11 x64, giải nén `Kiem-thu-Connect.zip` rồi bấm đúp **`Thu-Windows.cmd`**.
+**Anh mở tệp nào trước:** giải nén `1-Xem-demo.zip`, bấm đúp `Xem-demo.html`.
 
-Lần đầu, lệnh đó dựng gói từ đúng commit đã ghim và cho máy tự kiểm, không cài gì vào máy. Xong, nó chỉ chỗ tệp `Thu-Windows.cmd` thứ hai: bấm tệp đó ở một tài khoản Windows riêng để thử với một trợ lý thật, theo [thẻ 10 phút](docs/THE-10-PHUT.md). Cần Git và mạng; không cần quyền quản trị, Visual Studio, Node hay Rust. Windows chặn thì dừng, chép nguyên câu báo; đừng tắt bảo vệ.
+**Một bước tiếp theo:** trên máy Windows 11, giải nén `2-Bo-kiem-thu.zip` rồi bấm đúp `Thu-Windows.cmd`. Lần đầu máy tự dựng gói và tự kiểm; xong thì làm theo `THE-10-PHUT.md` với một trợ lý thật.
 
-**Tình trạng: RC_INTERNAL.** Bản nội bộ. Chưa ký, chưa nộp, chưa phát hành, chưa đẩy lên GitHub.
+**Tình trạng: RC_INTERNAL.** Chưa ký, chưa nộp, chưa phát hành. Thử kín và công khai vẫn đóng.
 
-| Cổng | Bây giờ |
+## Ba phần
+
+| Tệp | Là gì |
 |---|---|
-| Máy tự kiểm trên Linux, đúng byte gói này | [KET-QUA-05](docs/KET-QUA-05.md) |
-| Windows | **Chưa chạy với bản 05.** Lệnh Windows và quy trình CI mới chỉ được soạn |
-| Trợ lý thật đã đăng nhập | **NOT_RUN** |
-| Chữ ký số | **SIGNING_BLOCKED**, chưa có chứng thư |
-| Từng kênh | [Bảng GO/NO-GO](docs/KENH-GO-NOGO.md) |
+| `1-Xem-demo.zip` | Trang ba cảnh, tiếng Việt và tiếng Anh, mở không cần mạng. Kèm clip có phụ đề, ảnh, bản mô tả |
+| `2-Bo-kiem-thu.zip` | Bộ thử nội bộ: `Thu-Windows.cmd`, tài liệu, plugin nháp, bằng chứng, bộ đọc độc lập |
+| `3-Ho-so-rieng.zip` | Hồ sơ có tên và email của anh. **Giữ riêng, không đưa lên GitHub** |
+| `report.json` | Kết quả máy đọc được, do `cong/doc.mjs` tự đếm từ báo cáo thô |
 
-Bộ này không kèm gói Windows dựng sẵn, vì gói chưa ký không được đưa ra ngoài. Hồ sơ có tên và email nằm ở ZIP riêng, không ở đây.
+@@KET-QUA@@
 
-## Trong bộ này
+## Đọc thêm, trong `2-Bo-kiem-thu/tai-lieu/docs`
 
-| Chỗ | Là gì |
+| Tệp | Trả lời câu gì |
 |---|---|
-| `Kiem-thu-Connect.zip` | Bộ thử cho Windows, có đủ mã và các commit chưa có trên GitHub |
-| [docs/PROGRESS.md](docs/PROGRESS.md) | Tiến độ một trang, việc chưa chạy, việc làm tiếp |
-| [docs/CONNECT-05.md](docs/CONNECT-05.md) | Vòng này đổi gì, bảng thay cổng kiểm, ba điều từng chặn |
-| [docs/pr](docs/pr/README.md) | Nháp hai PR, diff 04 sang 05, đường về `main` |
-| `bang-chung/linux/goi/` | Bảng thành phần của gói đã đo: SHA nguồn, toolchain, mã băm từng tệp |
-| `bang-chung/` | Kết quả máy đọc được và nhật ký đã lọc |
-| `plugin/`, `Hardware-AI-Studio.mcpb` | Ba plugin nháp và tiện ích, đúng tệp đã đo |
-| `submissions/` | Hồ sơ kênh, bản không có thông tin riêng |
-| `trang-xem-thu`, `trang-du-lieu-mau`, `loi-nhac` | Trang tải và lời nhắc đã sinh |
-| `connect-05.bundle` | Mã nguồn 05 |
-| `cad-runtime.bundle` | Một commit CAD3D `434e8225…`, bản sửa hủy lệnh, chưa có trên GitHub |
-| `SHA256SUMS`, `BAN-GIAO.json`, `release.json` | Mã băm và mô tả |
+| `PROGRESS.md` | Còn thiếu gì, làm tiếp gì |
+| `YEU-CAU-HIEN-HANH.md` | Từng nơi nhận đòi gì, và ký tệp cài bằng cách nào khi ở Việt Nam |
+| `THAY-CONG-A01-A10.md` | Mười phép so cũ được thay bằng gì |
+| `pr/VE-MAIN.md` | Đường đưa mã về `main`. Chưa làm |
 
-## Dựng lại từ nguồn
+## Làm lại từ nguồn
 
-Cần Git, Node 22, Rust và mạng. Runtime CAD lấy từ bundle, vì commit đó chưa có trên GitHub. Trong một clone của [labwired-core](https://github.com/vansyson1308/labwired-core), với hai tệp bundle đặt ở gốc clone:
+Cần Git, Node 22, Rust và mạng. Cả hai kho đều có trên GitHub.
 
-```
-git fetch connect-05.bundle feature/connect-05-owner-rc
-git worktree add --detach ../connect-05 FETCH_HEAD
-git clone --no-checkout https://github.com/vansyson1308/cad3d ../cad3d-05
-git -C ../cad3d-05 fetch "$PWD/cad-runtime.bundle" '+refs/heads/*:refs/heads/bundle/*'
-cd ../connect-05
-node apps/connect/phat-hanh/ban-qa.mjs --out RA --cad-tu ../cad3d-05
-npm ci --ignore-scripts --prefix apps/machlab
-npm ci --ignore-scripts --prefix apps/machlab/mcp
-node apps/connect/tong-kiem/tong-kiem.mjs --goi GÓI.zip --goi-sha MÃ_GÓI --tien-ich RA/Hardware-AI-Studio.mcpb --out KẾT_QUẢ
+```bash
+git clone https://github.com/vansyson1308/labwired-core && cd labwired-core && git checkout @@COMMIT@@
 ```
 
-`GÓI.zip` là tệp `Hardware-AI-Studio-…-x64.zip` trong `RA`; `MÃ_GÓI` là SHA-256 của nó, ở mục `package` của `RA/thanh-phan.json`. Thiếu trợ lý, chữ ký hay gói của agent CAD thì tổng kiểm ghi BLOCKED và thoát mã 3; mã 1 mới là có ca hỏng.
+```bash
+npm ci --ignore-scripts --prefix apps/machlab && npm ci --ignore-scripts --prefix apps/machlab/mcp
+```
 
-`ban-qa.mjs` dựng một lần và luôn ghi UNSIGNED. ZIP mang giờ dựng nên mã của nó đổi mỗi lần; `.mcpb` và ba plugin thì phải ra đúng mã trong `SHA256SUMS`. So một bản dựng với bảng: `node apps/connect/phat-hanh/thanh-phan.mjs kiem`.
+```bash
+node apps/connect/phat-hanh/ban-qa.mjs --out ../ra
+```
+
+Các bước kiểm sau đó, đúng thứ tự và đúng tham số, nằm trong `.github/workflows/connect-06.yml`. ZIP mang giờ dựng nên mã của nó đổi mỗi lần; `.mcpb` và ba plugin phải ra đúng mã cũ.
+
+Muốn tự đếm lại từ báo cáo thô thì dùng `cong/doc.mjs`; cách gọi ở đầu tệp đó. Nó chỉ cần Node.
+
+## Quay lại bản trước
+
+- **Trên máy đã cài:** mở `Cai-dat.cmd`, chọn **6 Quay lại bản trước**. Bản vẽ giữ nguyên.
+- **Trong mã:** nhánh 04 và 05 không đổi. 05 đứng ở `6725e750f4caa846a42c2e4af3f0586c5c579a77`, 04 ở `f3dda0becd2541f7bd7792871393263e00452074`.
