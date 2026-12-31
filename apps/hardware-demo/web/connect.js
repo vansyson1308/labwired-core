@@ -3,11 +3,12 @@
 import { $, copyable, h, paint, send, when } from './dom.js';
 
 const CLIENTS = { claude: 'Claude Code', codex: 'Codex CLI' };
+const HOUSE = { claude: 'Anthropic', codex: 'OpenAI' };
 const PART = { cad: 'CAD3D', lab: 'Mạch Lab' };
 const status = (name, tone, text) => h('li', { data: { status: name, tone } }, h('b', { textContent: name }), h('span', { className: tone, textContent: text }));
 
 function configured(seen) {
-  if (!seen) return ['', 'Chưa hỏi. Bấm “Hỏi client” để biết.'];
+  if (!seen) return ['', 'Chưa hỏi. Bấm nút dưới để biết.'];
   if (!seen.installed) return ['bad', seen.say];
   const words = { same: 'đúng lệnh của gói này', none: 'chưa có', other: 'trỏ sang chỗ khác', unknown: 'không đọc được câu trả lời' };
   const all = Object.entries(seen.servers).map(([k, v]) => `${PART[k]}: ${words[v.status]}`).join('; ');
@@ -27,8 +28,9 @@ function client(name, { commands, clients, writes, busy }) {
     h('ul', { className: 'three' },
       status('Client đã cấu hình', tone, said),
       status('Đã có cuộc gọi từ client', write ? 'good' : '', write ? `Lần ghi gần nhất ${when(write.at)}: ${write.what}, dự án ${write.project}, tên client tự khai “${write.by}”.` : 'Chưa thấy lần ghi nào. Việc chỉ đọc không để lại dấu trong kho.')),
-    h('button', { type: 'button', data: { ask: name }, disabled: busy.includes(name), textContent: busy.includes(name) ? 'Đang hỏi' : 'Hỏi client', onclick: () => send('/api/client', { client: name }) }),
+    h('button', { type: 'button', data: { ask: name }, disabled: busy.includes(name), textContent: busy.includes(name) ? 'Đang hỏi' : `Hỏi ${CLIENTS[name]}`, onclick: () => send('/api/client', { client: name }) }),
     ...other.map((s) => h('div', { className: 'notice' }, 'Cấu hình cùng tên đang trỏ tới ', h('code', { textContent: `${s.command} ${s.args}` }), s.enabled ? '' : ' và đang tắt', '. Thường là do đã chuyển thư mục cài. Gỡ rồi thêm lại bằng hai khối dưới.')),
+    h('p', { className: 'hint', textContent: `Ứng dụng không tự sửa cấu hình của ${CLIENTS[name]}. Đọc lệnh dưới, đồng ý thì tự chép và chạy. Nó chỉ thêm hoặc gỡ hai tên hardware-studio-cad và hardware-studio-lab.` }),
     copyable('Thêm, dùng cho mọi thư mục', c.add),
     name === 'codex' && h('p', { className: 'hint', textContent: 'Codex ghi đè không hỏi nếu đã có cấu hình cùng tên. Hai tên này là của riêng ứng dụng, nên cấu hình khác của bạn không bị chạm.' }),
     name === 'claude' && h('p', { className: 'hint', textContent: 'Nếu báo “already exists”, chạy khối Gỡ trước.' }),
@@ -40,9 +42,44 @@ function client(name, { commands, clients, writes, busy }) {
   ];
 }
 
+const WAYS = {
+  claude: ['Claude Code', 'AI đọc ảnh và dựng bản nháp. Cần Claude Code đã cài và đăng nhập.'],
+  codex: ['Codex CLI', 'AI đọc ảnh và dựng bản nháp. Cần Codex CLI đã cài và đăng nhập.'],
+  tay: ['Tự nhập số', 'Bạn đọc bản vẽ và gõ số. Không cần AI, tài khoản hay mạng.'],
+};
+/** Màn bắt đầu: chọn một cách, kiểm đúng cách đó. Client kia thiếu cũng không sao. */
+function start({ connect, parts }) {
+  const { way, test, busy } = connect;
+  $('next').hidden = !way;
+  paint($('ways-pick'), [way, test, connect.clients[way], busy, parts.store.status], () => {
+    const running = busy.includes('test') || busy.includes(way);
+    const seen = connect.clients[way];
+    const [tone, said] = way && way !== 'tay' ? configured(seen) : [];
+    const set = seen?.installed && Object.values(seen.servers).every((v) => v.status === 'same');
+    return [
+      h('h2', { textContent: 'Bạn làm bằng cách nào?' }),
+      h('p', { className: 'hint', textContent: 'Chọn một. Mỗi cách tự làm trọn từ bản vẽ tới hồ sơ; đổi lúc nào cũng được, dự án vẫn ở cùng một kho.' }),
+      h('div', { className: 'picks', role: 'group', ariaLabel: 'Cách làm' }, ...Object.entries(WAYS).map(([k, [name, say]]) => h('button', { type: 'button', data: { way: k }, ariaPressed: String(way === k), onclick: () => send('/api/way', { way: k }) }, h('b', { textContent: name }), h('span', { textContent: say })))),
+      way && h('div', { className: 'row' },
+        h('button', { type: 'button', id: 'ready', disabled: running || parts.store.status !== 'ready', textContent: running ? 'Đang kiểm' : way === 'tay' ? 'Kiểm ứng dụng' : `Kiểm ${CLIENTS[way]} và hai máy chủ MCP`, onclick: () => send('/api/ready') }),
+        way !== 'tay' && h('a', { className: 'button', href: '#/ket-noi', textContent: set ? 'Xem cấu hình' : `Kết nối ${CLIENTS[way]}` })),
+      way && test && test.ok !== null && h('p', { id: 'ready-mcp', className: test.ok ? 'good' : 'bad', textContent: test.ok ? 'Hai máy chủ MCP của ứng dụng: chạy tốt.' : `Máy chủ MCP chưa đạt: ${test.steps.find((s) => !s.ok)?.say ?? ''}` }),
+      way && way !== 'tay' && seen && h('p', { id: 'ready-client', className: tone, textContent: `${CLIENTS[way]}: ${said}` }),
+      way && way !== 'tay' && seen && !seen.installed && h('p', { textContent: `Cài ${CLIENTS[way]} theo hướng dẫn của ${HOUSE[way]}, hoặc chọn cách khác ở trên. Kho và dự án không bị ảnh hưởng.` }),
+    ];
+  });
+}
+
+let both = false;
 export function show(state, view) {
+  if (view === 'home') start(state);
   if (view !== 'connect') return;
   const { connect, workshop } = state;
+  const other = { claude: 'codex', codex: 'claude' }[connect.way];
+  for (const name of Object.keys(CLIENTS)) $(name).hidden = !both && Boolean(connect.way) && name !== connect.way;
+  $('other-client').hidden = !connect.way || both;
+  $('other-client').textContent = other ? `Xem cả ${CLIENTS[other]}, không bắt buộc` : 'Xem lệnh cho Claude Code và Codex CLI';
+  $('other-client').onclick = () => { both = true; show(state, view); };
   const { test, busy } = connect;
   paint($('self-test'), [test, busy.includes('test'), state.parts.store.status], () => [
     h('h2', { textContent: 'MCP tự kiểm' }),

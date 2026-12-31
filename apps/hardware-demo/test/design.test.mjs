@@ -7,11 +7,14 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fromNetstat, fromProcNet, fromTasklist } from '../at-work.mjs';
 import { commands, lastWrites, mcpConfig, ps, readGet, sameServer, toml } from '../clients.mjs';
+import { CONTRACT, NEEDED, SCHEMA, readApproval, readContract, readOrigins } from '../contract.mjs';
+import { createHash } from 'node:crypto';
+import { Connect } from '../connect.mjs';
 import { Drawings, readPng, safeName } from '../drawings.mjs';
 import { servers, workspace } from '../layout.mjs';
-import { oldStores } from '../old-data.mjs';
+import { importCopy, oldStores } from '../old-data.mjs';
 import { Problem } from '../problem.mjs';
-import { FIGURES, FILLED, Workshop } from '../workshop.mjs';
+import { FIGURES, Workshop } from '../workshop.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'kho của Ân '));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -54,14 +57,17 @@ describe('ảnh bản vẽ', () => {
 });
 
 /** CAD3D giả, đủ để thử luật của ứng dụng: không dùng để nói gì về CAD3D. */
-function shop({ fail } = {}) {
+function shop({ fail, contract } = {}) {
   const spec = { plate: { width: 1 } };
   const project = { project: 'p-aaaaaa', kind: 'plate', name: 'Tấm', version: 1, contentHash: 'a'.repeat(64) };
-  const studio = { fail, project, async call(_, tool) {
+  const calls = [];
+  const studio = { fail, project, calls, async call(_, tool) {
+    calls.push(tool);
     if (this.fail) throw new Problem('lost', 'Kho thiết kế không trả lời');
-    if (tool === 'cad_capabilities') return { workbench: { url: 'http://127.0.0.1:9/' }, exportsFolder: dir };
+    if (tool === 'cad_capabilities') return { workbench: { url: 'http://127.0.0.1:9/' }, exportsFolder: dir, ...(contract && { contract }) };
     if (tool === 'cad_list_projects') return { projects: [project] };
-    if (tool === 'cad_open') return { ...project, savedAt: '', revisions: [], recentChanges: [], draft: { spec }, evaluation: { holes: [], headline: { lead: '' }, findings: [], expectedVolumeMm3: 1 } };
+    if (tool === 'cad_open') return { ...project, savedAt: '', revisions: project.revisions ?? [], recentChanges: [], draft: { spec }, evaluation: { holes: [], headline: { lead: '' }, findings: [], expectedVolumeMm3: 1 } };
+    if (tool === 'cad_save_revision') return { revision: 'R1' };
     throw new Error(tool);
   } };
   const w = new Workshop({ studio, place: place(), verifier: '' });
@@ -82,18 +88,53 @@ describe('kho thiết kế', () => {
     await w.refresh();
     assert.equal(w.state.trouble, '');
   });
-  test('duyệt gắn với đúng mã nội dung; số đổi rồi thì không duyệt, không lưu mốc', async (t) => {
+  const full = { schema: SCHEMA, version: CONTRACT, ...Object.fromEntries(Object.keys(NEEDED).map((k) => [k, true])) };
+  const save = (w, contentHash) => w.saveRevision({ project: 'p-aaaaaa', contentHash, name: 'R' });
+  test('chỉ lưu mốc khi CAD3D nói đúng nội dung này đã duyệt; duyệt không đổi phiên bản vẫn thấy', async (t) => {
     sampleSaid(t, false);
-    const { w, project } = shop();
-    await w.refresh();
-    const d = w.addDrawing('a.png', PNG);
-    w.link({ drawing: d.id, project: 'p-aaaaaa' });
-    const seen = project.contentHash;
-    Object.assign(project, { version: 2, contentHash: 'b'.repeat(64) });
-    await assert.rejects(w.approve({ drawing: d.id, project: 'p-aaaaaa', contentHash: seen }), { code: 'conflict' });
-    await assert.rejects(w.saveRevision({ project: 'p-aaaaaa', contentHash: seen, name: 'R' }), { code: 'conflict' });
-    await w.approve({ drawing: d.id, project: 'p-aaaaaa', contentHash: project.contentHash });
-    assert.equal(w.drawings.get(d.id).approved.contentHash, project.contentHash);
+    const { w, project, studio } = shop({ contract: full });
+    const now = project.contentHash;
+    const approved = { state: 'approved', contentHash: now, approvedAt: '2026-12-25T00:00:00Z' };
+    for (const [approval, code] of [[undefined, 'approval_required'], [{ state: 'pending' }, 'approval_required'], [{ state: 'legacy' }, 'approval_required'], [{ state: 'stale', contentHash: now }, 'stale_approval'], [{ state: 'approved' }, 'stale_approval'], [{ ...approved, contentHash: 'b'.repeat(64) }, 'stale_approval'], [{ state: true, contentHash: now }, 'approval_required'], [{ approved: true }, 'approval_required']]) {
+      project.approval = approval;
+      await assert.rejects(save(w, now), { code }, JSON.stringify(approval));
+    }
+    assert.ok(!studio.calls.includes('cad_save_revision'));
+    project.approval = approved;
+    await assert.rejects(save(w, 'c'.repeat(64)), { code: 'conflict' });
+    assert.deepEqual(await save(w, now), { revision: 'R1' });
+    assert.equal(w.approve, undefined, 'Ứng dụng không có đường tự duyệt');
+  });
+  test('duyệt của R1 không dùng được cho R2; mốc cũ không có dữ liệu thì không tự thành đã duyệt', async (t) => {
+    sampleSaid(t, false);
+    const { w, project } = shop({ contract: full });
+    const [one, two] = ['1', '2'].map((c) => c.repeat(64));
+    project.revisions = [{ id: 'R1', contentHash: one, approval: { state: 'approved' } }, { id: 'R2', contentHash: two, approval: { state: 'stale' } }, { id: 'R3', contentHash: two }, { id: 'R4', contentHash: two, approval: { state: 'legacy' } }];
+    project.approval = { state: 'approved', contentHash: project.contentHash };
+    for (const [revision, code] of [['R2', 'stale_approval'], ['R3', 'approval_required'], ['R4', 'approval_required']]) {
+      await assert.rejects(w.export({ project: 'p-aaaaaa', revision }), { code });
+      await assert.rejects(w.packageOf('p-aaaaaa', revision), { code });
+    }
+    await assert.rejects(w.export({ project: 'p-aaaaaa', revision: 'R1' }), /cad_export_verified/, 'R1 phải đi tới CAD3D');
+  });
+  test('CAD3D thiếu khả năng: vẫn đọc, không lưu, không xuất, nói thiếu gì', async (t) => {
+    sampleSaid(t, false);
+    const { w, project } = shop({ contract: { ...full, approvalInWorkbench: false } });
+    project.approval = { state: 'approved', contentHash: project.contentHash };
+    await assert.rejects(save(w, project.contentHash), { code: 'outdated', message: /duyệt trên trang CAD3D/ });
+    assert.equal(w.state.projects.length, 1);
+    assert.deepEqual(w.state.contract.say, ['duyệt trên trang CAD3D']);
+  });
+  test('đọc hợp đồng: thiếu hay lạ là chưa rõ, không suy từ con số', () => {
+    assert.deepEqual(readContract({}), { ok: false, version: null, missing: Object.keys(NEEDED), imports: [] });
+    assert.ok(readContract({ contract: { ...full, version: CONTRACT + 1, moi: 1 } }).ok, 'Bản sau và trường lạ vẫn dùng được');
+    for (const wrong of [{ schema: 'khac/v1' }, { version: 0 }, { version: '1' }, { fieldOrigins: 'true' }]) assert.equal(readContract({ contract: { ...full, ...wrong } }).ok, false, JSON.stringify(wrong));
+    assert.deepEqual(readOrigins({ fieldOrigins: { a: 'defaulted', b: 'chắc' } }, ['a', 'b', 'constructor']), { a: 'defaulted', b: 'unknown', constructor: 'unknown' });
+    const base = 'http://127.0.0.1:9/';
+    const seen = (approval, source) => readApproval({ contentHash: 'x', approval: { state: 'approved', contentHash: 'x', ...approval }, source }, base).draft;
+    assert.equal(seen({}, { kind: 'drawing', sha256: 'tên-tệp.png' }).source, null);
+    assert.equal(seen({ page: `${base}approve.html#project=p-a` }).page, `${base}approve.html#project=p-a`);
+    assert.equal(seen({ page: 'https://noi-khac.example/approve.html' }).page, null);
   });
   test('dự án có mã bản vẽ trong tên thì tự gắn; dự án mẫu thì không', async (t) => {
     for (const sample of [false, true]) {
@@ -105,12 +146,61 @@ describe('kho thiết kế', () => {
       assert.equal(w.drawings.get(d.id).project, sample ? null : 'p-aaaaaa');
     }
   });
+  test('ảnh gốc được đưa cho CAD3D một lần, không ghi đè nguồn khác, bị từ chối thì nói ra', async (t) => {
+    const { w, project } = shop({ contract: full });
+    const sent = [];
+    let answer = 200;
+    t.mock.method(globalThis, 'fetch', async (url, { method, body, headers } = {}) => {
+      if (method !== 'PUT') return { ok: true, json: async () => ({ project: { sample: false } }) };
+      const said = JSON.parse(body);
+      sent.push([url, headers.origin, said.version, said.none ?? false]);
+      if (answer !== 200) return { ok: false, status: answer, json: async () => ({ error: { code: 'badImage', message: 'Ảnh hỏng' } }) };
+      project.version += 1;
+      project.source = said.none ? { kind: 'none' } : { kind: 'drawing', sha256: createHash('sha256').update(Buffer.from(said.image, 'base64')).digest('hex') };
+      return { ok: true, json: async () => ({}) };
+    });
+    const d = w.addDrawing('a.png', PNG);
+    Object.assign(project, { name: `Khách ${d.id}`, source: { kind: 'none' } });
+    answer = 422;
+    await w.refresh();
+    await w.refresh();
+    assert.deepEqual([sent.length, w.state.projects[0].sourceTrouble], [1, 'Ảnh hỏng'], 'Không gửi lại mãi');
+    answer = 200;
+    await w.link({ drawing: d.id, project: 'p-aaaaaa' });
+    await w.refresh();
+    assert.deepEqual(sent.slice(1), [['http://127.0.0.1:9/api/projects/p-aaaaaa/source', 'http://127.0.0.1:9', 1, false]]);
+    assert.equal(w.state.projects[0].source.sha256, d.sha256);
+    project.source = { kind: 'manual', id: 'manual-1' };
+    await w.refresh();
+    assert.equal(sent.length, 2, 'Người dùng đã chọn nguồn khác ở trang CAD3D');
+    project.source = { kind: 'drawing', sha256: d.sha256 };
+    await w.refresh();
+    await w.link({ drawing: d.id, project: null });
+    assert.deepEqual([sent.at(-1)[3], w.drawings.get(d.id).project, project.source.kind], [true, null, 'none']);
+  });
   test('nhập tay thiếu số thì gọi tên số thiếu, không gọi CAD3D', async () => {
     const { w } = shop();
     const set = Object.fromEntries(Object.keys(FIGURES).map((k) => [k, 1]));
     await assert.rejects(w.create({ name: 'x', set: { ...set, 'plate.thickness': null } }), /Chưa có số: Tấm, dày\./);
-    assert.deepEqual(Object.keys(FILLED), Object.keys(FIGURES));
   });
+});
+
+test('chọn một cách làm: nhớ qua lần mở sau, chỉ kiểm client đã chọn', async () => {
+  const { w } = shop();
+  const make = () => Object.assign(new Connect({ workshop: w, servers: { cad: { command: 'c', args: [] }, lab: { command: 'l', args: [] } }, home: dir, program: '' }), { selfTest: async () => {} });
+  mkdirSync(w.place.root, { recursive: true });
+  const c = make();
+  assert.equal(c.state.way, null);
+  await assert.rejects(c.ready(), Problem);
+  assert.throws(() => c.choose({ way: 'gemini' }), Problem);
+  for (const [way, want] of [['codex', ['codex']], ['claude', ['claude']], ['tay', []]]) {
+    c.choose({ way });
+    const again = make();
+    const asked = [];
+    again.check = async ({ client }) => { asked.push(client); };
+    await again.ready();
+    assert.deepEqual([again.state.way, asked], [way, want]);
+  }
 });
 
 describe('lệnh kết nối', () => {
@@ -157,7 +247,7 @@ test('còn ai đang dùng kho', () => {
   assert.ok(!fromProcNet('đầu\n 0: 0100007F:1CF5 00000000:0000 0A 0\n', [7413]));
 });
 
-test('kho cũ: chỉ kể dự án tấm không phải mẫu, không đụng tới tệp', () => {
+test('kho cũ: chỉ kể dự án không phải mẫu, không đụng tới tệp; vỏ đèn và chữ số chờ CAD3D có chỗ nhập', async (t) => {
   const env = { HARDWARE_STUDIO_DATA: join(dir, 'cũ'), LOCALAPPDATA: join(dir, 'app'), XDG_DATA_HOME: join(dir, 'app'), HOME: dir };
   const folder = join(env.HARDWARE_STUDIO_DATA, 'phien-20260101000000000', 'cad');
   mkdirSync(join(folder, 'projects'), { recursive: true });
@@ -165,8 +255,20 @@ test('kho cũ: chỉ kể dự án tấm không phải mẫu, không đụng t�
   const put = (id, project) => writeFileSync(join(folder, 'projects', `${id}.json`), JSON.stringify({ project }));
   put('p-aaaaaa', { name: 'Của tôi', revisions: [1, 2] });
   put('p-bbbbbb', { name: 'Mẫu', revisions: [], sample: true });
-  writeFileSync(join(folder, 'digits', 'm-cccccc.json'), '{}');
+  const digit = JSON.stringify({ project: { name: 'Số cửa', revisions: [] } });
+  writeFileSync(join(folder, 'digits', 'm-cccccc.json'), digit);
+  writeFileSync(join(folder, 'digits', 'm-dddddd.json'), '{hỏng');
   const [store, ...rest] = oldStores(join(dir, 'x'), env);
-  assert.deepEqual([rest, store.plates, store.others], [[], [{ id: 'p-aaaaaa', name: 'Của tôi', revisions: 2 }], 1]);
-  assert.ok(existsSync(folder));
+  assert.deepEqual([rest, store.items], [[], [{ id: 'p-aaaaaa', kind: 'plate', name: 'Của tôi', revisions: 2 }, { id: 'm-cccccc', kind: 'digit', name: 'Số cửa', revisions: 0 }]]);
+  const posted = [];
+  const said = { ok: true, status: 200, value: { id: 'm-eeeeee' } };
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => { posted.push([url, body]); return { ok: said.ok, status: said.status, json: async () => said.value }; });
+  const copy = (imports, project = 'm-cccccc') => importCopy({ store, project, url: 'http://127.0.0.1:9/', cad: '', home: dir, imports });
+  await assert.rejects(copy([]), { code: 'outdated' });
+  await assert.rejects(copy(['digit'], 'm-ffffff'), { code: 'input' }, 'ID không thuộc kho này');
+  assert.equal(posted.length, 0);
+  assert.deepEqual([await copy(['digit']), posted], [{ project: 'm-eeeeee' }, [['http://127.0.0.1:9/api/digits/import', digit]]]);
+  Object.assign(said, { ok: false, status: 409, value: { error: { code: 'conflict', message: 'Trùng' } } });
+  await assert.rejects(copy(['digit']), { code: 'conflict' });
+  assert.equal(readFileSync(join(folder, 'digits', 'm-cccccc.json'), 'utf8'), digit);
 });

@@ -1,0 +1,78 @@
+# Đối chiếu tĩnh bản R6 mà Chrome đã chặn lúc tải. Máy của GitHub là chỗ cách ly.
+# KHÔNG CHẠY bất kỳ tệp nào trong gói: chỉ đọc, so với nguồn, xem chữ ký và quét Defender.
+# Không giao lại bản này và không đụng tới artifact cũ.
+name: hardware-studio-r6-tinh
+
+on:
+  push:
+    branches: [claude/hardware-studio-demo]
+    paths:
+      - ".github/workflows/hardware-studio-r6-tinh.yml"
+      - "apps/hardware-demo/package/audit*"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: hardware-studio-r6-tinh
+  cancel-in-progress: true
+
+jobs:
+  tinh:
+    name: đối chiếu tĩnh và quét bản R6, không chạy (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LAB: caa6fbb5897d792d12e32c2c05f1676d99b0db86
+      CAD: 51fcfc20968c733d535ce93c4fe1d054bb70101f
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: "Môi trường: giữ nguyên ký tự xuống dòng"
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: 51fcfc20968c733d535ce93c4fe1d054bb70101f
+          path: cad3d
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: caa6fbb5897d792d12e32c2c05f1676d99b0db86
+          path: lab-r6
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Tải bản đã giao và hai bản trung gian của lượt 51562254471
+        run: |
+          # Bản giao được tải lên nguyên tệp, nên nội dung trả về chính là ZIP đã giao.
+          cmd /c "gh api repos/%GH_REPO%/actions/artifacts/17759418945/zip > %RUNNER_TEMP%\giao.zip"
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($name in 'goi-chua-kiem', 'tu-linux') {
+            gh run download 51562254471 -n $name -D "$env:RUNNER_TEMP\$name"
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          Get-FileHash "$env:RUNNER_TEMP\giao.zip" | Format-List
+      - name: Đối chiếu tĩnh, so từng tệp với hai commit nguồn
+        run: node lab/apps/hardware-demo/package/audit-r6.mjs --zip "$env:RUNNER_TEMP\giao.zip" --middle "$env:RUNNER_TEMP\goi-chua-kiem" --linux "$env:RUNNER_TEMP\tu-linux" --repo labwired-core=lab-r6 --repo cad3d=cad3d --out "$env:RUNNER_TEMP\bao-cao"
+      - name: Chữ ký Authenticode và Microsoft Defender
+        if: ${{ !cancelled() }} # đối chiếu lệch vẫn cần biết kết quả quét
+        run: ./lab/apps/hardware-demo/package/audit-windows.ps1 -Zip "$env:RUNNER_TEMP\giao.zip" -Audit "$env:RUNNER_TEMP\bao-cao\doi-chieu-tinh.json" -Out "$env:RUNNER_TEMP\bao-cao"
+      - name: Báo cáo, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bao-cao-r6-tinh
+          path: ${{ runner.temp }}/bao-cao
+          overwrite: true
+          retention-days: 30

@@ -35,12 +35,6 @@ async function runDigits(page, port, digits) {
 const fileOf = async (port, run, name) => Buffer.from(await (await fetch(`http://127.0.0.1:${port}/runs/${run.id}/${name}`)).arrayBuffer());
 
 await trial(async () => {
-  if (windows) {
-    const time = (script) => { const from = performance.now(); execFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], { env: plainEnv(), windowsHide: true }); return Math.round(performance.now() - from); };
-    const scripts = { 'không làm gì': 'exit 0', '[Type]::new()': '[void][Diagnostics.ProcessStartInfo]::new()', 'New-Object': '[void](New-Object Diagnostics.ProcessStartInfo)' };
-    report.powershellMs = Object.fromEntries(Object.entries(scripts).map(([name, script]) => [name, [time(script), time(script)]]));
-    log(`     PowerShell của Windows tự khởi động, ms, hai lần mỗi kiểu: ${JSON.stringify(report.powershellMs)}`);
-  }
   await openBrowser();
 
   // 1. Mở, đủ phần, tiến trình nào cũng là tệp trong gói.

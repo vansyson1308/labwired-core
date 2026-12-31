@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { Problem } from './problem.mjs';
 
-export const MAX_IMAGE = 20 * 1024 * 1024;
+/** CAD3D giữ ảnh tới 11 MB. */
+export const MAX_IMAGE = 10 * 1024 * 1024;
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const bad = (say) => { throw new Problem('input', say); };
 
@@ -68,13 +69,13 @@ export class Drawings {
   get(id) { return this.list.find((d) => d.id === id) ?? bad('Không có bản vẽ này.'); }
 
   add(name, bytes) {
-    if (bytes.length > MAX_IMAGE) bad('Ảnh lớn hơn 20 MB.');
+    if (bytes.length > MAX_IMAGE) bad('Ảnh lớn hơn 10 MB.');
     const size = readPng(bytes);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     // Chọn lại đúng ảnh đang chờ thì dùng lại; ảnh đã gắn dự án thì mở việc mới.
     const waiting = this.list.find((d) => d.sha256 === sha256 && !d.project);
     if (waiting && this.read(waiting)) return waiting;
-    const d = { id: `bv-${randomBytes(4).toString('hex')}`, file: safeName(name), sha256, bytes: bytes.length, ...size, addedAt: new Date().toISOString(), project: null, linkedBy: null, approved: null };
+    const d = { id: `bv-${randomBytes(4).toString('hex')}`, file: safeName(name), sha256, bytes: bytes.length, ...size, addedAt: new Date().toISOString(), project: null, linkedBy: null };
     mkdirSync(join(this.folder, d.id));
     writeFileSync(this.pathOf(d), bytes, { flag: 'wx' });
     this.list.unshift(d);
@@ -91,12 +92,8 @@ export class Drawings {
   }
 
   link(d, project, by) {
-    Object.assign(d, { project, linkedBy: by, approved: null });
-    this.save();
-  }
-
-  approve(d, approved) {
-    d.approved = { ...approved, at: new Date().toISOString() };
+    // Người dùng đã gỡ thì mã trong tên dự án không được gắn lại.
+    Object.assign(d, { project, linkedBy: by, ...(!project && d.project && { apart: d.project }) });
     this.save();
   }
 }

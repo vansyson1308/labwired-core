@@ -3,12 +3,15 @@
 // "đã cấu hình" là câu trả lời của chính client; "đã có cuộc gọi" là dấu client để lại
 // trong kho. Chưa hỏi thì nói chưa hỏi.
 import { EventEmitter } from 'node:events';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TRIED, checkClient, commands, lastWrites, mcpConfig } from './clients.mjs';
 import { importCopy, oldStores, openStore } from './old-data.mjs';
 import { Problem } from './problem.mjs';
 import { selfTest } from './self-test.mjs';
+
+/** Ba cách làm, chọn một. Hai client không cần nhau. */
+const WAYS = ['claude', 'codex', 'tay'];
 
 export class Connect extends EventEmitter {
   #children = new Map();
@@ -19,6 +22,9 @@ export class Connect extends EventEmitter {
     Object.assign(this, { workshop, servers, home, program });
     this.mcpFile = join(workshop.place.root, 'claude-mcp.json');
     writeFileSync(this.mcpFile, mcpConfig(servers));
+    this.choice = join(workshop.place.root, 'lua-chon.json');
+    this.way = null;
+    try { const { way } = JSON.parse(readFileSync(this.choice, 'utf8')); if (WAYS.includes(way)) this.way = way; } catch { /* chưa chọn */ }
     this.test = null;
     this.clients = {};
     this.old = null;
@@ -27,9 +33,9 @@ export class Connect extends EventEmitter {
   get state() {
     const { imports } = this.workshop.drawings;
     return {
-      windows: process.platform === 'win32', tried: TRIED, commands: commands(this.servers, { mcpFile: this.mcpFile }), mcpFile: this.mcpFile, servers: this.servers,
+      way: this.way, windows: process.platform === 'win32', tried: TRIED, commands: commands(this.servers, { mcpFile: this.mcpFile }), mcpFile: this.mcpFile, servers: this.servers,
       test: this.test, clients: this.clients, writes: lastWrites(this.workshop.projects), busy: [...this.#busy],
-      old: this.old?.map(({ plates, ...s }) => ({ ...s, plates: plates.map((p) => ({ ...p, imported: imports.find((i) => i.from === s.folder && i.project === p.id)?.as ?? null })) })) ?? null,
+      old: this.old?.map(({ items, ...s }) => ({ ...s, items: items.map((p) => ({ ...p, imported: imports.find((i) => i.from === s.folder && i.project === p.id)?.as ?? null })) })) ?? null,
     };
   }
 
@@ -39,6 +45,23 @@ export class Connect extends EventEmitter {
     this.#busy.add(name);
     this.emit('change');
     try { return await work(); } finally { this.#busy.delete(name); this.emit('change'); }
+  }
+
+  choose({ way }) {
+    if (!WAYS.includes(way)) throw new Problem('input', 'Không có cách làm này.');
+    writeFileSync(`${this.choice}.moi`, JSON.stringify({ way }));
+    renameSync(`${this.choice}.moi`, this.choice);
+    this.way = way;
+    this.emit('change');
+    return {};
+  }
+
+  /** Kiểm đúng cách đã chọn: hai máy chủ, rồi client đó. Không hỏi client còn lại. */
+  async ready() {
+    if (!this.way) throw new Problem('input', 'Chọn một cách làm trước.');
+    const { way } = this;
+    await Promise.all([this.selfTest(), way !== 'tay' && this.check({ client: way })]);
+    return {};
   }
 
   selfTest() {
@@ -76,7 +99,7 @@ export class Connect extends EventEmitter {
       const { drawings } = this.workshop;
       const done = drawings.imports.find((i) => i.from === from.folder && i.project === project);
       if (done && this.workshop.projects.some((p) => p.id === done.as)) throw new Problem('done', `Dự án này đã được nhập thành ${done.as}.`);
-      const made = await importCopy({ store: from, project, url: this.workshop.url, cad: this.servers.cad.command, home: this.home });
+      const made = await importCopy({ store: from, project, url: this.workshop.url, imports: this.workshop.contract?.imports, cad: this.servers.cad.command, home: this.home });
       drawings.imports.push({ from: from.folder, project, as: made.project, at: new Date().toISOString() });
       drawings.save();
       await this.workshop.refresh();
