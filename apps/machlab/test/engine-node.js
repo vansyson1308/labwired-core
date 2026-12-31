@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import init, { WasmSimulator } from '../engine/labwired_wasm.js';
 import { Bench } from '../src/core/bench.js';
 import { APP, readLab, sha256 } from '../tools/lab-files.mjs';
+import '../tools/node-engine.mjs'; // tắt phép tối ưu làm Node sập, xem tệp đó
 
 export const lab = readLab();
 export const { release } = lab;

@@ -11,7 +11,7 @@ set "HS_VIEC=mo bo kiem"
 if exist "%HS_IN%\thanh-phan.json" goto session
 
 rem ---- Chuan bi. Thoi gian phan nay tinh rieng, khong tinh vao 10 phut cua nguoi thu. ----
-if not exist "%~dp0nguon.bundle" (echo Thieu nguon.bundle canh tep nay. Giai nen lai Kiem-thu-Connect.zip. & goto stop)
+if not exist "%~dp0nguon.bundle" (echo Thieu nguon.bundle canh tep nay. Giai nen lai 2-Bo-kiem-thu.zip. & goto stop)
 set /p HS_COMMIT=<"%~dp0commit.txt"
 set "HS_W=%SystemDrive%\hs-dung\%HS_COMMIT:~0,8%"
 if exist "%HS_W%\san-sang\dau-vao\thanh-phan.json" goto ready
@@ -90,15 +90,26 @@ for /f "skip=1 delims=" %%h in ('%HS_SYS%\certutil.exe -hashfile "%~1" SHA256') 
 set "HS_GOT=%HS_GOT: =%"
 exit /b 0
 
+rem Luu cau bao, bo thu muc nha, ten nguoi va ten may.
+:keep
+set "HS_L=%~1"
+call set "HS_L=%%HS_L:%USERPROFILE%=(nha)%%"
+call set "HS_L=%%HS_L:%USERNAME%=(nguoi dung)%%"
+call set "HS_L=%%HS_L:%COMPUTERNAME%=(may)%%"
+setlocal enabledelayedexpansion
+>>"%~dp0Bao-loi.txt" echo(!HS_L!
+endlocal
+exit /b 0
+
 :stop
 echo.
 echo DUNG o buoc: %HS_VIEC%
 if exist "%HS_E%" (
   type "%HS_E%"
   >"%~dp0Bao-loi.txt" echo Dung o buoc: %HS_VIEC%
-  type "%HS_E%" >>"%~dp0Bao-loi.txt"
+  for /f "usebackq delims=" %%l in ("%HS_E%") do call :keep "%%l"
   del "%HS_E%"
-  echo Nguyen van cau bao nam trong "%~dp0Bao-loi.txt".
+  echo Cau bao, da bo ten nguoi va ten may, nam trong "%~dp0Bao-loi.txt". Xem truoc khi gui cho ai.
 )
 echo Khong thu cach khac va khong tat lop bao ve nao. Neu Windows hien cua so chan, chup lai cua so do.
 pause

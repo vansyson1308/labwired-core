@@ -24,23 +24,49 @@ export function paint(node, key, make) {
 /** Lần đọc kho mà trang đang hiện, gửi kèm mọi lệnh để ứng dụng biết trang có đang cũ không. */
 export const seen = { line: null };
 
+/** Những lệnh ghi vào kho; trùng danh sách trong http.mjs. */
+export const WRITES = ['/api/link', '/api/create', '/api/revision', '/api/export', '/api/import'];
+/** Câu trả lời của một lệnh ghi không tới, hoặc tới mà không nói được đã ghi hay chưa. Không bao giờ tự gửi lại. */
+const unsure = (why) => Object.assign(new Error('Chưa xác định đã lưu hay chưa'), { unsure: true, why });
+
+/** Câu báo của lệnh trước hết hạn khi sang màn khác. Riêng câu “chưa xác định” thì không: trang có thể tự mở một dự án mang mã của cùng
+ *  bản vẽ, mà mã đó không nói ai đã ghi. Nó chỉ đi khi người dùng gửi lệnh khác hoặc bấm Xem dự án. */
+export function leaveWrong() {
+  const wrong = $('wrong');
+  if (wrong.dataset.unsure === undefined) wrong.hidden = true;
+}
+/** Báo một câu thường, thay cho câu đang hiện. */
+export function sayWrong(text) {
+  const wrong = $('wrong');
+  delete wrong.dataset.unsure;
+  wrong.textContent = text;
+  wrong.hidden = false;
+}
+
 /** Gửi một lệnh tới ứng dụng; hỏng thì ném câu lỗi. */
 export async function request(path, body = {}, headers = {}) {
   const raw = body instanceof Blob;
+  const writes = WRITES.includes(path);
   let answer;
   let value;
   try {
     answer = await fetch(path, { method: 'POST', body: raw ? body : JSON.stringify(body), headers: { ...(seen.line && { 'x-kho': seen.line }), ...(raw && { 'x-ten-tep': encodeURIComponent(body.name ?? '') }), ...headers } });
     value = await answer.json();
-  } catch { throw new Error('Không nhận được câu trả lời của ứng dụng. Nếu vừa bấm tạo, lưu hoặc xuất thì chưa rõ việc đó đã ghi hay chưa: mở lại dự án để xem trước khi bấm lại.'); }
-  if (!answer.ok) throw new Error(value.error);
+  } catch { throw writes ? unsure('Không nhận được câu trả lời của ứng dụng.') : new Error('Không nhận được câu trả lời của ứng dụng.'); }
+  if (!answer.ok) throw writes && (value.code === 'unsure' || answer.status === 500) ? unsure(value.error) : new Error(value.error);
   return value;
 }
 /** Như trên, nhưng hiện câu lỗi ở `wrong` và trả null. */
 export async function send(path, body, headers) {
   const wrong = $('wrong');
   wrong.hidden = true;
-  try { return await request(path, body, headers); } catch (error) { wrong.textContent = error.message; }
+  delete wrong.dataset.unsure;
+  try { return await request(path, body, headers); } catch (error) {
+    if (error.unsure) {
+      wrong.dataset.unsure = '';
+      wrong.replaceChildren(h('b', { textContent: error.message }), ` ${error.why} Xem dự án trước. Nếu đúng tên và đúng số của bạn đã có ở đó thì không cần bấm lại. `, h('button', { type: 'button', id: 'see-projects', textContent: 'Xem dự án', onclick: () => { delete wrong.dataset.unsure; wrong.hidden = true; location.hash = '#/du-an'; request('/api/refresh').catch(() => {}); } }));
+    } else wrong.textContent = error.message;
+  }
   wrong.hidden = false;
   return null;
 }
