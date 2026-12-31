@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Hai bài mẫu. Trang chỉ hiện những gì máy chủ gửi: hình là ảnh CAD3D trả; không có đèn hay
 // thanh nào vẽ ở đây.
-import { $, h, send } from './dom.js';
+import { $, h, leaveWrong, sayWrong, send } from './dom.js';
 
 const letters = (mask) => [...'abcdefg'].filter((_, i) => (mask >> i) & 1);
 const FAMILY = { digit: 'digit', file: 'digit', light: 'light' };
@@ -138,7 +138,7 @@ export function choose(next) {
   if (kind === next) return;
   if (run()?.status === 'running') send('/api/stop');
   kind = next;
-  $('wrong').hidden = true;
+  leaveWrong();
   if (state) draw();
 }
 const start = () => {
@@ -152,7 +152,7 @@ $('again').onclick = () => { const r = run(); send('/api/run', r.kind === 'light
 $('stop').onclick = () => send('/api/stop');
 $('verify').onclick = async () => {
   const [file] = $('file').files;
-  if (!file) { $('wrong').textContent = 'Chọn một tệp trước.'; $('wrong').hidden = false; return; }
+  if (!file) { sayWrong('Chọn một tệp trước.'); return; }
   const sha = $('sha').value.trim().toLowerCase();
   send('/api/run', { kind: 'file', text: await file.text(), ...(sha && { sha256: sha }) });
 };

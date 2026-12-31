@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Khung của trang: thanh trạng thái, chuyển màn theo địa chỉ, và đường nghe từ ứng dụng.
-import { $, h, seen, send } from './dom.js';
+import { $, h, leaveWrong, sayWrong, seen, send } from './dom.js';
 import * as demo from './demo.js';
 import * as design from './design.js';
 import * as parametric from './parametric.js';
@@ -62,11 +62,10 @@ function draw() {
 document.addEventListener('click', (e) => {
   if (document.body.dataset.stale !== 'true' || !e.target.closest('a[target^="cad-"]')) return;
   e.preventDefault();
-  $('wrong').textContent = 'Trang này đang hiện lần đọc trước, nên chưa mở CAD3D. Đợi đọc lại được kho rồi bấm lại.';
-  $('wrong').hidden = false;
+  sayWrong('Trang này đang hiện lần đọc trước, nên chưa mở CAD3D. Đợi đọc lại được kho rồi bấm lại.');
 }, true);
 
-addEventListener('hashchange', () => { $('wrong').hidden = true; scrollTo(0, 0); draw(); });
+addEventListener('hashchange', () => { leaveWrong(); scrollTo(0, 0); draw(); });
 $('quit').onclick = async () => { if (await send('/api/quit')) { events.close(); online = false; draw(); $('alert').textContent = 'Ứng dụng đã tắt. Claude hay Codex đang mở vẫn chạy tiếp. Có thể đóng trang này.'; } };
 
 const events = new EventSource('/api/events');

@@ -63,6 +63,7 @@ const seen = browsers();
 const page = (async () => {
   if (!seen.length) run('trang', 'trình duyệt', 'TRANG', 'e2e-trang.mjs', [], { needs: ['BLOCKED', 'Máy không có Edge, Chrome hay Chromium'] });
   for (const [name, path] of seen) await run(`trang-${name}`, name, 'TRANG', 'e2e-trang.mjs', [join(out, `trang-${name}`)], { env: { CHROME: path } });
+  for (const [name, path] of seen) await run(`demo-${name}`, name, 'TRANG', 'e2e-demo.mjs', [join(out, `demo-${name}`)], { env: { CHROME: path } });
 })();
 const broken = run('goi-hong', 'không', 'INSTALLED', 'e2e-bo-cai.mjs', [goi, join(out, 'goi-hong')], { env: { PHAN: 'hong' } });
 // Các phép dưới mở máy chủ CAD, và bộ cài nhìn máy chủ CAD của cả máy, nên phải lần lượt.
@@ -71,6 +72,7 @@ await run('tien-ich', 'client MCP thử, đường claude-chat', 'MCP_SMOKE', 'e
 await run('lightdock', 'client MCP thử, đường codex và claude-chat', 'MCP_SMOKE', 'e2e-lightdock.mjs', [goi, ext, join(out, 'lightdock')]);
 await run('noi-trong-studio', 'client MCP thử, màn Kết nối, hai kho song sinh', 'MCP_SMOKE', 'e2e-noi.mjs', [goi, join(out, 'noi-trong-studio')]);
 await run('man-studio', 'màn Kết nối của Studio', 'TRANG', 'e2e-studio.mjs', [goi, join(out, 'man-studio')]);
+await run('chua-ro', 'client MCP thử và trang Studio', 'TRANG', 'e2e-chua-ro.mjs', [goi, ext, join(out, 'chua-ro')], { ...(!browsers().length && { needs: ['BLOCKED', 'Máy không có Edge, Chrome hay Chromium'] }) });
 await run('tro-ngai', 'không', 'INSTALLED', 'e2e-tro-ngai.mjs', [goi, join(out, 'tro-ngai')]);
 await run('bo-cai', 'codex, claude-desktop, claude-cli', 'CONFIGURED', 'e2e-bo-cai.mjs', [goi, join(out, 'bo-cai'), ...(v.claude ? [resolve(v.claude)] : []), ...(v.claude && v.personal ? [resolve(v.personal)] : [])], { env: { PHAN: 'chinh' }, ...(!v.claude && { needs: ['BLOCKED', 'Cần --claude: thư mục có lệnh claude, không cần đăng nhập'] }) });
 await run('nang-cap', 'claude-desktop, codex', 'CONFIGURED', 'e2e-nang-cap.mjs', [goi, v.cu ? resolve(v.cu) : '', join(out, 'nang-cap')], { ...(!v.cu && { needs: ['BLOCKED', 'Cần --cu: một gói bản trước đã giải nén'] }) });

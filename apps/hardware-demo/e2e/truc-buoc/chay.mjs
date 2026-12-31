@@ -8,6 +8,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { setFlagsFromString } from 'node:v8';
+
+setFlagsFromString('--no-turbo-inline-js-wasm-calls'); // lỗi V8 làm Node sập, xem apps/machlab/tools/node-engine.mjs
 
 const HZ = 16e6;
 const PADS = [2, 3].map((pin) => ({ kind: 'gpio', peripheral: 'portd', pin }));

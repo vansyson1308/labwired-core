@@ -1,6 +1,6 @@
 # Nháp để rà mã
 
-**Chưa mở PR nào.** Bốn tệp này là chữ soạn sẵn; mở PR cần quyền riêng của chủ dự án.
+Chỉ có **một** PR, nháp: 06 so với 04, chữ ở [PR-A-06](PR-A-06.md), theo quyền chủ dự án cấp ở CONNECT-06. Nó gồm cả phần 05. Các tệp dưới là bản soạn sẵn của vòng trước, không mở.
 
 | Tệp | Dùng cho | Đích, chỉ để so | Nhánh |
 |---|---|---|---|

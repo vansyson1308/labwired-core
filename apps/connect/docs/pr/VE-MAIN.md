@@ -14,6 +14,7 @@ Kết quả kiểm bằng git tại máy, ngày 2026-12-31. **Chưa làm gì tr�
 | 4. CONNECT-02, → `9cd777cf` | 25 | 79 tệp, +3.326 −353 | So kho, tổng kiểm |
 | 5. CONNECT-03, → `29cc9ba7` | 11 | 87 tệp, +3.749 −254 | Lệnh gốc, `.exe`, plugin |
 | 6. CONNECT-04, → `f3dda0be` | 22 | 83 tệp, +2.904 −216 | Lớp che đường dẫn, hồ sơ |
+| 7. CONNECT-05 và 06, → đầu của `feature/connect-06-launch` | xem PR nháp 06 | xem PR nháp 06 | Hủy lệnh, một ứng viên, trang ba cảnh, cổng đọc độc lập |
 
 Mảng 2 lớn hơn mọi mảng CONNECT cộng lại và **chưa có PR nào**. Đó là chỗ thiếu người rà nhất.
 
