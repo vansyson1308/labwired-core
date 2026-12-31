@@ -29,6 +29,8 @@ const PARTS = [
 /** Giấy phép đã xem và đi được cùng một gói MIT. Có tên mới thì phải có người xem rồi mới thêm. */
 const SEEN = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'Unlicense', 'Zlib', '0BSD', 'Unicode-3.0', 'BSL-1.0', 'CC0-1.0', 'MIT-0', 'Apache-2.0 WITH LLVM-exception']);
 export const unseen = (expression) => expression.replace(/[()]/g, ' ').split(/ (?:OR|AND) /).map((t) => t.trim()).filter((t) => t && !SEEN.has(t));
+/** Các câu bắt buộc của giấy phép avr-libc; trả lại câu nào thiếu. */
+export const avrMissing = (text) => ['Portions of avr-libc are Copyright (c) 1999-2010', 'The Regents of the University of California.', 'All rights reserved.', 'Redistribution and use in source and binary forms, with or without', 'THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS'].filter((t) => !text.includes(t));
 const licenseOf = (c) => (c.licenses ?? []).map((l) => l.expression ?? l.license?.id ?? l.license?.name).filter(Boolean).join(' AND ');
 
 export function inventory(root) {
@@ -46,6 +48,9 @@ export function inventory(root) {
   }
   const windows = files.some((f) => f.name.endsWith('node.exe'));
   for (const p of parts.filter((x) => x.files.length)) for (const t of [...p.texts, ...(windows ? p.windowsTexts ?? [] : [])]) if (!existsSync(join(root, t))) bad.push(`${p.what}: thiếu nguyên văn ${t}`);
+  // Có tệp chưa đủ: giấy phép BSD đòi giữ dòng bản quyền, và một bản chép cụt đã từng thiếu đúng dòng đó.
+  const avr = join(root, L, 'avr-firmware.txt');
+  if (existsSync(avr)) bad.push(...avrMissing(readFileSync(avr, 'utf8')).map((t) => `Giấy phép avr-libc bị cụt, thiếu: ${t}`));
   const bom = JSON.parse(readFileSync(join(root, L, 'sbom.cdx.json'), 'utf8'));
   const groups = {};
   for (const c of bom.components) {

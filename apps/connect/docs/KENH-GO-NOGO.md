@@ -4,7 +4,7 @@ Ngày đọc tài liệu: 2026-12-31. Mỗi kênh có trạng thái riêng; kên
 
 | Kênh | Quyết định | Vì sao | Điều mở khóa |
 |---|---|---|---|
-| Anh Sơn tự thử trên Win11, dựng từ nguồn bằng `Thu-Windows.cmd` | **GO** cho nội bộ | Không phát tán `.exe` chưa ký: máy thử tự dựng, tự kiểm. Tệp `.cmd` chưa được chạy trên Windows thật, nên lần đầu có thể lộ lỗi; khi đó nó dừng và giữ nguyên câu báo | Chạy thử |
+| Chủ dự án tự thử trên Win11, dựng từ nguồn bằng `Thu-Windows.cmd` | **GO** cho nội bộ | Không phát tán `.exe` chưa ký: máy thử tự dựng, tự kiểm. Tệp `.cmd` chưa được chạy trên Windows thật, nên lần đầu có thể lộ lỗi; khi đó nó dừng và giữ nguyên câu báo | Chạy thử |
 | `.exe` tải trực tiếp cho người khác | **NO-GO** | Chưa có chứng thư, `SIGNING_BLOCKED`. Microsoft ghi tệp không ký bị SmartScreen chặn mạnh, tệp ký mới vẫn có thể bị cảnh báo cho tới khi đủ danh tiếng | Chứng thư ký mã đứng tên đã xác minh |
 | `.exe` qua Microsoft Store | **NO-GO** | Store không ký lại EXE: tệp cài và mọi tệp PE bên trong phải có chữ ký chuỗi về Microsoft Trusted Root Program, tải từ địa chỉ HTTPS theo phiên bản và không đổi sau khi nộp | Chứng thư, chỗ đặt tệp, tài khoản Partner Center |
 | MSIX qua Microsoft Store | **NO-GO lúc này**, hướng nên đầu tư tiếp | Store ký lại MSIX miễn phí nên không cần mua chứng thư. Nhưng mã hiện tại chưa chạy được trong gói chỉ đọc, và kho bản vẽ mặc định sẽ **mất khi gỡ**; xem [msix/README.md](../msix/README.md) | Sửa hai chỗ, rồi thử trên Windows 11 thật |

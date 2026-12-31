@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fork: core crates (not in upstream)
+
+- New cargo feature `esp32-rom-console` in `labwired-core`, `labwired-loader`,
+  `labwired-gdbstub` and `labwired-wasm`, on by default. It embeds the console part of
+  Espressif's ESP32 mask ROM. **A build with `default-features = false` no longer contains
+  that ROM**: classic ESP32 firmware that calls the ROM console then stops with an error
+  that names the feature. Add `features = ["esp32-rom-console"]` to keep the old behaviour.
+- `labwired-wasm` no longer depends on `cortex-m`, which nothing used.
+
 ### Fork: Hardware Studio AI Personal, round 11 (not in upstream)
 
 Vietnamese guide: [PERSONAL-SETUP.md](PERSONAL-SETUP.md). Results and limits: [docs/round11-results.md](docs/round11-results.md).

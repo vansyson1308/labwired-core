@@ -1,5 +1,7 @@
 # Vòng 11: bằng chứng không được tự mâu thuẫn, và cách khóa một cặp
 
+> Trang này ghi lại trạng thái lúc kết thúc vòng 11. Câu nào nói về nhánh hay `main` là của lúc đó.
+
 Trang này nói lỗi nào đã sửa, luật nào đổi, đã thử những gì, và điều gì vẫn chưa ai xác nhận. **Số của lượt chạy cuối không nằm ở đây**: một commit không thể ghi trước mã của mình và kết quả CI của mình. Chúng nằm trong `freeze-manifest.json`, viết sau khi khóa, ngoài cả hai commit. [Cách đọc và kiểm lại](freeze-checklist.md#cách-khóa-một-cặp).
 
 | | |
