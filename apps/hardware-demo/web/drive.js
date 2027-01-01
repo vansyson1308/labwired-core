@@ -32,7 +32,7 @@ const WHY = { home_not_found: 'đi hết 1¼ vòng không thấy gốc', home_st
 const FAULT = { none: ['Không có', null], one: ['Mất 1 bước', { kind: 'lost_steps', count: 1 }], many: ['Mất nhiều bước', { kind: 'lost_steps', count: 20 }], open: ['Công tắc gốc không bao giờ đóng', { kind: 'home_stuck', level: 0, afterPulse: -1 }], shut: ['Công tắc gốc kẹt đóng', { kind: 'home_stuck', level: 1, afterPulse: -1 }] };
 const DO = { home: 'Về gốc', turn: 'Quay', move: 'Đi', wait: 'Đứng yên', power: 'Điện động cơ', restart: 'Khởi động lại' };
 const ms = (us) => `${number(us / 1000)} ms`;
-const MECH = { freedom: 'một tư thế cho mọi góc', nominal: 'đi đúng đường', contact: 'con lăn bám cam', clearance: 'không va chạm' };
+const MECH = { freedom: 'một tư thế cho mọi góc', nominal: 'đi đúng đường', contact: 'con lăn và chỗ tựa luôn chạm', clearance: 'không va chạm' };
 const deg = (v) => (v === null ? 'chưa biết' : `${number(v)}°`);
 
 let state;
