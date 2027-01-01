@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { Session } from '../../machlab/mcp/integration/session.mjs';
 import { readZip } from '../package/audit-zip.mjs';
-import { context, gone, newHome, openBrowser, manifest, openPage, out, report, sha256, start, stateOf, step, trial, until, untouched } from './harness.mjs';
+import { context, exported, gone, newHome, openBrowser, manifest, openPage, out, report, sha256, start, stateOf, step, trial, until, untouched } from './harness.mjs';
 
 const SAMPLE = join(import.meta.dirname, '../ho-so-mau');
 const sample = { zip: join(import.meta.dirname, '../test/ho-so-mau/goi-R1_mask127-63_60deg.zip'), trace: join(SAMPLE, 'segment-tu-nhap.json') };
@@ -132,7 +132,7 @@ await trial(async () => {
   const dock = await cad.call('cad_create_lightdock', { name: 'Đèn của Ân' });
   const d1 = await cad.call('cad_save_revision', { project: dock.project, version: dock.version, contentHash: dock.contentHash, name: 'Mốc đầu' });
   const dockZip = (await cad.call('cad_export_verified', { project: dock.project, revision: d1.revision, contentHash: dock.contentHash })).artifact;
-  const light = await give(dockZip.file, 'unsupported');
+  const light = await give(exported(servers.cad, dockZip.file), 'unsupported');
   assert.deepEqual([light.kind, light.geometryVerified, light.traceVerified, light.cad], ['lightdock', true, null, 'recorded']);
   assert.match(await shown('Trace'), /Chưa hỗ trợ.*không ghi trace nào/);
   step('Vỏ đèn: kiểm được hình học và lần xuất trong kho; tín hiệu đèn ghi rõ là chưa hỗ trợ', { zip: light.packageSha256 });

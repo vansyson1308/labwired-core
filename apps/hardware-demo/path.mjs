@@ -14,7 +14,7 @@ export const NEEDED = { target: `đường mục tiêu ${TARGET_SCHEMA}`, proof:
 const STATUS = ['PASS', 'FAIL', 'INCONCLUSIVE', 'BLOCKED'];
 const MECHANICAL = ['freedom', 'nominal', 'contact', 'clearance'];
 const CHECKS = ['xyMax', 'xyRms', 'zMax', 'zDrawing', 'zClear', 'xyLifting', 'closing', 'turns'];
-const LAYER = { freedom: 'một tư thế cho mọi góc', nominal: 'so với đường mục tiêu', contact: 'con lăn bám cam', clearance: 'va chạm cả vòng' };
+const LAYER = { freedom: 'một tư thế cho mọi góc', nominal: 'so với đường mục tiêu', contact: 'con lăn và chỗ tựa luôn chạm', clearance: 'va chạm cả vòng' };
 const hash = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 
 /** `there` là CAD3D có khai; bản cũ không có, và đó không phải lỗi. */

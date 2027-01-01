@@ -96,12 +96,13 @@ export async function pack(one, o, { revision, steps, diagnostic }) {
       await scanned(one, { project: o.project, contentHash: o.contentHash, ...(revision && { revision }) });
     }
   }
-  const zip = readFileSync(a.artifact.file);
+  const file = one.exported(a.artifact.file);
+  const zip = readFileSync(file);
   const files = new Map(unzip(zip));
   const read = (name) => JSON.parse(files.get(name).toString('utf8'));
   const m = read('manifest.json');
   // Gói không ghi giờ xuất, để xuất lại ra đúng từng byte. Giờ ở đây là giờ tệp xuất hiện trên đĩa.
-  const luc = statSync(a.artifact.file).mtime.toISOString();
+  const luc = statSync(file).mtime.toISOString();
   return {
     zip, files, manifest: m, sha256: a.artifact.sha256, states: a.states, label: a.label, approval: a.approval,
     // Bảng tư thế trong gói ghi trạng thái chung ở manifest, không ghi lại ở từng góc.
