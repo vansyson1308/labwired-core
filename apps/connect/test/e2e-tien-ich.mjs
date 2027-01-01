@@ -40,6 +40,15 @@ class Raw {
   }
   send(m) { this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`); }
   ask(method, params = {}) { const id = `c-${this.#next += 1}`; const said = new Promise((done) => { this.#waiting.set(id, done); }); this.send({ id, method, params }); return Object.assign(said, { id }); }
+  /** Gọi rồi hủy ngay, trong một lần ghi. */
+  cancelled(method, params) {
+    const { stdin } = this.child;
+    stdin.cork();
+    const said = this.ask(method, params);
+    this.send({ method: 'notifications/cancelled', params: { requestId: said.id, reason: 'người dùng dừng' } });
+    stdin.uncork();
+    return said;
+  }
   async hello() {
     const { result } = await this.ask('initialize', { protocolVersion: '2025-06-18', capabilities: { roots: {}, sampling: {} }, clientInfo: { name: 'claude-ai', version: '0.1.0' } });
     this.send({ method: 'notifications/initialized' });
@@ -110,10 +119,12 @@ try {
   for (const samples of series) alone.push((await c.call('lab_run_light', { preset: plain.value.presets[0].id, samples })).value);
   const together = await Promise.all([...series.map((samples) => c.call('lab_run_light', { preset: plain.value.presets[0].id, samples })), c.call('cad_list_projects'), c.call('cad_capabilities')]);
   assert.deepEqual(together.slice(0, 4).map((r) => r.value), alone);
-  const long = c.ask('tools/call', { name: 'lab_run_light', arguments: { preset: plain.value.presets[0].id, samples: Array.from({ length: 60 }, (_, i) => (i % 2 ? 90 : 10)) } });
-  c.send({ method: 'notifications/cancelled', params: { requestId: long.id, reason: 'người dùng dừng' } });
-  const late = await Promise.race([long, new Promise((done) => { setTimeout(done, 1500, 'im lặng'); })]);
-  assert.ok(late === 'im lặng' || late.error, 'Đã hủy mà vẫn trả kết quả như thường');
+  // Lời gọi bị hủy phải là một lần chạy hợp lệ: gọi đủ thì có kết quả thật. Lệnh bị từ chối trả lời ngay, nên không thử được việc hủy.
+  const run = { name: 'lab_run_light', arguments: { preset: plain.value.presets[0].id, samples: Array.from({ length: 24 }, (_, i) => (i % 2 ? 90 : 10)) } };
+  assert.equal((await c.call(run.name, run.arguments)).value.outputs?.length, 24, 'Lời gọi đem hủy phải chạy được khi không hủy');
+  // Hai dòng đi trong một lần ghi: lệnh hủy luôn tới khi lời gọi còn đang chạy, máy chậm hay nhanh cũng vậy.
+  const late = await Promise.race([c.cancelled('tools/call', run), new Promise((done) => { setTimeout(done, 1500, 'im lặng'); })]);
+  assert.equal(late, 'im lặng', `Đã hủy mà vẫn trả lời: ${JSON.stringify(late).slice(0, 300)}`);
   assert.deepEqual((await c.call('lab_run_light', { preset: plain.value.presets[0].id, samples: series[0] })).value, alone[0]);
   step('Gọi cùng lúc trả đúng chỗ; hủy một lời gọi không làm hỏng lời gọi khác');
 
