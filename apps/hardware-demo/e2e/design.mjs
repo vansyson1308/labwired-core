@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, w
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Session } from '../../machlab/mcp/integration/session.mjs';
-import { context, gone, kill, lockOf, log, newHome, openBrowser, openPage, out, pause, program, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections, windows } from './harness.mjs';
+import { context, exported, gone, kill, lockOf, log, newHome, openBrowser, openPage, out, pause, program, report, root, sha256, start, stateOf, step, trial, until, untouched, watchConnections, windows } from './harness.mjs';
 
 const HS06 = join(root, 'Ban-ve-mau/HS-06.png');
 const HS07 = join(import.meta.dirname, 'drawings/HS-07.png');
@@ -180,6 +180,7 @@ await trial(async () => {
   o = await agree(app.port, page, one, id);
   const [r1] = o.revisions;
   const zip1 = (await one.call('cad_export_verified', { project: id, revision: 'R1', contentHash: r1.contentHash })).artifact;
+  zip1.file = exported(cad, zip1.file);
   assert.equal(sha256(readFileSync(zip1.file)), zip1.sha256);
   verify(zip1.file);
   await page.click('[data-recheck="R1"]');
@@ -254,6 +255,7 @@ await trial(async () => {
   o = await agree(app.port, page, two, id);
   const [, r2] = o.revisions;
   const zip2 = (await two.call('cad_export_verified', { project: id, revision: 'R2', contentHash: r2.contentHash })).artifact;
+  zip2.file = exported(cad, zip2.file);
   verify(zip2.file);
   verify(zip1.file);
   assert.deepEqual([o.revisions[0].contentHash, sha256(readFileSync(zip1.file))], [r1.contentHash, zip1.sha256], 'R1 bị đụng');

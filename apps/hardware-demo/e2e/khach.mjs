@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Session } from '../../machlab/mcp/integration/session.mjs';
-import { context, out, sha256, until } from './harness.mjs';
+import { context, exported, out, sha256, until } from './harness.mjs';
 
 /** Mọi lần gọi MCP của phép thử, để ghi ra lenh-mcp.json. */
 export const calls = [];
@@ -25,6 +25,7 @@ export async function connect(server) {
   };
   session.call = (tool, args) => kept(tool, args, () => call(tool, args), (v) => Object.fromEntries(['project', 'version', 'contentHash', 'status', 'proposal', 'revision'].filter((k) => typeof v[k] !== 'object' && v[k] !== undefined).map((k) => [k, v[k]])));
   session.refusal = (tool, args) => kept(tool, args, () => refusal(tool, args), (v) => ({ refused: v }));
+  session.exported = (file) => exported(server, file);
   one = session;
   return session;
 }
@@ -63,6 +64,7 @@ export const save = async (id, name) => {
 export const packed = async (id, revision) => {
   const o = await one.call('cad_open', { project: id });
   const { artifact } = await one.call('cad_export_verified', { project: id, revision, contentHash: o.revisions.find((r) => r.id === revision).contentHash });
-  assert.equal(sha256(readFileSync(artifact.file)), artifact.sha256);
-  return artifact;
+  const file = one.exported(artifact.file);
+  assert.equal(sha256(readFileSync(file)), artifact.sha256);
+  return { ...artifact, file };
 };

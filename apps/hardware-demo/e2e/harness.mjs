@@ -44,6 +44,12 @@ export function watchConnections() {
 export const kill = (pid) => (windows ? execFileSync(join(process.env.SystemRoot, 'System32/taskkill.exe'), ['/F', '/PID', String(pid)]) : process.kill(pid, 'SIGKILL'));
 export const gone = (dir = root) => until('mọi tiến trình của ứng dụng dừng', () => processes(dir).length === 0, 15000);
 
+/** CAD3D không nói đường dẫn máy, chỉ nói `<exports>/TÊN`. Tệp đó nằm trong kho đã khai cho máy chủ. */
+export const exported = (server, file) => {
+  assert.match(file, /^<exports>\/[^/\\]+$/);
+  return join(server.args[server.args.indexOf('--data-dir') + 1], 'exports', file.slice('<exports>/'.length));
+};
+
 let homes = 0;
 export const newHome = () => { homes += 1; const home = join(out, 'du-lieu', `nha ${homes}`); mkdirSync(home, { recursive: true }); return home; };
 /** Môi trường tối thiểu của Windows: không có gì từ toolchain của máy chạy thử. */
