@@ -22,7 +22,7 @@ render({ out: join(out, 'kin'), release: published(real, false), kind: 'preview'
 const browser = await launch();
 report.browser = browser.version();
 
-const open = async (path = '', { kind = 'preview', viewport = { width: 1280, height: 860 }, ...options } = {}) => {
+const open = async (path = '', { kind = 'preview', viewport = { width: 1280, height: 860 }, clock = false, ...options } = {}) => {
   const context = await browser.newContext({ viewport, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
@@ -32,7 +32,9 @@ const open = async (path = '', { kind = 'preview', viewport = { width: 1280, hei
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text()));
   // Ghi lại mọi lần mở giao thức, và không cho nó ra khỏi trình duyệt thử.
   await page.addInitScript(() => { window.opened = []; document.addEventListener('click', (e) => { const a = e.target.closest?.('a[href^="codex:"],a[href^="claude:"]'); if (a) { window.opened.push(a.href); e.preventDefault(); } }, true); });
+  if (clock) await page.clock.install();
   await page.goto(sites[kind].url + path);
+  if (clock) await page.clock.pauseAt(Date.now() + 60_000);
   if (options.javaScriptEnabled !== false) await page.waitForFunction(() => document.documentElement.dataset.ready);
   return page;
 };
@@ -110,6 +112,22 @@ try {
   await page.getByText('Chưa có liên kết tải').waitFor();
   assert.equal(await page.locator('#panel a[href*=".zip"], #panel a[href*=".mcpb"]').count(), 0);
   step('Bấm, sao chép, quay lại; chưa có gói thì không có liên kết tải');
+
+  // Bấm mở rồi sao chép ngay: lời nhắc hẹn sẵn không được đè lên dòng báo đã sao chép. Giờ của trang do phép thử đẩy, nên máy chậm hay nhanh đều ra một kết quả.
+  page = await open('#codex/new', { permissions: ['clipboard-read', 'clipboard-write'], clock: true });
+  await page.locator('[data-way=source]').click();
+  const notice = page.locator('#say');
+  await page.locator('#panel a[data-open]').click();
+  await page.clock.runFor(2600);
+  assert.match(await notice.innerText(), /Chưa thấy ứng dụng mở ra/);
+  await page.locator('#panel a[data-open]').click();
+  await page.locator('#panel [data-copy]').click();
+  await page.getByText('Đã sao chép.').waitFor();
+  await page.clock.runFor(2600);
+  assert.equal(await notice.innerText(), 'Đã sao chép.');
+  await page.clock.runFor(4000);
+  assert.equal(await notice.innerText(), '');
+  step('Sao chép ngay sau khi bấm mở: dòng báo đã sao chép không bị lời nhắc thay mất');
 
   // Clipboard bị chặn: nội dung được chọn sẵn để Ctrl+C.
   page = await open('#claude-cli/check');

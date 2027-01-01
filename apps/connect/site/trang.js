@@ -32,7 +32,10 @@ function read() {
 const go = (client, task = 'new') => { location.hash = client ? `${client}/${task}` : ''; };
 
 const say = (text) => { $('say').textContent = text; clearTimeout(say.timer); say.timer = setTimeout(() => { $('say').textContent = ''; }, 6000); };
+/** Lời nhắc hẹn sẵn khi bấm mở ứng dụng. Đã sao chép thì không còn gì để nhắc, và nó không được đè lên dòng báo đã sao chép. */
+let reminder = null;
 async function copy(field) {
+  clearTimeout(reminder);
   try { await navigator.clipboard.writeText(field.value); say(t.copied); } catch { field.focus(); field.select(); say(t.copyFailed); }
 }
 
@@ -159,7 +162,8 @@ document.addEventListener('click', (e) => {
   let left = false;
   const gone = () => { left = true; };
   window.addEventListener('blur', gone, { once: true });
-  setTimeout(() => { window.removeEventListener('blur', gone); if (!left && !document.hidden) say(t.hosts.openFailed); }, 2500);
+  clearTimeout(reminder);
+  reminder = setTimeout(() => { window.removeEventListener('blur', gone); if (!left && !document.hidden) say(t.hosts.openFailed); }, 2500);
 });
 read();
 host('chat');
