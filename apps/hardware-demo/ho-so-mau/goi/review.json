@@ -1,0 +1,760 @@
+{
+  "findings": [
+    {
+      "code": "discrete",
+      "elements": [],
+      "message": "Đã thử 1739 vị trí: mỗi cặp ở 37 góc, cách nhau 5°. Kiểm tra rời rạc không chứng minh toàn hành trình.",
+      "severity": "caution",
+      "title": "Chỉ thử ở các góc rời rạc",
+      "unit": "mm"
+    },
+    {
+      "code": "sampleRules",
+      "elements": [],
+      "message": "Mọi kích thước và khe tối thiểu chỉ để minh họa. Mô hình chưa có trục, ổ đỡ hay động cơ.",
+      "severity": "caution",
+      "title": "Số liệu minh họa",
+      "unit": "mm"
+    }
+  ],
+  "motion": {
+    "farMm": 35.538096210309405,
+    "farPairs": 11,
+    "pairs": [
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "b",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "b",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "opposite"
+      },
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "b",
+        "gapMm": 2.9698484809835017,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "first"
+      },
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "b",
+        "gapMm": 2.969848480983502,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "second"
+      },
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "f",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "f",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "opposite"
+      },
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "f",
+        "gapMm": 2.9698484809835017,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "first"
+      },
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "f",
+        "gapMm": 2.969848480983502,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "second"
+      },
+      {
+        "a": "b",
+        "atDegrees": 0.0,
+        "b": "c",
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "alike"
+      },
+      {
+        "a": "b",
+        "atDegrees": 0.0,
+        "b": "c",
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "opposite"
+      },
+      {
+        "a": "b",
+        "atDegrees": 0.0,
+        "b": "c",
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "first"
+      },
+      {
+        "a": "b",
+        "atDegrees": 0.0,
+        "b": "c",
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "second"
+      },
+      {
+        "a": "b",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "b",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "opposite"
+      },
+      {
+        "a": "b",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 2.9698484809835017,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "first"
+      },
+      {
+        "a": "b",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 2.969848480983502,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "second"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "d",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "d",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "opposite"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "d",
+        "gapMm": 2.9698484809835017,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "first"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "d",
+        "gapMm": 2.969848480983502,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "second"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "opposite"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 2.9698484809835017,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "first"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 2.969848480983502,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "second"
+      },
+      {
+        "a": "d",
+        "atDegrees": 90.0,
+        "b": "e",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "d",
+        "atDegrees": 90.0,
+        "b": "e",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "opposite"
+      },
+      {
+        "a": "d",
+        "atDegrees": 90.0,
+        "b": "e",
+        "gapMm": 2.9698484809835017,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "first"
+      },
+      {
+        "a": "d",
+        "atDegrees": 90.0,
+        "b": "e",
+        "gapMm": 2.969848480983502,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "second"
+      },
+      {
+        "a": "e",
+        "atDegrees": 0.0,
+        "b": "f",
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "alike"
+      },
+      {
+        "a": "e",
+        "atDegrees": 0.0,
+        "b": "f",
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "opposite"
+      },
+      {
+        "a": "e",
+        "atDegrees": 0.0,
+        "b": "f",
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "first"
+      },
+      {
+        "a": "e",
+        "atDegrees": 0.0,
+        "b": "f",
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "second"
+      },
+      {
+        "a": "e",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "e",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "opposite"
+      },
+      {
+        "a": "e",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 2.9698484809835017,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "first"
+      },
+      {
+        "a": "e",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 2.969848480983502,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "second"
+      },
+      {
+        "a": "f",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "f",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "opposite"
+      },
+      {
+        "a": "f",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 2.9698484809835017,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "first"
+      },
+      {
+        "a": "f",
+        "atDegrees": 90.0,
+        "b": "g",
+        "gapMm": 2.969848480983502,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "second"
+      }
+    ],
+    "positions": 37,
+    "stepDegrees": 5.0,
+    "swept": [
+      {
+        "a": "a",
+        "apart": true,
+        "b": "b",
+        "gapMm": 0.848528137423859
+      },
+      {
+        "a": "a",
+        "apart": true,
+        "b": "f",
+        "gapMm": 0.848528137423859
+      },
+      {
+        "a": "b",
+        "apart": true,
+        "b": "c",
+        "gapMm": 7.200000000000003
+      },
+      {
+        "a": "b",
+        "apart": true,
+        "b": "g",
+        "gapMm": 0.848528137423859
+      },
+      {
+        "a": "c",
+        "apart": true,
+        "b": "d",
+        "gapMm": 0.848528137423859
+      },
+      {
+        "a": "c",
+        "apart": true,
+        "b": "g",
+        "gapMm": 0.848528137423859
+      },
+      {
+        "a": "d",
+        "apart": true,
+        "b": "e",
+        "gapMm": 0.848528137423859
+      },
+      {
+        "a": "e",
+        "apart": true,
+        "b": "f",
+        "gapMm": 7.200000000000003
+      },
+      {
+        "a": "e",
+        "apart": true,
+        "b": "g",
+        "gapMm": 0.848528137423859
+      },
+      {
+        "a": "f",
+        "apart": true,
+        "b": "g",
+        "gapMm": 0.848528137423859
+      },
+      {
+        "a": "a",
+        "apart": true,
+        "b": "tray",
+        "gapMm": 0.7690481051547007
+      },
+      {
+        "a": "b",
+        "apart": true,
+        "b": "tray",
+        "gapMm": 0.7690481051547007
+      },
+      {
+        "a": "c",
+        "apart": true,
+        "b": "tray",
+        "gapMm": 0.7690481051547007
+      },
+      {
+        "a": "d",
+        "apart": true,
+        "b": "tray",
+        "gapMm": 0.7690481051547007
+      },
+      {
+        "a": "e",
+        "apart": true,
+        "b": "tray",
+        "gapMm": 0.7690481051547007
+      },
+      {
+        "a": "f",
+        "apart": true,
+        "b": "tray",
+        "gapMm": 0.7690481051547007
+      },
+      {
+        "a": "g",
+        "apart": true,
+        "b": "tray",
+        "gapMm": 1.1690481051546993
+      }
+    ],
+    "tray": [
+      {
+        "a": "a",
+        "atDegrees": 30.0,
+        "b": "tray",
+        "gapMm": 0.7698729810778113,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 1.6000000000000014
+      },
+      {
+        "a": "b",
+        "atDegrees": 30.0,
+        "b": "tray",
+        "gapMm": 0.7698729810778075,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 1.6000000000000014
+      },
+      {
+        "a": "c",
+        "atDegrees": 30.0,
+        "b": "tray",
+        "gapMm": 0.7698729810778075,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 1.6000000000000014
+      },
+      {
+        "a": "d",
+        "atDegrees": 30.0,
+        "b": "tray",
+        "gapMm": 0.7698729810778098,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 1.6000000000000014
+      },
+      {
+        "a": "e",
+        "atDegrees": 30.0,
+        "b": "tray",
+        "gapMm": 0.7698729810778075,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 1.6000000000000014
+      },
+      {
+        "a": "f",
+        "atDegrees": 30.0,
+        "b": "tray",
+        "gapMm": 0.7698729810778075,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 1.6000000000000014
+      },
+      {
+        "a": "g",
+        "atDegrees": 60.0,
+        "b": "tray",
+        "gapMm": 1.1698729810778068,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 4.0
+      }
+    ],
+    "tried": 1739,
+    "worst": [
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "b",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "a",
+        "atDegrees": 90.0,
+        "b": "f",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "b",
+        "atDegrees": 0.0,
+        "b": "c",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "alike"
+      },
+      {
+        "a": "b",
+        "atDegrees": 90.0,
+        "b": "g",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "d",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "c",
+        "atDegrees": 90.0,
+        "b": "g",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "d",
+        "atDegrees": 90.0,
+        "b": "e",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "e",
+        "atDegrees": 0.0,
+        "b": "f",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 7.200000000000003,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 7.200000000000003,
+        "way": "alike"
+      },
+      {
+        "a": "e",
+        "atDegrees": 90.0,
+        "b": "g",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      },
+      {
+        "a": "f",
+        "atDegrees": 90.0,
+        "b": "g",
+        "everyWay": {
+          "hits": 0,
+          "tried": 148,
+          "ways": 4
+        },
+        "gapMm": 0.848528137423859,
+        "hits": 0,
+        "ok": true,
+        "restGapMm": 5.091168824543144,
+        "way": "alike"
+      }
+    ]
+  },
+  "notChecked": [
+    "Các góc nằm giữa hai góc đã thử: kiểm tra rời rạc không chứng minh cả hành trình",
+    "Động cơ, trục, ổ đỡ, truyền động và dây: mô hình chưa có các phần này",
+    "Lực, mô-men, tốc độ, độ rơ và độ võng khi lật",
+    "Dung sai, độ co và khả năng in hoặc gia công",
+    "Độ bền, độ cứng và mài mòn",
+    "Độ sáng, độ tương phản và khả năng đọc thật",
+    "Thời gian lật và khớp nhịp với firmware: mẫu chỉ là số thứ tự",
+    "An toàn điện, nhiệt và phù hợp tiêu chuẩn"
+  ]
+}

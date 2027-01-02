@@ -27,6 +27,8 @@ concurrency:
 
 jobs:
   deploy:
+    # Publishes labwired.com's docs with the upstream CNAME. A fork must not do that on its own main.
+    if: github.repository == 'w1ne/labwired-core'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

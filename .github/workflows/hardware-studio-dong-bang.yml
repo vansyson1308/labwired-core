@@ -1,0 +1,121 @@
+# Bản kê của ứng viên đóng băng, làm SAU hai lượt CI của đúng commit này: hardware-studio-demo và
+# hardware-studio-personal. Lượt này không dựng, không thử, không sửa gì. Nó chờ hai lượt kia xong, đọc lại
+# từ GitHub từng job, số lần chạy, máy chạy và mã băm của từng artifact, đọc hợp đồng và tệp khóa từ hai
+# commit, rồi viết freeze-manifest.json. Hai máy sạch khác nhận gói đó, kiểm lại từ nguồn, và đổi từng mã
+# để chắc là bị chặn.
+#
+# Kết quả ở đây luôn là BLOCKED với một lý do còn lại: lượt AI độc lập do người làm sau khi khóa hai commit.
+# Lý do nào khác thì lượt này đỏ. Nó không có cách nào ghi OWNER_CONNECTED, đóng băng hay phát hành.
+#
+# Phần on giống hai workflow kia. Commit nào không làm cả hai cùng chạy thì không phải ứng viên.
+# Không có bí mật, chỉ quyền đọc, không giữ token sau checkout. Gói không có ứng dụng chạy được.
+name: hardware-studio-dong-bang
+
+on:
+  push:
+    branches: [claude/hardware-studio-r11]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # đọc lượt chạy và artifact của chính repo này
+
+concurrency:
+  group: hardware-studio-dong-bang-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  CONG_CU: apps/hardware-demo/dong-bang/dong-bang.mjs
+
+jobs:
+  gom:
+    name: đọc hai lượt CI đã xong, viết bản kê
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    outputs:
+      runs: ${{ steps.cho.outputs.runs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Chờ hai lượt của đúng commit này
+        id: cho
+        run: |
+          for _ in $(seq 1 170); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/luot.json"
+            # Mỗi workflow lấy lượt mới nhất. Lượt nào không có thì sau 10 phút coi là không chạy.
+            jq -c '[.workflow_runs[] | select(.name == "hardware-studio-demo" or .name == "hardware-studio-personal")] | group_by(.name) | map(max_by(.id)) | map({name, id, status, conclusion})' "$RUNNER_TEMP/luot.json" > "$RUNNER_TEMP/hai.json"
+            jq -r 'map("\(.name) \(.id) \(.status) \(.conclusion)") | join("; ")' "$RUNNER_TEMP/hai.json"
+            if jq -e 'length == 2 and all(.status == "completed")' "$RUNNER_TEMP/hai.json" > /dev/null; then
+              echo "runs=$(jq -r 'map(.id) | join(",")' "$RUNNER_TEMP/hai.json")" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$SECONDS" -gt 600 ] && jq -e 'length < 2' "$RUNNER_TEMP/hai.json" > /dev/null; then break; fi
+            sleep 60
+          done
+          echo "Không có đủ hai lượt đã xong cho $GITHUB_SHA"
+          exit 1
+      - name: Tải artifact bằng chứng, so mã băm với GitHub
+        run: node "$CONG_CU" tai --github "$GITHUB_REPOSITORY" --runs "${{ steps.cho.outputs.runs }}" --zip "$RUNNER_TEMP/zip"
+      - name: Đọc hai commit, viết gói
+        run: |
+          git clone -q --bare https://github.com/vansyson1308/cad3d.git "$RUNNER_TEMP/cad3d.git"
+          code=0
+          node "$CONG_CU" ghi --lab . --lab-sha "$GITHUB_SHA" --cad "$RUNNER_TEMP/cad3d.git" --github "$GITHUB_REPOSITORY" --runs "${{ steps.cho.outputs.runs }}" --zip "$RUNNER_TEMP/zip" --ra "$RUNNER_TEMP/goi" | tee -a "$GITHUB_STEP_SUMMARY" || code=${PIPESTATUS[0]}
+          [ "$code" -eq 3 ]
+          # Chỉ được thiếu đúng một thứ, là thứ CI không làm được.
+          jq -e '.blockers == ["chưa có lượt AI độc lập trên đúng gói cuối"] and .state == "BLOCKED"' "$RUNNER_TEMP/goi/freeze-manifest.json"
+      - name: Bản kê, để còn đọc được khi artifact hết hạn
+        if: ${{ !cancelled() }}
+        run: cat "$RUNNER_TEMP/goi/freeze-manifest.json" "$RUNNER_TEMP/goi/SHA256SUMS" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ung-vien-dong-bang
+          path: ${{ runner.temp }}/goi
+          overwrite: true
+          retention-days: 2
+
+  kiem-lai:
+    name: kiểm lại trên máy sạch, đổi từng mã phải bị chặn (${{ matrix.may }})
+    needs: gom
+    runs-on: ${{ matrix.may }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        may: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Lấy gói, hai repo và artifact từ đầu
+        run: |
+          mkdir "Nhà của Ân 8" && cd "Nhà của Ân 8"
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n ung-vien-dong-bang -D goi
+          git clone -q --filter=blob:none --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" lab
+          git -C lab -c core.autocrlf=false checkout -q --detach "$GITHUB_SHA"
+          git clone -q --bare https://github.com/vansyson1308/cad3d.git cad3d.git
+          node "lab/$CONG_CU" tai --github "$GITHUB_REPOSITORY" --runs "${{ needs.gom.outputs.runs }}" --zip zip
+          (cd goi && sha256sum -c --quiet SHA256SUMS)
+      - name: Kiểm lại từ nguồn
+        working-directory: Nhà của Ân 8
+        run: |
+          code=0
+          node "lab/$CONG_CU" kiem goi --lab lab --cad cad3d.git --github "$GITHUB_REPOSITORY" --zip zip | tee ket-qua.txt || code=${PIPESTATUS[0]}
+          [ "$code" -eq 3 ] # 3: gói đúng, còn thiếu lượt AI
+          grep -q '^Gói đúng' ket-qua.txt
+          ! grep -q '^CHƯA ĐỐI' ket-qua.txt
+      - name: Đổi từng mã rồi tính lại SHA256SUMS
+        working-directory: Nhà của Ân 8
+        run: node "lab/$CONG_CU" thu-sua goi --lab lab --cad cad3d.git --github "$GITHUB_REPOSITORY"

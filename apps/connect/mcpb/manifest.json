@@ -1,0 +1,19 @@
+{
+  "manifest_version": "0.3",
+  "name": "hardware-ai-studio",
+  "display_name": "Hardware AI Studio",
+  "version": "0.1.0",
+  "description": "Nối Claude Desktop với Hardware AI Studio đã cài trên máy Windows này: CAD3D và Mạch Lab.",
+  "long_description": "Tiện ích này không chứa ứng dụng và không tải ứng dụng. Cần cài Hardware AI Studio trước. Nó tìm bản đã cài của tài khoản Windows hiện tại, so từng tệp với biên nhận, rồi mở hai máy chủ của bản đó trên chính máy này.\n\nCAD và mô phỏng chạy trên máy của bạn. Nội dung bạn đưa vào cuộc trò chuyện và kết quả công cụ được gửi tới dịch vụ AI bạn đang dùng, theo điều khoản của dịch vụ đó. Tiện ích không thu tài khoản, khóa hay dữ liệu.\n\nBản kiểm thử nội bộ, chưa phát hành công khai.",
+  "author": { "name": "vansyson1308", "url": "https://github.com/vansyson1308" },
+  "repository": { "type": "git", "url": "https://github.com/vansyson1308/labwired-core.git" },
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "apps/connect/mcpb/index.mjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/apps/connect/mcpb/index.mjs"], "env": {} }
+  },
+  "tools": [{ "name": "studio_connection_status", "description": "Bản nào đang nối, hai máy chủ có mở được không, và cần làm gì nếu chưa" }],
+  "tools_generated": true,
+  "compatibility": { "platforms": ["win32"], "runtimes": { "node": ">=20.11.0" } }
+}

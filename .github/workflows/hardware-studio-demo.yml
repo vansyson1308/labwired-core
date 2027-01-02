@@ -1,0 +1,704 @@
+# Đóng gói Hardware Studio AI cho Windows x64 từ hai commit cố định, đối chiếu và quét gói,
+# rồi mới mở gói đó ở một máy Windows khác, không có mã nguồn.
+#
+# Commit của cad3d nằm ở apps/hardware-demo/package/cad-sha.txt. Đổi tệp đó là một commit có
+# người xem lại; khi chạy tay thì nhập SHA khác được. Chỉ nhận SHA đủ 40 ký tự và phải thuộc
+# một nhánh của chính repo cad3d, vì GitHub trả được cả commit của bản fork qua SHA.
+#
+# Lượt chạy này không giao bản nào cho người dùng. Artifact cach-ly-chua-duyet chỉ để kiểm
+# tra. Bản dùng thử do hardware-studio-giao.yml giao, khi có đủ bằng chứng và người duyệt.
+#
+# Thứ tự bắt buộc: dựng, đối chiếu tĩnh từng tệp với nguồn, quét Defender, rồi mới chạy thử.
+# Quét không được thì là BLOCKED và không chạy thử.
+#
+# Không có bí mật, chỉ quyền đọc, không giữ token sau checkout.
+name: hardware-studio-demo
+
+on:
+  push:
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10, claude/hardware-studio-r10-1, claude/hardware-studio-r11]
+    paths:
+      - "apps/hardware-demo/**"
+      - "!apps/hardware-demo/package/phan-phoi.json" # đổi bằng chứng không phải là đổi gói
+      - "!apps/hardware-demo/package/audit-r6.mjs"
+      - "apps/machlab/**"
+      - "crates/**"
+      - "configs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      # Tài liệu cũng thuộc ứng viên: bằng chứng phải là của đúng commit cuối, kể cả khi chỉ chữ đổi.
+      - "README.md"
+      - "PERSONAL-SETUP.md"
+      - "CHANGELOG.md"
+      - "docs/round11-results.md"
+      - "docs/freeze-checklist.md"
+      - "docs/truc-mo-phong.md"
+      - "docs/tu-duong-ve.md"
+      - ".github/workflows/hardware-studio-*.yml"
+  workflow_dispatch:
+    inputs:
+      cad_sha:
+        description: "Commit của vansyson1308/cad3d, đủ 40 ký tự. Để trống thì dùng apps/hardware-demo/package/cad-sha.txt"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read # tải artifact của chính lượt chạy
+
+concurrency:
+  group: hardware-studio-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22.24.0"
+  WASM_PACK_VERSION: "0.13.1"
+
+jobs:
+  engine:
+    name: engine, giấy phép, driver (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      cad_sha: ${{ steps.cad.outputs.sha }}
+      tham_so: ${{ steps.cad.outputs.tham_so }}
+      dong_hoc: ${{ steps.cad.outputs.dong_hoc }}
+      ve_duong: ${{ steps.cad.outputs.ve_duong }}
+      phep: ${{ steps.cad.outputs.phep }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/machlab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tools/build-engine.mjs cần commit cuối cùng chạm vào engine
+          persist-credentials: false
+      - name: Chọn commit của cad3d
+        id: cad
+        working-directory: apps/hardware-demo/package
+        env:
+          ASKED: ${{ inputs.cad_sha }}
+        run: |
+          sha="${ASKED:-$(tr -d '\r\n' < cad-sha.txt)}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Cần SHA đủ 40 ký tự 0-9a-f"; exit 1; }
+          git clone -q --bare --filter=tree:0 https://github.com/vansyson1308/cad3d.git "$RUNNER_TEMP/cad3d.git"
+          branches="$(git -C "$RUNNER_TEMP/cad3d.git" branch --contains "$sha" --format='%(refname:short)')" || { echo "::error::cad3d không có commit $sha"; exit 1; }
+          [ -n "$branches" ] || { echo "::error::$sha không thuộc nhánh nào của cad3d"; exit 1; }
+          echo "cad3d $sha, thuộc nhánh:"; echo "$branches"
+          # Commit chưa có hợp đồng thiết kế tham số hay chuyển động thì các job của phần đó không có mặt trong lượt
+          # chạy, và job trạng thái ghi là chưa thử. Không có gì để báo đạt.
+          tham_so=false
+          git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round8-contract.json" 2>/dev/null && tham_so=true
+          dong_hoc=false
+          git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round9-contract.json" 2>/dev/null && dong_hoc=true
+          # Phép thử của ứng dụng đọc đúng hợp đồng của commit này, không phải bản chép trong repo: lệch dạng là hỏng ngay.
+          if $dong_hoc; then git -C "$RUNNER_TEMP/cad3d.git" show "$sha:docs/round9-contract.json" > "$RUNNER_TEMP/hop-dong-r9.json"; echo "HOP_DONG_R9=$RUNNER_TEMP/hop-dong-r9.json" >> "$GITHUB_ENV"; fi
+          # Hợp đồng vòng 10: chép nguyên tệp của commit này ra chỗ tạm, phép thử đọc schema và ví dụ từ đó.
+          if git -C "$RUNNER_TEMP/cad3d.git" cat-file -e "$sha:docs/round10-contract.json" 2>/dev/null; then
+            mkdir "$RUNNER_TEMP/cad3d-nguon" && git -C "$RUNNER_TEMP/cad3d.git" archive "$sha" | tar x -C "$RUNNER_TEMP/cad3d-nguon"
+            echo "CAD3D_SRC=$RUNNER_TEMP/cad3d-nguon" >> "$GITHUB_ENV"
+            (cd "$RUNNER_TEMP/cad3d-nguon/docs" && sha256sum round1[01]-contract.json timed-policy.*.json)
+          fi
+          ket_luan="$(git -C "$RUNNER_TEMP/cad3d.git" show "$sha:docs/round10-contract.json" 2>/dev/null | jq 'has("conclusion")' 2>/dev/null || true)"; [ "$ket_luan" = true ] || ket_luan=false
+          # Hợp đồng nói trước công cụ, nên phải thấy công cụ trong mã nguồn Rust của commit thì mới có phép thử bài vẽ.
+          ve_duong=false
+          if [ -d "$RUNNER_TEMP/cad3d-nguon" ] && grep -rqs --include='*.rs' cad_path_synthesize "$RUNNER_TEMP/cad3d-nguon"; then ve_duong=true; fi
+          phep="$(jq -cn --argjson ve "$ve_duong" --argjson co "$tham_so" --argjson dong "$dong_hoc" --argjson ket "$ket_luan" '
+            [{phep: "driver", phong: "Phòng STEM 8"}, {phep: "design", phong: "Phòng STEM 8"},
+             {phep: "ho-so", phong: "Phòng Ân'"'"'s 8"}, {phep: "doi-chu", phong: "Phòng Ân'"'"'s 8"},
+             {phep: "cold", phong: "Phòng STEM 8"}, {phep: "clients", phong: "Phòng Ân'"'"'s 8"}]
+            + if $co then [{phep: "tham-so", phong: "Phòng Ân'"'"'s 8"}] else [] end
+            + if $dong then [{phep: "chuyen-dong", phong: "Phòng Ân'"'"'s 8"}, {phep: "truc", phong: "Phòng Ân'"'"'s 8"}] else [] end
+            + if $ket then [{phep: "ket-luan", phong: "Phòng Ân'"'"'s 8"}] else [] end
+            + if $ve then [{phep: "duong", phong: "Phòng Ân'"'"'s 8"}, {phep: "dau-phu", phong: "Phòng Ân'"'"'s 8"}] else [] end')"
+          echo "Thiết kế tham số trong commit này: $tham_so. Chuyển động: $dong_hoc. Kết luận riêng: $ket_luan. Cơ cấu từ đường: $ve_duong"
+          { echo "sha=$sha"; echo "tham_so=$tham_so"; echo "dong_hoc=$dong_hoc"; echo "ve_duong=$ve_duong"; echo "phep=$phep"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: "Môi trường: Rust, wasm-pack"
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' ../../rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
+          cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
+      - run: npm ci
+      - run: npm run engine
+      - name: Engine vừa dịch từ nguồn đúng từng byte bản dựng sẵn mà bộ cài cá nhân dùng
+        run: node tools/engine-dung-san.mjs so
+      - run: npm ci
+        working-directory: apps/machlab/mcp
+      - name: "Máy chủ MCP của Mạch Lab, gồm cả 155 câu trả lời của firmware không đổi"
+        working-directory: apps/machlab/mcp
+        run: npm test
+      - name: "Trục mô phỏng: firmware, mô hình, báo cáo và hợp đồng của cad3d"
+        run: node --test test/truc*.test.mjs
+      - name: "Firmware một trục của phép thử: dịch lại từ nguồn ra đúng từng byte"
+        working-directory: apps/hardware-demo
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-avr=1:7.3.0+Atmel3.7.0-1 avr-libc=1:2.0.0+Atmel3.7.0-1 binutils-avr=2.26.20160125+Atmel3.7.0-2
+          node e2e/truc-buoc/build.mjs --check
+      - name: Phép thử của ứng dụng
+        working-directory: apps/hardware-demo
+        run: npm test
+      - name: Gom engine, giấy phép của engine và driver
+        run: |
+          mkdir -p "$RUNNER_TEMP/tu-linux"
+          cp -r engine "$RUNNER_TEMP/tu-linux/engine"
+          (cd ../.. && node apps/hardware-demo/package/licenses.mjs . wasm32-unknown-unknown "$RUNNER_TEMP/tu-linux/rust-labwired-wasm.txt" labwired-wasm)
+          (cd ../.. && node apps/hardware-demo/package/sbom.mjs . wasm32-unknown-unknown "$RUNNER_TEMP/tu-linux/rust-labwired-wasm.json" labwired-wasm)
+          driver="$RUNNER_TEMP/driver"
+          mkdir -p "$driver/apps/hardware-demo" "$driver/apps/machlab/mcp/integration" "$driver/node_modules"
+          cp -r ../hardware-demo/e2e "$driver/apps/hardware-demo/e2e"
+          mkdir -p "$driver/apps/hardware-demo/package"
+          cp ../hardware-demo/package/audit-zip.mjs "$driver/apps/hardware-demo/package/"
+          mkdir -p "$driver/apps/hardware-demo/test"
+          cp -r ../hardware-demo/ho-so-mau "$driver/apps/hardware-demo/ho-so-mau"
+          cp -r ../hardware-demo/test/ho-so-mau "$driver/apps/hardware-demo/test/ho-so-mau"
+          mkdir "$driver/apps/hardware-demo/ve-duong"
+          cp ../hardware-demo/ve-duong/tieu-chi.json "$driver/apps/hardware-demo/ve-duong/"
+          # Đề của bài vẽ sinh ở đây, sau khi hai bản đã khóa. Lệnh chấm nằm ở job khác và không vào máy chạy ứng dụng.
+          python3 -I ../hardware-demo/ve-duong/cham.py sinh "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$driver/de"
+          cp mcp/integration/{png,session}.mjs "$driver/apps/machlab/mcp/integration/"
+          cp mcp/package.json "$driver/apps/machlab/mcp/"
+          cp -r mcp/node_modules "$driver/apps/machlab/mcp/node_modules"
+          cp -r node_modules/playwright-core "$driver/node_modules/"
+          # Bộ thử sang máy Windows không có repo: thiếu một tệp thì phải lộ ở đây, không phải sau nửa giờ.
+          node ../hardware-demo/package/du-tep.mjs "$driver"/apps/hardware-demo/e2e/{driver,design,ho-so,doi-chu,cold,clients,tham-so,chuyen-dong,truc,ket-luan,duong,dau-phu}.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tu-linux
+          path: ${{ runner.temp }}/tu-linux
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: driver
+          path: ${{ runner.temp }}/driver
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  bo-cham:
+    name: bộ chấm hình học và bộ kiểm động học tự thử (Open CASCADE)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/hardware-demo/cham-hinh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Open CASCADE đúng bản, đúng mã băm"
+        run: |
+          python="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 | sort -V | tail -1)"
+          "$python" -m venv "$RUNNER_TEMP/occ"
+          "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r requirements.txt
+      - name: Khối đúng phải qua, mỗi điều sai phải bị bắt đúng chỗ
+        run: '"$RUNNER_TEMP/occ/bin/python" -I test_cham.py'
+      - name: "Động học: câu trả lời đúng phải qua, mỗi điều sai phải bị bắt đúng chỗ"
+        run: '"$RUNNER_TEMP/occ/bin/python" -I ../dong-hoc/test_kiem.py'
+      - name: "Đường vẽ: bộ chấm, rồi máy tự dựng đọc lại từ STEP, đúng và cố ý hỏng"
+        run: |
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_ve_duong.py
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_cham_truc.py
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_bai.py
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_nguon.py
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_tai_lap.py
+          "$RUNNER_TEMP/occ/bin/python" -I ../ve-duong/test_kiem_duong.py > "$RUNNER_TEMP/kiem-duong.txt" 2>&1 || { tail -80 "$RUNNER_TEMP/kiem-duong.txt"; exit 1; }
+          tail -3 "$RUNNER_TEMP/kiem-duong.txt"
+
+  package:
+    name: đóng gói (Windows)
+    needs: engine
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: lab
+    steps:
+      - name: "Môi trường: giữ nguyên ký tự xuống dòng của hai repo"
+        working-directory: .
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: ${{ needs.engine.outputs.cad_sha }}
+          path: cad3d
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: "Môi trường: engine của job Linux, Rust của cad3d"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n tu-linux -D "$env:RUNNER_TEMP\tu-linux"
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "$env:RUNNER_TEMP\tu-linux\engine" apps\machlab\engine -Recurse
+          Set-Location "$env:GITHUB_WORKSPACE\cad3d\apps"
+          rustup show active-toolchain
+          if ($LASTEXITCODE) { rustup toolchain install; if ($LASTEXITCODE) { exit 1 } }
+      - name: Đóng gói
+        env:
+          CAD_SHA: ${{ needs.engine.outputs.cad_sha }}
+        run: node apps/hardware-demo/package/build.mjs --lab-sha $env:GITHUB_SHA --cad-sha $env:CAD_SHA --cad-checkout "$env:GITHUB_WORKSPACE\cad3d" --out "$env:RUNNER_TEMP\goi" --wasm-licenses "$env:RUNNER_TEMP\tu-linux\rust-labwired-wasm.txt" --wasm-crates "$env:RUNNER_TEMP\tu-linux\rust-labwired-wasm.json"
+      - name: Nén, tính mã SHA-256
+        run: |
+          $out = "$env:RUNNER_TEMP\giao"
+          New-Item -ItemType Directory $out | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -a -c -f "$out\Hardware-Studio-AI-win-x64.zip" -C "$env:RUNNER_TEMP\goi" Hardware-Studio-AI thu-ai
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "$env:RUNNER_TEMP\goi\bao-cao\*" $out
+          [IO.File]::WriteAllText("$out\CHUA-DUYET-DUNG-MO.txt", "Gói cách ly để kiểm tra, chưa được duyệt cho ai dùng. Trạng thái: phần tóm tắt của lượt chạy và apps/hardware-demo/package/phan-phoi.json.`n")
+          $sums = Get-ChildItem $out -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }
+          [IO.File]::WriteAllText("$out\SHA256SUMS", ($sums -join "`n") + "`n")
+          Get-Content "$out\SHA256SUMS"
+          "ZIP: {0:N1} MB" -f ((Get-Item "$out\Hardware-Studio-AI-win-x64.zip").Length / 1MB)
+      - name: Phép thử của ứng dụng, trên Windows
+        run: |
+          npm ci --prefix apps/machlab/mcp
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location apps\hardware-demo
+          npm test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cach-ly-chua-duyet
+          path: ${{ runner.temp }}/giao
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  audit:
+    name: đối chiếu và quét, không chạy gói (Windows)
+    needs: [engine, package]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: "Môi trường: giữ nguyên ký tự xuống dòng"
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: ${{ needs.engine.outputs.cad_sha }}
+          path: cad3d
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Tải gói cách ly, đối chiếu SHA256SUMS
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n cach-ly-chua-duyet -D "$env:RUNNER_TEMP\goi"
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($line in Get-Content "$env:RUNNER_TEMP\goi\SHA256SUMS") {
+            $sha, $name = $line -split '  ', 2
+            if ((Get-FileHash "$env:RUNNER_TEMP\goi\$name").Hash -ne $sha) { throw "Sai mã: $name" }
+          }
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\bao-cao" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\goi\*" "$env:RUNNER_TEMP\bao-cao" -Exclude *.zip
+      - name: Đối chiếu tĩnh, so từng tệp với nguồn
+        run: node lab/apps/hardware-demo/package/audit.mjs "$env:RUNNER_TEMP\goi\Hardware-Studio-AI-win-x64.zip" --manifest "$env:RUNNER_TEMP\goi\danh-muc-tep.json" --sources --repo labwired-core=lab --repo cad3d=cad3d --out "$env:RUNNER_TEMP\bao-cao"
+      - name: Chữ ký Authenticode và Microsoft Defender
+        run: ./lab/apps/hardware-demo/package/audit-windows.ps1 -Zip "$env:RUNNER_TEMP\goi\Hardware-Studio-AI-win-x64.zip" -Audit "$env:RUNNER_TEMP\bao-cao\doi-chieu-tinh.json" -Out "$env:RUNNER_TEMP\bao-cao"
+      - name: Báo cáo, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bao-cao-doi-chieu
+          path: ${{ runner.temp }}/bao-cao
+          overwrite: true
+          retention-days: 2
+
+  verify:
+    name: thử gói trên máy khác, ${{ matrix.phep }} (Windows)
+    needs: [engine, audit] # chỉ chạy gói sau khi đối chiếu và quét đạt
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.engine.outputs.phep) }}
+    env:
+      PHONG: ${{ matrix.phong }}
+      PHEP: ${{ matrix.phep }}
+      SEED: ${{ github.run_id }}-${{ github.run_attempt }} # biến thể của tham-so và chuyen-dong: không ai biết trước, ghi trong nhật ký
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Không checkout. Node này chỉ chạy driver; ứng dụng dùng node.exe trong gói.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Tải gói và driver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($name in 'cach-ly-chua-duyet', 'driver') {
+            gh run download ${{ github.run_id }} -R ${{ github.repository }} -n $name -D "$env:RUNNER_TEMP\$name"
+            if ($LASTEXITCODE) { exit 1 }
+          }
+      - name: "Claude Code và Codex CLI, đúng bản đã ghi trong ứng dụng"
+        if: ${{ matrix.phep == 'clients' }}
+        run: |
+          $cli = "$env:RUNNER_TEMP\cli"
+          npm install -g --prefix $cli --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item (Get-Command node).Source $cli
+          Get-ChildItem $cli | Select-Object Name
+      - name: Đối chiếu SHA256SUMS, giải nén vào thư mục có tên tiếng Việt
+        run: |
+          $from = "$env:RUNNER_TEMP\cach-ly-chua-duyet"
+          foreach ($line in Get-Content "$from\SHA256SUMS") {
+            $sha, $name = $line -split '  ', 2
+            if ((Get-FileHash "$from\$name").Hash -ne $sha) { throw "Sai mã: $name" }
+          }
+          $room = "$env:RUNNER_TEMP\$env:PHONG"
+          Expand-Archive "$from\Hardware-Studio-AI-win-x64.zip" $room
+          $root = "$room\Hardware-Studio-AI"
+          # Trình duyệt đánh dấu tệp tải về như thế này.
+          Get-ChildItem $root -Recurse -Include *.exe, *.cmd | ForEach-Object { Set-Content $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
+          "HS=$root" >> $env:GITHUB_ENV
+          (Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum) | ForEach-Object { "Sau khi giải nén: {0} tệp, {1:N0} MB" -f $_.Count, ($_.Sum / 1MB) }
+      - name: Thư mục gói thành chỉ đọc, có phép đối chứng
+        run: |
+          # Mọi người, kể cả tài khoản quản trị của runner: cấm ghi, sửa thuộc tính và xóa.
+          icacls $env:HS /deny '*S-1-1-0:(OI)(CI)(WD,AD,WEA,WA,DE,DC)'
+          if ($LASTEXITCODE) { exit 1 }
+          icacls $env:HS
+          icacls "$env:HS\app\lab\apps\hardware-demo\start.mjs"
+          $wrote = 0
+          foreach ($try in { [IO.File]::WriteAllText("$env:HS\thu-ghi.txt", 'x') }, { [IO.File]::OpenWrite("$env:HS\app\lab\apps\hardware-demo\start.mjs").Close() }) {
+            try { & $try; $wrote++ } catch { "Ghi thử bị từ chối: $($_.Exception.InnerException.Message)" }
+          }
+          if ($wrote) { whoami /priv; throw "Thư mục vẫn ghi được ($wrote/2), phép thử vô nghĩa" }
+          exit 0
+      - name: Chặn ba tệp chạy của gói gọi ra ngoài, có phép đối chứng
+        if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; cổng giao vẫn cần mọi bước đạt
+        run: |
+          Set-Content "$env:RUNNER_TEMP\goi-ngoai.mjs" "try { const r = await fetch('https://nodejs.org/', { signal: AbortSignal.timeout(15000) }); console.log('gọi được ' + r.status); } catch (e) { console.log('không gọi được: ' + (e.cause?.code ?? e.name)); process.exit(3); }"
+          $node = "$env:HS\app\node\node.exe"
+          & $node "$env:RUNNER_TEMP\goi-ngoai.mjs"
+          if ($LASTEXITCODE) { throw 'Đối chứng hỏng: trước khi chặn đã không có mạng' }
+          Set-NetFirewallProfile -All -Enabled True
+          foreach ($exe in 'node\node.exe', 'cad3d\cad3d-mcp.exe', 'cad3d\plate-studio.exe') {
+            New-NetFirewallRule -DisplayName "chan $exe" -Direction Outbound -Action Block -Program "$env:HS\app\$exe" | Out-Null
+          }
+          # Ghi mọi kết nối bị tường lửa chặn vào nhật ký Security, sự kiện 5157.
+          auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /failure:enable
+          if ($LASTEXITCODE) { exit 1 }
+          & $node "$env:RUNNER_TEMP\goi-ngoai.mjs"
+          if ($LASTEXITCODE -ne 3) { throw 'Đã chặn mà node.exe của gói vẫn ra được mạng' }
+          Start-Sleep 2
+          $seen = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5157 } -ErrorAction SilentlyContinue | Where-Object Message -Match 'Hardware-Studio-AI')
+          "Đối chứng: nhật ký ghi $($seen.Count) kết nối bị chặn của node.exe trong gói"
+          if (-not $seen.Count) { throw 'Nhật ký không thấy kết nối vừa bị chặn, không dùng làm bằng chứng được' }
+          Start-Sleep 1
+          "SINCE=$((Get-Date).ToString('o'))" >> $env:GITHUB_ENV
+          exit 0
+      - name: Chạy phép thử
+        if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; cổng giao vẫn cần mọi bước đạt
+        run: |
+          $more = @{ clients = "$env:RUNNER_TEMP\cli"; cold = '30'; 'tham-so' = $env:SEED; 'chuyen-dong' = $env:SEED; duong = "$env:RUNNER_TEMP\driver\de" }[$env:PHEP]
+          node "$env:RUNNER_TEMP\driver\apps\hardware-demo\e2e\$env:PHEP.mjs" $env:HS "$env:RUNNER_TEMP\kiem-thu" $more
+      - name: Ứng dụng không hề thử gọi ra ngoài
+        if: ${{ !cancelled() }} # một lượt cho biết hết lỗi; cổng giao vẫn cần mọi bước đạt
+        run: |
+          $tried = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5157; StartTime = [datetime]$env:SINCE } -ErrorAction SilentlyContinue | Where-Object Message -Match 'Hardware-Studio-AI')
+          $tried | ForEach-Object Message
+          "Kết nối ra ngoài bị chặn từ lúc mở ứng dụng: $($tried.Count)" | Tee-Object "$env:RUNNER_TEMP\kiem-thu\mang.txt"
+          if ($tried.Count) { exit 1 }
+          exit 0
+      - name: Nhật ký, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kiem-thu-${{ matrix.phep }}
+          path: |
+            ${{ runner.temp }}/kiem-thu/truc
+            ${{ runner.temp }}/kiem-thu/*.txt
+            ${{ runner.temp }}/kiem-thu/*.json
+            ${{ runner.temp }}/kiem-thu/*.png
+            ${{ runner.temp }}/kiem-thu/*.zip
+          overwrite: true
+          retention-days: 2
+
+      - name: STEP, BOM và manifest của cụm tham số, tách khỏi bộ cài
+        if: ${{ !cancelled() && matrix.phep == 'tham-so' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hinh-hoc-cum-tham-so
+          path: ${{ runner.temp }}/kiem-thu/hinh-hoc
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+      - name: Tư thế, CSV, STEP ở từng góc và đề của Lab, tách khỏi bộ cài
+        if: ${{ !cancelled() && matrix.phep == 'chuyen-dong' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dong-hoc-chua-kiem
+          path: ${{ runner.temp }}/kiem-thu/dong-hoc
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+      - name: Đề, câu trả lời, hồ sơ và trace của bài vẽ, tách khỏi bộ cài
+        if: ${{ !cancelled() && matrix.phep == 'duong' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bai-ve-chua-cham
+          path: ${{ runner.temp }}/kiem-thu/duong
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  cham-hinh:
+    name: chấm STEP của cụm tham số (Open CASCADE)
+    needs: [engine, verify]
+    if: ${{ !cancelled() && needs.engine.outputs.tham_so == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/hardware-demo/cham-hinh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Open CASCADE đúng bản, đúng mã băm"
+        run: |
+          python="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 | sort -V | tail -1)"
+          "$python" -m venv "$RUNNER_TEMP/occ"
+          "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r requirements.txt
+      - name: Tải hình học do máy Windows xuất ra
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -R ${{ github.repository }} -n hinh-hoc-cum-tham-so -D "$RUNNER_TEMP/hinh"
+      - name: Từng tệp STEP, manifest và BOM so với công thức của Mạch Lab
+        run: |
+          mkdir -p "$RUNNER_TEMP/kq"
+          "$RUNNER_TEMP/occ/bin/python" -I cham.py bai "$RUNNER_TEMP/hinh" --ghi "$RUNNER_TEMP/kq/cham-hinh.json" | tee "$RUNNER_TEMP/kq/cham-hinh.txt"
+      - name: Kết quả chấm, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cham-hinh-cum-tham-so
+          path: ${{ runner.temp }}/kq
+          overwrite: true
+          retention-days: 2
+
+  kiem-dong-hoc:
+    name: kiểm động học bằng công thức riêng và Open CASCADE
+    needs: [engine, verify]
+    if: ${{ !cancelled() && needs.engine.outputs.dong_hoc == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/hardware-demo/dong-hoc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Open CASCADE đúng bản, đúng mã băm"
+        run: |
+          python="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 | sort -V | tail -1)"
+          "$python" -m venv "$RUNNER_TEMP/occ"
+          "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r ../cham-hinh/requirements.txt
+      - name: Tải câu trả lời, CSV và STEP mà máy Windows ghi lại
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n dong-hoc-chua-kiem -D "$RUNNER_TEMP/dong-hoc"
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n kiem-thu-chuyen-dong -D "$RUNNER_TEMP/kq/giao-dien" || echo "Không có ảnh giao diện và nhật ký"
+      - name: Từng tư thế, lời khai va chạm, CSV và STEP so với công thức của Mạch Lab
+        run: |
+          mkdir -p "$RUNNER_TEMP/kq"
+          "$RUNNER_TEMP/occ/bin/python" -I kiem.py bai "$RUNNER_TEMP/dong-hoc" --ghi "$RUNNER_TEMP/kq/kiem-dong-hoc.json" | tee "$RUNNER_TEMP/kq/kiem-dong-hoc.txt"
+      - name: Gom bằng chứng kèm chương trình kiểm lại, không có ứng dụng
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kq/chuong-trinh"
+          cp -r . "$RUNNER_TEMP/kq/chuong-trinh/dong-hoc"
+          cp -r ../cham-hinh "$RUNNER_TEMP/kq/chuong-trinh/cham-hinh"
+          [ -d "$RUNNER_TEMP/dong-hoc" ] && cp -r "$RUNNER_TEMP/dong-hoc" "$RUNNER_TEMP/kq/du-lieu"
+          find "$RUNNER_TEMP/kq" -name __pycache__ -prune -exec rm -r {} +
+          (cd "$RUNNER_TEMP/kq" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && wc -l SHA256SUMS)
+      - name: Kết quả kiểm, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bang-chung-dong-hoc
+          path: ${{ runner.temp }}/kq
+          overwrite: true
+          retention-days: 2
+
+  cham-bai-ve:
+    name: chấm bài vẽ bằng đường tính lại từ STEP
+    needs: [engine, verify]
+    if: ${{ !cancelled() && needs.engine.outputs.ve_duong == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/hardware-demo/ve-duong
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Open CASCADE đúng bản, đúng mã băm"
+        run: |
+          python="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 | sort -V | tail -1)"
+          "$python" -m venv "$RUNNER_TEMP/occ"
+          "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r ../cham-hinh/requirements.txt
+      - name: Tải đề, hồ sơ và trace mà máy Windows ghi lại
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bai-ve-chua-cham -D "$RUNNER_TEMP/duong"
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n kiem-thu-duong -D "$RUNNER_TEMP/kq/giao-dien" || echo "Không có ảnh giao diện và nhật ký"
+      - name: "Hợp đồng và ngưỡng: byte gốc của commit cad3d đã ghim, không lấy từ báo cáo hay từ máy chạy ứng dụng"
+        env:
+          CAD_SHA: ${{ needs.engine.outputs.cad_sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kq"
+          git clone -q --bare --filter=tree:0 https://github.com/vansyson1308/cad3d.git "$RUNNER_TEMP/cad3d.git"
+          python3 -I ghim.py "$RUNNER_TEMP/cad3d.git" "$CAD_SHA" "$RUNNER_TEMP/kq/ghim"
+      - name: Từng hồ sơ, từng cách phá và từng lần chạy trục
+        env:
+          CAD_SHA: ${{ needs.engine.outputs.cad_sha }}
+        run: |
+          "$RUNNER_TEMP/occ/bin/python" -I bai.py "$RUNNER_TEMP/duong" --ghim "$RUNNER_TEMP/kq/ghim" --cad-sha "$CAD_SHA" --lab-sha "$GITHUB_SHA" --ghi "$RUNNER_TEMP/kq/cham-bai-ve.json" | tee "$RUNNER_TEMP/kq/cham-bai-ve.txt"
+      - name: "Phản ví dụ của QC trên chính dữ liệu này: đối chứng đạt, mỗi chỗ sửa bị chặn đúng tên trường"
+        env:
+          CAD_SHA: ${{ needs.engine.outputs.cad_sha }}
+        run: |
+          "$RUNNER_TEMP/occ/bin/python" -I tai_hien_r11.py "$RUNNER_TEMP/duong" --ghim "$RUNNER_TEMP/kq/ghim" --cad-sha "$CAD_SHA" --lab-sha "$GITHUB_SHA" | tee "$RUNNER_TEMP/kq/phan-vi-du-qc.txt"
+      - name: Gom bằng chứng kèm chương trình chấm lại, không có ứng dụng
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kq/chuong-trinh"
+          for d in ve-duong dong-hoc cham-hinh; do cp -r "../$d" "$RUNNER_TEMP/kq/chuong-trinh/$d"; done
+          [ -d "$RUNNER_TEMP/duong" ] && cp -r "$RUNNER_TEMP/duong" "$RUNNER_TEMP/kq/du-lieu"
+          cp CHAM-LAI.md "$RUNNER_TEMP/kq/HUONG-DAN.md"
+          find "$RUNNER_TEMP/kq" -name __pycache__ -prune -exec rm -r {} +
+          (cd "$RUNNER_TEMP/kq" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && wc -l SHA256SUMS)
+      - name: Kết quả chấm, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bang-chung-bai-ve
+          path: ${{ runner.temp }}/kq
+          overwrite: true
+          retention-days: 2
+
+  cham-lai:
+    name: chấm lại từ bằng chứng đã tải, đúng lệnh trong hướng dẫn (${{ matrix.he }})
+    needs: [cham-bai-ve]
+    if: ${{ !cancelled() && needs.cham-bai-ve.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {he: Linux, may: ubuntu-24.04, vo: bash}
+          - {he: Windows, may: windows-2025, vo: pwsh}
+    runs-on: ${{ matrix.may }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    # Không checkout: người tải bằng chứng cũng không có repo này.
+    steps:
+      - name: Tải bằng chứng, chạy khối lệnh bash của HUONG-DAN.md
+        if: ${{ matrix.vo == 'bash' }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bang-chung-bai-ve -D bang-chung
+          cd bang-chung
+          sha256sum -c --quiet SHA256SUMS
+          export PATH="$(dirname "$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3.13 | sort -V | tail -1)"):$PATH"
+          sed -n '/^```bash$/,/^```$/p' HUONG-DAN.md | sed '/^```/d' > "$RUNNER_TEMP/lenh.sh"
+          cat "$RUNNER_TEMP/lenh.sh"
+          bash -e "$RUNNER_TEMP/lenh.sh"
+          jq -e '.ket_luan == "PASS"' ket-qua.json
+      - name: Tải bằng chứng, chạy khối lệnh PowerShell của HUONG-DAN.md
+        if: ${{ matrix.vo == 'pwsh' }}
+        shell: pwsh
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bang-chung-bai-ve -D bang-chung
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location bang-chung
+          $block = [regex]::Match([IO.File]::ReadAllText("$PWD\HUONG-DAN.md"), '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
+          $lines = $block -split '\r?\n' | Where-Object { $_ }
+          if ($lines.Count -ne 4) { throw "Hướng dẫn có $($lines.Count) lệnh, chờ 4" }
+          foreach ($line in $lines) { Write-Host "> $line"; & ([scriptblock]::Create($line)); if ($LASTEXITCODE) { throw "Mã thoát $LASTEXITCODE" } }
+          if ((Get-Content ket-qua.json -Raw -Encoding utf8 | ConvertFrom-Json).ket_luan -ne 'PASS') { throw 'Không ra PASS' }
+
+  trang-thai:
+    name: trạng thái phân phối, không giao gì
+    needs: [engine, verify, cham-hinh, kiem-dong-hoc, cham-bai-ve, cham-lai]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Gói của lượt này và những bằng chứng còn thiếu
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY: ${{ needs.verify.result }}
+          THAM_SO: ${{ needs.engine.outputs.tham_so }}
+          CHAM: ${{ needs.cham-hinh.result }}
+          DONG_HOC: ${{ needs.engine.outputs.dong_hoc }}
+          KIEM: ${{ needs.kiem-dong-hoc.result }}
+          VE_DUONG: ${{ needs.engine.outputs.ve_duong }}
+          BAI_VE: ${{ needs.cham-bai-ve.result }}
+          CHAM_LAI: ${{ needs.cham-lai.result }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n bao-cao-doi-chieu -D bao-cao || echo "Không có báo cáo đối chiếu"
+          {
+            echo "Lượt ${{ github.run_id }}, phép thử trên Windows Server: $VERIFY"
+            [ "$THAM_SO" = true ] && echo "Thiết kế tham số, STEP chấm bằng Open CASCADE: $CHAM" || echo "Thiết kế tham số: CHƯA THỬ, cad3d đang ghim chưa có"
+            [ "$DONG_HOC" = true ] && echo "Chuyển động, kiểm bằng công thức riêng và Open CASCADE: $KIEM" || echo "Chuyển động: CHƯA THỬ, cad3d đang ghim chưa có"
+            [ "$VE_DUONG" = true ] && echo "Cơ cấu một trục từ đường mong muốn, chấm từ STEP: $BAI_VE" || echo "Cơ cấu một trục từ đường mong muốn: CHƯA THỬ, cad3d đang ghim chưa có công cụ"
+            [ "$VE_DUONG" = true ] && echo "Chấm lại từ bằng chứng đã tải, đúng lệnh trong hướng dẫn, Linux và Windows: $CHAM_LAI"
+            grep '\.zip$' bao-cao/SHA256SUMS || true
+            jq -r '"labwired-core \(.labwired.sha)\ncad3d \(.cad3d.sha)\nCAD3D đủ khả năng vòng 7: \(.designContract.ok) \(.designContract.missing)"' bao-cao/release-manifest.json || true
+            jq -r '"Đối chiếu tĩnh: \(.status)"' bao-cao/doi-chieu-tinh.json || true
+            jq -r '"Defender: \(.status), engine \(.computer.AMEngineVersion), chữ ký nhận diện \(.computer.AntivirusSignatureVersion)"' bao-cao/defender.json || true
+            jq -r '"Tệp tự xây: \(.ownBinaries)"' bao-cao/authenticode.json || true
+            echo
+          } | sed 's/$/  /' | tee -a "$GITHUB_STEP_SUMMARY"
+          node apps/hardware-demo/package/gate.mjs || [ $? -eq 3 ] # 3 là BLOCKED, trạng thái đúng của lúc này

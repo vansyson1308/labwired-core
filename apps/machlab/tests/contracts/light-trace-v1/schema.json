@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/vansyson1308/labwired-core/light-trace-v1.json",
+  "title": "hsa.light-trace v1",
+  "$comment": "JSON Schema không diễn đạt được ba luật: tệp tối đa 64 KiB, onBelow <= offAtOrAbove, samples và outputs dài bằng nhau. Bên đọc phải tự kiểm. Xem README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "version",
+    "source",
+    "board",
+    "signal",
+    "input",
+    "timebase",
+    "engineSha256",
+    "elfSha256",
+    "boardSha256",
+    "onBelow",
+    "offAtOrAbove",
+    "initial",
+    "samples",
+    "outputs"
+  ],
+  "properties": {
+    "schema": {
+      "const": "hsa.light-trace"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "source": {
+      "enum": [
+        "fixture",
+        "labwired-wasm"
+      ]
+    },
+    "board": {
+      "const": "arduino-nano"
+    },
+    "signal": {
+      "const": "PB5"
+    },
+    "input": {
+      "const": "ADC0"
+    },
+    "timebase": {
+      "const": "sample-index"
+    },
+    "engineSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "elfSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "boardSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "onBelow": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "offAtOrAbove": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "initial": {
+      "type": "integer",
+      "const": 0
+    },
+    "samples": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1
+      }
+    }
+  }
+}

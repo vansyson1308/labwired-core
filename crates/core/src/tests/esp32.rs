@@ -140,6 +140,7 @@ const ROM_UART_TX_ONE_CHAR: u32 = 0x4000_9200;
 // every byte the firmware prints, and looks identical to a correct setup from
 // the outside. This pins the bytes at the entry point as the ROM's own
 // `entry a1, 32`, which is what `install_rom_console` puts there.
+#[cfg(feature = "esp32-rom-console")] // runs the ROM code itself
 #[test]
 fn esp32_rom_console_entry_is_real_code_not_a_break() {
     use crate::peripherals::esp_xtensa_common::rom_thunks::ROM_THUNK_BREAK_BYTES;
@@ -166,6 +167,7 @@ fn esp32_rom_console_entry_is_real_code_not_a_break() {
 // literals via `l32r`, computes the UART base from the ROM's own descriptor,
 // polls STATUS and stores to the FIFO through the ordinary bus. No thunk is
 // dispatched at any point.
+#[cfg(feature = "esp32-rom-console")] // runs the ROM code itself
 #[test]
 fn esp32_rom_uart_tx_one_char_executes_and_reaches_the_sink() {
     use crate::{SimulationConfig, SimulationObserver};
@@ -236,6 +238,7 @@ fn esp32_rom_uart_tx_one_char_executes_and_reaches_the_sink() {
 // `%d` is deliberate: it exercises `_cvt`, the division thunks and the rodata
 // digit table, which a plain string would leave untested. The `\r` proves the
 // newline expansion, which a reimplementation would have missed.
+#[cfg(feature = "esp32-rom-console")] // runs the ROM code itself
 #[test]
 fn esp32_rom_ets_printf_formats_and_reaches_the_sink() {
     use crate::{SimulationConfig, SimulationObserver};

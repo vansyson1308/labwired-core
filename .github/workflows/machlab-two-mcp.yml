@@ -1,0 +1,208 @@
+# Hai MCP thật trong cùng một lần chạy: Mạch Lab (repo này) và cad3d-mcp, cả hai
+# dựng từ mã nguồn ở SHA cố định.
+#
+# TÙY CHỌN: không phải điều kiện gộp của bài học hay của kernel. Đỏ ở đây nghĩa là
+# hai repo chưa khớp nhau, không nói bài học hỏng.
+#
+# Mã của PR và của repo kia chạy ở đây, nên: không có bí mật, chỉ quyền đọc, không
+# giữ token sau checkout, không dùng pull_request_target.
+name: machlab-two-mcp
+
+on:
+  pull_request:
+    paths:
+      - "apps/machlab/mcp/**"
+      - "apps/machlab/tests/contracts/**"
+      # Firmware, phép đọc chân, worker, schema.
+      - "apps/machlab/firmware/**"
+      - "apps/machlab/morph-one/**"
+      - "apps/machlab/src/core/**"
+      - "apps/machlab/src/data/**"
+      - "apps/machlab/src/worker.js"
+      - "apps/machlab/tools/**"
+      - "apps/machlab/package.json"
+      - "apps/machlab/package-lock.json"
+      # Những gì đi vào engine WebAssembly.
+      - "crates/**"
+      - "configs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/machlab-two-mcp.yml"
+  workflow_dispatch:
+    inputs:
+      cad_sha:
+        description: "Commit đầy đủ (40 ký tự) của vansyson1308/cad3d. Bỏ trống: cặp đã kiểm"
+        required: false
+
+permissions:
+  contents: read
+  actions: read # job Windows tải engine từ cùng lượt chạy
+
+concurrency:
+  group: machlab-two-mcp-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22.24.0"
+  WASM_PACK_VERSION: "0.13.1"
+  # Cặp đã kiểm. Đổi SHA này là một commit có người xem lại.
+  CAD_SHA: ${{ inputs.cad_sha || '162f58f4f0bc69036dbf614d76ebfffd72d9e5d4' }}
+  LAB_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  linux:
+    name: hai MCP thật (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+        working-directory: mach lab/apps/machlab
+    steps:
+      - name: SHA phải đủ 40 ký tự
+        working-directory: .
+        run: '[[ "$CAD_SHA" =~ ^[0-9a-f]{40}$ && "$LAB_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.LAB_SHA }}
+          path: mach lab
+          fetch-depth: 0 # tools/build-engine.mjs cần commit cuối cùng chạm vào engine
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: ${{ env.CAD_SHA }}
+          path: cad 3d
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: "Môi trường: Rust của từng repo, wasm-pack"
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' ../../rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
+          (cd "$GITHUB_WORKSPACE/cad 3d/apps" && (rustup show active-toolchain || rustup toolchain install))
+          cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
+      - run: npm ci
+      - run: npm run engine
+      - run: npm ci
+        working-directory: mach lab/apps/machlab/mcp
+      - name: "Hai máy chủ thật, chế độ bắt buộc: đèn"
+        working-directory: mach lab/apps/machlab/mcp
+        run: npm run integration:real -- --cad-checkout "$GITHUB_WORKSPACE/cad 3d" --out "$RUNNER_TEMP/hai-mcp/den"
+      - name: "Hai máy chủ thật, chế độ bắt buộc: chữ số"
+        if: ${{ !cancelled() }}
+        working-directory: mach lab/apps/machlab/mcp
+        run: npm run integration:digit -- --cad-checkout "$GITHUB_WORKSPACE/cad 3d" --out "$RUNNER_TEMP/hai-mcp/chu-so"
+      - name: "Phép kiểm thứ hai, độc lập: lightdock-qc.mjs"
+        if: ${{ !cancelled() }}
+        working-directory: mach lab/apps/machlab/mcp
+        run: node integration/lightdock-qc.mjs "$PWD/server.mjs" "$GITHUB_WORKSPACE/cad 3d/apps/target/release/cad3d-mcp" "$RUNNER_TEMP/hai-mcp/lightdock-qc"
+      - name: "Môi trường: Chromium"
+        if: ${{ !cancelled() }}
+        run: npx playwright install --with-deps chromium
+      - name: "Kịch bản của CAD3D: 26 ảnh MCP, 26 ảnh trang, đọc bằng điểm ảnh"
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ github.workspace }}/mach lab/apps/machlab/node_modules # Playwright cho kịch bản của repo kia
+        run: node "$GITHUB_WORKSPACE/cad 3d/apps/cad3d-mcp/scenario/morph.mjs" "$PWD/mcp/server.mjs" "$RUNNER_TEMP/hai-mcp/morph"
+      - name: "Kiểm chéo báo cáo đó: verify_morph.py"
+        if: ${{ !cancelled() }}
+        run: python3 -I mcp/integration/verify_morph.py "$RUNNER_TEMP/hai-mcp/morph" --elf morph-one/firmware/prebuilt/chu-so.elf --cad "$CAD_SHA" --lab "$LAB_SHA" --full
+      - name: Đọc lại mọi bằng chứng, ghi release-candidate.json
+        run: |
+          node mcp/integration/confirm.mjs "$RUNNER_TEMP/hai-mcp" --cad-checkout "$GITHUB_WORKSPACE/cad 3d"
+          { echo '```json'; cat "$RUNNER_TEMP/hai-mcp/release-candidate.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hai-mcp-linux
+          path: |
+            ${{ runner.temp }}/hai-mcp
+            !${{ runner.temp }}/hai-mcp/lightdock-qc/*/data
+          overwrite: true
+          retention-days: 2
+      - name: Lưu engine cho job Windows
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hai-mcp-engine
+          path: mach lab/apps/machlab/engine
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  windows:
+    name: hai MCP thật (Windows)
+    needs: linux
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: mach lab/apps/machlab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.LAB_SHA }}
+          path: mach lab
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: ${{ env.CAD_SHA }}
+          path: cad 3d
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: "Môi trường: engine của job Linux, Rust của cad3d"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n hai-mcp-engine -D engine
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location "$env:GITHUB_WORKSPACE/cad 3d/apps"
+          rustup show active-toolchain
+          if ($LASTEXITCODE) { rustup toolchain install; if ($LASTEXITCODE) { exit 1 } }
+      - run: npm ci
+        working-directory: mach lab/apps/machlab/mcp
+      - name: "Hai máy chủ thật, chế độ bắt buộc: đèn"
+        working-directory: mach lab/apps/machlab/mcp
+        run: node integration/two-servers.mjs --require-real --cad-checkout "$env:GITHUB_WORKSPACE\cad 3d" --out "$env:RUNNER_TEMP\hai-mcp\den"
+      - name: "Hai máy chủ thật, chế độ bắt buộc: chữ số"
+        if: ${{ !cancelled() }}
+        working-directory: mach lab/apps/machlab/mcp
+        run: node integration/two-servers.mjs --require-real --flow digit --cad-checkout "$env:GITHUB_WORKSPACE\cad 3d" --out "$env:RUNNER_TEMP\hai-mcp\chu-so"
+      - name: "Phép kiểm thứ hai, độc lập: lightdock-qc.mjs"
+        if: ${{ !cancelled() }}
+        working-directory: mach lab/apps/machlab/mcp
+        run: node integration/lightdock-qc.mjs "$PWD\server.mjs" "$env:GITHUB_WORKSPACE\cad 3d\apps\target\release\cad3d-mcp.exe" "$env:RUNNER_TEMP\hai-mcp\lightdock-qc"
+      - name: "Môi trường: Chromium"
+        if: ${{ !cancelled() }}
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          npx playwright install chromium
+      - name: "Kịch bản của CAD3D: 26 ảnh MCP, 26 ảnh trang, đọc bằng điểm ảnh"
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ github.workspace }}\mach lab\apps\machlab\node_modules
+        run: node "$env:GITHUB_WORKSPACE\cad 3d\apps\cad3d-mcp\scenario\morph.mjs" "$PWD\mcp\server.mjs" "$env:RUNNER_TEMP\hai-mcp\morph"
+      - name: "Kiểm chéo báo cáo đó: verify_morph.py"
+        if: ${{ !cancelled() }}
+        run: python -I mcp/integration/verify_morph.py "$env:RUNNER_TEMP\hai-mcp\morph" --elf morph-one/firmware/prebuilt/chu-so.elf --cad "$env:CAD_SHA" --lab "$env:LAB_SHA" --full
+      - name: Đọc lại mọi bằng chứng, ghi release-candidate.json
+        run: node mcp/integration/confirm.mjs "$env:RUNNER_TEMP\hai-mcp" --cad-checkout "$env:GITHUB_WORKSPACE\cad 3d"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hai-mcp-windows
+          path: |
+            ${{ runner.temp }}/hai-mcp
+            !${{ runner.temp }}/hai-mcp/lightdock-qc/*/data
+          overwrite: true
+          retention-days: 2

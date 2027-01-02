@@ -1,0 +1,16 @@
+VIỆC PHẢI GIẢI QUYẾT TRƯỚC KHI PHÁT HÀNH CÔNG KHAI
+
+1. ROM của Espressif trong engine: đã bỏ.
+   Engine dịch với --no-default-features nên không có đoạn trích boot ROM của chip ESP32
+   (crates/core/roms/esp32/brom_console.bin trong labwired-core). Lệnh npm run engine dò
+   lại tệp .wasm và dừng nếu còn thấy. Engine dịch theo cách khác vẫn có đoạn này.
+
+2. Giấy phép của crate Rust: không còn crate nào thiếu nguyên văn.
+   void 1.0.2 (khai MIT, không kèm nguyên văn) đã được bỏ hẳn: nó chỉ vào engine qua
+   cortex-m, một phụ thuộc mà crates/wasm khai nhưng không dùng. Tám crate khác thiếu tệp
+   đã được bù bằng bản lấy từ repo gốc, đúng commit mà gói ghi.
+
+3. Chữ ký số.
+   Các tệp .exe chưa ký.
+
+Danh sách này lập khi đóng gói; không phải ý kiến pháp lý.

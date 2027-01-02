@@ -1,0 +1,313 @@
+# CONNECT-04: dựng gói, tệp cài .exe và plugin từ đúng hai commit đã ghim trên Windows, rồi chạy tổng kiểm từ bộ kiểm
+# ngoại tuyến, bằng một tài khoản Windows thường tạo riêng trên máy CI. Việc nhanh chạy song song.
+#
+# Không đăng nhập client nào, không gọi AI, nên không bao giờ chứng minh được CLIENT_VERIFIED. Không đưa
+# gói cài ra làm artifact, không ký, không phát hành. Không có bí mật, chỉ quyền đọc.
+name: connect-04
+
+on:
+  push:
+    branches: [feature/connect-04-directory-rc]
+    paths: ["apps/connect/**", "apps/hardware-demo/**", "apps/machlab/mcp/**", ".github/workflows/connect-04.yml", "!apps/connect/docs/**", "!apps/connect/submissions/**", "apps/connect/docs/agent-view/**"] # chữ và hồ sơ nộp không vào gói; bảng agent-view thì có phép thử đọc
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connect-04-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  nhanh:
+    name: Phép thử không cần gói, và trang trên Edge, Chrome
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Phụ thuộc của phép thử
+        run: |
+          npm ci --prefix apps/machlab/mcp --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE) { exit 1 }
+          npm ci --prefix apps/machlab --no-audit --no-fund --ignore-scripts
+          exit $LASTEXITCODE
+      - name: Phép thử không cần gói
+        run: |
+          node --test (Get-ChildItem apps/connect/test/*.test.mjs).FullName apps/hardware-demo/test/codex-file.test.mjs apps/hardware-demo/test/ket-noi.test.mjs apps/hardware-demo/test/agent-view.test.mjs apps/hardware-demo/test/relay.test.mjs
+          exit $LASTEXITCODE
+      - name: Trang bằng Edge
+        if: always()
+        run: |
+          $env:CHROME = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          node apps/connect/test/e2e-trang.mjs "$env:RUNNER_TEMP\edge"
+          exit $LASTEXITCODE
+      - name: Trang bằng Chrome
+        if: always()
+        run: |
+          $env:CHROME = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          node apps/connect/test/e2e-trang.mjs "$env:RUNNER_TEMP\chrome"
+          exit $LASTEXITCODE
+
+  goi:
+    name: Dựng gói rồi tổng kiểm bằng tài khoản thường
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Lấy đúng từng byte trong git, để tiện ích và plugin ra cùng mã băm với bản dựng trên Linux
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # công thức dựng cần commit Lab đã ghim
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Phụ thuộc của phép thử
+        run: |
+          npm ci --prefix apps/machlab/mcp --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE) { exit 1 }
+          npm ci --prefix apps/machlab --no-audit --no-fund --ignore-scripts
+          exit $LASTEXITCODE
+      - name: Dựng gói cài từ cặp đã ghim
+        run: |
+          node apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\ra" --cho-dung "$env:RUNNER_TEMP\d"
+          exit $LASTEXITCODE
+      - name: Gói của bản trước, chỉ để thử nâng cấp
+        run: |
+          node apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\cu" --cho-dung "$env:RUNNER_TEMP\d" --lab f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4 # R11: phép kiểm của CAD cần một bản có trang khác hẳn
+          exit $LASTEXITCODE
+      - name: Đối chiếu gói với git, bằng bộ kiểm độc lập
+        run: |
+          $zip = (Get-ChildItem "$env:RUNNER_TEMP\ra\*.zip").FullName
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          node apps/connect/phat-hanh/kiem-phat-hanh.mjs $zip --sha256 $sha --tam "$env:RUNNER_TEMP\xem" --nguon . --ra "$env:RUNNER_TEMP\kiem-phat-hanh.json"
+          if ($LASTEXITCODE -notin 0, 3) { exit 1 } # 3: đúng nhưng chưa ký
+          exit 0
+      - name: Hai cách plugin tìm Studio, chương trình trùng tên, biên nhận bị sửa
+        if: always()
+        run: |
+          $goi = (Get-ChildItem "$env:RUNNER_TEMP\ra" -Directory -Filter "Hardware-AI-Studio-*-win32-x64").FullName
+          node apps/connect/test/e2e-launcher.mjs $goi "$env:RUNNER_TEMP\lc"
+          exit $LASTEXITCODE
+      - name: Bảng tool của từng đường nối trong từng tổ hợp
+        if: always()
+        run: |
+          $goi = (Get-ChildItem "$env:RUNNER_TEMP\ra" -Directory -Filter "Hardware-AI-Studio-*-win32-x64").FullName
+          node apps/connect/test/e2e-to-hop.mjs $goi "$env:RUNNER_TEMP\ra\mcpb" "$env:RUNNER_TEMP\th"
+          exit $LASTEXITCODE
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: 3af93d804d5f067f64165fb61f0442aa930cf828 # chỉ phép kiểm; chương trình dựng từ package/cad-sha.txt
+          path: cad-kiem
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: 1d27c6d929e5355e048b7a200721d39fbda6e56e # bảng và bộ chấm hsa.agent-view.v1, viết độc lập với lớp lọc ở đây
+          path: cad-cham
+          persist-credentials: false
+      - name: Bộ chấm của agent CAD trên lớp lọc
+        if: always()
+        run: |
+          node apps/connect/test/cham-b.mjs cad-cham
+          exit $LASTEXITCODE
+      - name: Lệnh claude, không đăng nhập
+        run: |
+          npm install -g --prefix "$env:RUNNER_TEMP\cli" --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
+          exit $LASTEXITCODE
+      - name: Chuẩn bị tài khoản thường và chỗ thử
+        run: |
+          node apps/connect/test/dong-runner.mjs "$env:RUNNER_TEMP\runner"
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory C:\kt, C:\kt\ra | Out-Null
+          Expand-Archive "$env:RUNNER_TEMP\runner\Kiem-thu-Connect.zip" C:\kt
+          Copy-Item "$env:RUNNER_TEMP\ra\*.zip" C:\kt\goi.zip
+          Copy-Item "$env:RUNNER_TEMP\ra\*.mcpb" C:\kt\tien-ich.mcpb
+          Copy-Item "$env:RUNNER_TEMP\cli" C:\kt\cli -Recurse
+          Expand-Archive (Get-ChildItem "$env:RUNNER_TEMP\cu\*.zip").FullName C:\kt\cu
+          New-Item -ItemType Directory C:\kt\b | Out-Null
+          Copy-Item cad-kiem\apps\cad3d-mcp\connect, cad-kiem\apps\cad3d-mcp\scenario C:\kt\b -Recurse
+          '{"probeSha":"3af93d804d5f067f64165fb61f0442aa930cf828"}' | Set-Content C:\kt\b\connect\ban.json -Encoding utf8
+          # Mật khẩu ngẫu nhiên, chỉ sống trong bước này và bước sau trên một máy CI dùng một lần.
+          $pass = ConvertTo-SecureString ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) + 'aA1!') -AsPlainText -Force
+          New-LocalUser -Name nguoithu -Password $pass -PasswordNeverExpires | Out-Null
+          Add-LocalGroupMember -Group Users -Member nguoithu
+          icacls C:\kt /grant "nguoithu:(OI)(CI)RX" /q | Out-Null
+          icacls C:\kt\ra /grant "nguoithu:(OI)(CI)M" /q | Out-Null
+          New-Object pscredential nguoithu, $pass | Export-Clixml "$env:RUNNER_TEMP\nguoithu.xml"
+      - name: Tổng kiểm bằng một lệnh, tài khoản thường
+        run: |
+          $sha = (Get-FileHash C:\kt\goi.zip -Algorithm SHA256).Hash.ToLower()
+          $who = Import-Clixml "$env:RUNNER_TEMP\nguoithu.xml"
+          $cu = (Get-ChildItem C:\kt\cu -Directory).FullName
+          # Start-Process giữ nguyên biến của tài khoản đang chạy. Đặt lại đúng hồ sơ của người thử, như khi họ tự đăng nhập.
+          @('@echo off', 'set "USERNAME=nguoithu"', 'set "HOMEDRIVE=C:"', 'set "HOMEPATH=\Users\nguoithu"', 'set "USERPROFILE=C:\Users\nguoithu"', 'set "HOME="', 'set "APPDATA=C:\Users\nguoithu\AppData\Roaming"', 'set "LOCALAPPDATA=C:\Users\nguoithu\AppData\Local"', 'set "TEMP=C:\Users\nguoithu\AppData\Local\Temp"', 'set "TMP=C:\Users\nguoithu\AppData\Local\Temp"', 'if not exist "%TEMP%" (echo Chua co ho so cua nguoi thu & exit /b 9)', 'call %*') | Set-Content C:\kt\ho-so.cmd -Encoding ascii
+          $line = "/d /c `"C:\kt\ho-so.cmd C:\kt\Kiem-thu-Connect\Tong-kiem.cmd C:\kt\goi.zip $sha C:\kt\tien-ich.mcpb `"C:\kt\ra\kết quả`" --claude C:\kt\cli --cu $cu --b-nguon C:\kt\b\connect > C:\kt\ra\ra.txt 2>&1`""
+          $p = Start-Process "$env:SystemRoot\System32\cmd.exe" $line -Credential $who -LoadUserProfile -WorkingDirectory C:\kt\ra -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(35 * 60 * 1000)) { taskkill /pid $p.Id /t /f; Write-Host 'Quá 35 phút' }
+          Get-Content C:\kt\ra\ra.txt -Encoding utf8
+          # Lý do của từng ca hỏng nằm ngay trong nhật ký; các tệp này đã được thay đường dẫn riêng.
+          $r = Get-Content "C:\kt\ra\kết quả\tong-kiem.json" -Raw | ConvertFrom-Json
+          foreach ($x in $r.rows | Where-Object status -ne 'PASS') { "`n== $($x.status) $($x.id): $($x.why)"; $f = if ($x.id -like 'a-*') { "C:\kt\ra\kết quả\a\$($x.id -replace '^a-','').txt" } else { "C:\kt\ra\kết quả\$($x.id).txt" }; if ($x.status -eq 'FAIL' -and (Test-Path $f)) { Get-Content $f -Tail 60 -Encoding utf8 } }
+          # Chưa có ZIP của agent CAD thì kết quả đúng là BLOCKED, mã 3. Có ca hỏng thì mã 1.
+          if ($p.ExitCode -notin 0, 3) { exit 1 }
+          exit 0
+      - name: Plugin qua lệnh mở cửa nối, với lệnh claude chưa đăng nhập
+        if: always()
+        run: |
+          $goi = (Get-ChildItem "$env:RUNNER_TEMP\ra" -Directory -Filter "Hardware-AI-Studio-*-win32-x64").FullName
+          $claude = (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter claude.exe | Select-Object -First 1).FullName
+          node apps/connect/test/e2e-plugin.mjs $goi "$env:RUNNER_TEMP\ra\mcpb" "$env:RUNNER_TEMP\pl" $claude
+          exit $LASTEXITCODE
+      - name: Đóng tệp cài .exe, chưa ký
+        if: always()
+        run: |
+          $goi = (Get-ChildItem "$env:RUNNER_TEMP\ra" -Directory -Filter "Hardware-AI-Studio-*-win32-x64").FullName
+          node apps/connect/exe/dung-exe.mjs --goi $goi --out "$env:RUNNER_TEMP\exe" --cho-dung "$env:RUNNER_TEMP\d"
+          if ($LASTEXITCODE) { exit 1 }
+          # Bản trước, nén nhanh, chỉ để thử nâng cấp và quay lại.
+          node apps/connect/exe/dung-exe.mjs --nhanh --goi (Get-ChildItem C:\kt\cu -Directory).FullName --out "$env:RUNNER_TEMP\exe-cu" --cho-dung "$env:RUNNER_TEMP\d"
+          exit $LASTEXITCODE
+      - name: Cài, nâng cấp, quay lại, gỡ tệp .exe trên máy CI
+        if: always()
+        run: |
+          $exe = (Get-ChildItem "$env:RUNNER_TEMP\exe\*.exe").FullName
+          node apps/connect/test/e2e-exe.mjs $exe "$env:RUNNER_TEMP\thu-exe" (Get-ChildItem "$env:RUNNER_TEMP\exe-cu\*.exe").FullName | Tee-Object "$env:RUNNER_TEMP\cai-exe.txt"
+          exit $LASTEXITCODE
+      - name: Gom kết quả, không có ứng dụng
+        if: always()
+        run: |
+          New-Item -ItemType Directory kq, kq\a | Out-Null
+          $from = "C:\kt\ra\kết quả"
+          foreach ($f in 'tong-kiem.json', 'TONG-KIEM.md', 'chu-ky.json', 'QUYEN-PHAN-PHOI.md') { Copy-Item "$from\$f" kq -ErrorAction SilentlyContinue }
+          Copy-Item "$from\a\*" kq\a -Include *.txt, *.json, *.md -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\lc\bang.json" kq\launcher.json -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\th\bang-tool.json", "$env:RUNNER_TEMP\th\BANG-TOOL.md" kq -ErrorAction SilentlyContinue
+          if (Test-Path kq\launcher.json) { 'LAUNCHER-JSON ' + (Get-Content kq\launcher.json -Raw -Encoding utf8 | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress) }
+          Get-Content kq\BANG-TOOL.md -Encoding utf8 -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\thu-exe\thoi-gian.json", "$env:RUNNER_TEMP\cai-exe.txt" kq -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\ra\da-dung.json", "$env:RUNNER_TEMP\kiem-phat-hanh.json", "$env:RUNNER_TEMP\exe\bo-cai-exe.json" kq -ErrorAction SilentlyContinue
+          if (Test-Path kq\TONG-KIEM.md) { Get-Content kq\TONG-KIEM.md -Encoding utf8 | Add-Content $env:GITHUB_STEP_SUMMARY; Get-Content kq\TONG-KIEM.md -Encoding utf8 }
+          Get-Content kq\da-dung.json -ErrorAction SilentlyContinue
+          # Một dòng cho máy đọc; các tệp này đã được thay đường dẫn riêng.
+          if (Test-Path kq\tong-kiem.json) { 'TONG-KIEM-JSON ' + (Get-Content kq\tong-kiem.json -Raw -Encoding utf8 | ConvertFrom-Json -DateKind String | ConvertTo-Json -Depth 20 -Compress) }
+          Remove-Item "$env:RUNNER_TEMP\nguoithu.xml" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: connect-04-ket-qua
+          path: kq
+          retention-days: 2
+
+  # Bộ kiểm bản 4 của agent CAD, trên bộ cài, plugin và tiện ích dựng ở đây. Bộ kiểm tự mở máy chủ và mở lệnh claude
+  # chưa đăng nhập, nên không cột nào ở đây là bằng chứng về ứng dụng thật của người dùng.
+  v4:
+    name: "Bộ v4 của agent CAD: ${{ matrix.cot }}"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        cot: ["claude-plugin,antigravity", "codex-plugin,mcpb", "codex,stdio"]
+    env:
+      MOC_03: 29cc9ba70408c34067c1c6f1c98c45b575fa8622
+      R11: f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4
+      # Bốn mã đã đọc trước khi cho chạy: plugin Claude, Antigravity, Codex, rồi tiện ích .mcpb. Byte khác đi thì bộ kiểm dừng.
+      DUYET: >-
+        044bd2fbc00988488544c77c04345db0e96c6fcccb8d51506f9fe786a83ef68b
+        8c08dffbfc11046463915fde71cde78e1f8c8ef6de9ae2f0921bb77c6fda18e7
+        aee92adbb95e59fd79f1f268cc733794a657053ebe9b5d91e729169e61a60c76
+        3804260df6eebbbb5abc61a3d70b0a808ad769933409f383c6189026c88aa2a5
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: 75a2e85ac0892d656531fff26a448d14e49c9039 # chỉ phép kiểm; chương trình dựng từ package/cad-sha.txt
+          path: kiem
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Bộ cài, tiện ích và ba plugin
+        run: |
+          node lab/apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\ra" --cho-dung "$env:RUNNER_TEMP\d"
+          if ($LASTEXITCODE) { exit 1 }
+          node lab/apps/connect/plugins/dung.mjs --out "$env:RUNNER_TEMP\plugins"
+          exit $LASTEXITCODE
+      - name: Bộ cài CONNECT-03 và R11, chỉ để thử nâng cấp
+        run: |
+          git -C lab worktree add --detach ../lab03 $env:MOC_03
+          if ($LASTEXITCODE) { exit 1 }
+          node lab03/apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\cu03" --cho-dung "$env:RUNNER_TEMP\d"
+          if ($LASTEXITCODE) { exit 1 }
+          node lab03/apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\cu11" --cho-dung "$env:RUNNER_TEMP\d" --lab $env:R11
+          exit $LASTEXITCODE
+      - name: Lệnh claude chưa đăng nhập, và phần nối với Edge có sẵn
+        run: |
+          npm install -g --prefix "$env:RUNNER_TEMP\cli" --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --prefix "$env:RUNNER_TEMP\pw" --ignore-scripts --no-audit --no-fund "playwright-core@1.63.0"
+          exit $LASTEXITCODE
+      - name: Chạy bộ v4 từ ZIP
+        run: |
+          $zip = (Get-Item "$env:RUNNER_TEMP\ra\*.zip").FullName
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "SHA=$sha" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "Gói $sha"
+          Expand-Archive $zip "$env:RUNNER_TEMP\Giải nén thử"
+          $goi = (Get-ChildItem "$env:RUNNER_TEMP\Giải nén thử" -Directory).FullName
+          $node = "$goi\ung-dung\app\node\node.exe"
+          "NODE=$node" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $claude = (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter claude.exe | Select-Object -First 1).FullName
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $pl = 'claude', 'antigravity', 'openai' | ForEach-Object { '--plugin'; "$env:RUNNER_TEMP\plugins\$_\hardware-ai-studio" }
+          $cu = 'cu03', 'cu11' | ForEach-Object { '--old-package'; (Get-ChildItem "$env:RUNNER_TEMP\$_" -Directory -Filter 'Hardware-AI-Studio-*').FullName }
+          $duyet = -split $env:DUYET | ForEach-Object { '--approve'; $_ }
+          & $node kiem/apps/cad3d-mcp/review4/review.mjs --package $goi --package-sha256 $sha --temp $env:RUNNER_TEMP --out v4 @pl --plugin "$env:RUNNER_TEMP\ra\Hardware-AI-Studio.mcpb" @duyet @cu --claude $claude --playwright "$env:RUNNER_TEMP\pw" --browser msedge --only '${{ matrix.cot }}'
+          "Mã thoát của bộ kiểm: $LASTEXITCODE. Bước sau đọc lại bằng luật riêng rồi mới kết luận."
+          exit 0
+      - name: Đọc lại bằng cổng độc lập
+        if: ${{ !cancelled() }}
+        run: |
+          $cot = '${{ matrix.cot }}' + $(if ('${{ matrix.cot }}' -like '*stdio*') { ',trang,v2' })
+          & $env:NODE kiem/apps/cad3d-mcp/review4/gate.mjs --run v4 --columns $cot --package-sha256 $env:SHA --out v4/gate.json
+          exit $LASTEXITCODE
+      # Bộ kiểm đã bỏ đường dẫn và tên khỏi kết quả trước khi ghi.
+      - name: In nguyên văn từng tệp kết quả, để agent CAD đối chiếu
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($f in Get-ChildItem v4 -Recurse -File -Filter *.json -ErrorAction SilentlyContinue | Sort-Object FullName) {
+            $at = [IO.Path]::GetRelativePath((Resolve-Path v4).Path, $f.FullName).Replace('\', '/')
+            "::group::$at $((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower())"
+            Get-Content -LiteralPath $f.FullName -Encoding utf8
+            '::endgroup::'
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: connect-04-v4-${{ strategy.job-index }}
+          path: v4
+          if-no-files-found: ignore
+          retention-days: 2

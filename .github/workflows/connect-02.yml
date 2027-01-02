@@ -1,0 +1,167 @@
+# CONNECT-02: dựng gói cài từ đúng hai commit đã ghim trên Windows, rồi chạy một lệnh tổng kiểm từ bộ kiểm
+# ngoại tuyến, bằng một tài khoản Windows thường tạo riêng trên máy CI. Việc nhanh chạy song song.
+#
+# Không đăng nhập client nào, không gọi AI, nên không bao giờ chứng minh được CLIENT_VERIFIED. Không đưa
+# gói cài ra làm artifact, không ký, không phát hành. Không có bí mật, chỉ quyền đọc.
+name: connect-02
+
+on:
+  push:
+    branches: [feature/connect-02-windows-pilot]
+    paths: ["apps/connect/**", "apps/hardware-demo/**", "apps/machlab/mcp/**", ".github/workflows/connect-02.yml", "!apps/connect/docs/KET-QUA.md", "!apps/connect/docs/PROGRESS.md"] # hai tệp này ghi lại kết quả, không vào gói
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connect-02-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  nhanh:
+    name: Phép thử không cần gói, và trang trên Edge, Chrome
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Phụ thuộc của phép thử
+        run: |
+          npm ci --prefix apps/machlab/mcp --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE) { exit 1 }
+          npm ci --prefix apps/machlab --no-audit --no-fund --ignore-scripts
+          exit $LASTEXITCODE
+      - name: Phép thử không cần gói
+        run: |
+          node --test (Get-ChildItem apps/connect/test/*.test.mjs).FullName apps/hardware-demo/test/codex-file.test.mjs apps/hardware-demo/test/ket-noi.test.mjs
+          exit $LASTEXITCODE
+      - name: Trang bằng Edge
+        if: always()
+        run: |
+          $env:CHROME = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          node apps/connect/test/e2e-trang.mjs "$env:RUNNER_TEMP\edge"
+          exit $LASTEXITCODE
+      - name: Trang bằng Chrome
+        if: always()
+        run: |
+          $env:CHROME = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          node apps/connect/test/e2e-trang.mjs "$env:RUNNER_TEMP\chrome"
+          exit $LASTEXITCODE
+
+  goi:
+    name: Dựng gói rồi tổng kiểm bằng tài khoản thường
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # công thức dựng cần commit Lab đã ghim
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Phụ thuộc của phép thử
+        run: |
+          npm ci --prefix apps/machlab/mcp --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE) { exit 1 }
+          npm ci --prefix apps/machlab --no-audit --no-fund --ignore-scripts
+          exit $LASTEXITCODE
+      - name: Dựng gói cài từ cặp đã ghim
+        run: |
+          node apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\ra" --cho-dung "$env:RUNNER_TEMP\d"
+          exit $LASTEXITCODE
+      - name: Gói của bản trước, chỉ để thử nâng cấp
+        run: |
+          node apps/connect/installer/dung.mjs --out "$env:RUNNER_TEMP\cu" --cho-dung "$env:RUNNER_TEMP\d" --lab f8b01ab43d467e4b8f92e8bf8b3ecc214bd372a4
+          exit $LASTEXITCODE
+      - name: Đối chiếu gói với git, bằng bộ kiểm độc lập
+        run: |
+          $zip = (Get-ChildItem "$env:RUNNER_TEMP\ra\*.zip").FullName
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          node apps/connect/phat-hanh/kiem-phat-hanh.mjs $zip --sha256 $sha --tam "$env:RUNNER_TEMP\xem" --nguon . --ra "$env:RUNNER_TEMP\kiem-phat-hanh.json"
+          if ($LASTEXITCODE -notin 0, 3) { exit 1 } # 3: đúng nhưng chưa ký
+          exit 0
+      - name: Phép kiểm của agent CAD phải lấy đúng từng byte
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vansyson1308/cad3d
+          ref: 3af93d804d5f067f64165fb61f0442aa930cf828 # chỉ phép kiểm; chương trình dựng từ package/cad-sha.txt
+          path: cad-kiem
+          persist-credentials: false
+      - name: Lệnh claude, không đăng nhập
+        run: |
+          npm install -g --prefix "$env:RUNNER_TEMP\cli" --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
+          exit $LASTEXITCODE
+      - name: Chuẩn bị tài khoản thường và chỗ thử
+        run: |
+          node apps/connect/test/dong-runner.mjs "$env:RUNNER_TEMP\runner"
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory C:\kt, C:\kt\ra | Out-Null
+          Expand-Archive "$env:RUNNER_TEMP\runner\Kiem-thu-Connect-02.zip" C:\kt
+          Copy-Item "$env:RUNNER_TEMP\ra\*.zip" C:\kt\goi.zip
+          Copy-Item "$env:RUNNER_TEMP\ra\*.mcpb" C:\kt\tien-ich.mcpb
+          Copy-Item "$env:RUNNER_TEMP\cli" C:\kt\cli -Recurse
+          Expand-Archive (Get-ChildItem "$env:RUNNER_TEMP\cu\*.zip").FullName C:\kt\cu
+          New-Item -ItemType Directory C:\kt\b | Out-Null
+          Copy-Item cad-kiem\apps\cad3d-mcp\connect, cad-kiem\apps\cad3d-mcp\scenario C:\kt\b -Recurse
+          '{"probeSha":"3af93d804d5f067f64165fb61f0442aa930cf828"}' | Set-Content C:\kt\b\connect\ban.json -Encoding utf8
+          # Mật khẩu ngẫu nhiên, chỉ sống trong bước này và bước sau trên một máy CI dùng một lần.
+          $pass = ConvertTo-SecureString ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) + 'aA1!') -AsPlainText -Force
+          New-LocalUser -Name nguoithu -Password $pass -PasswordNeverExpires | Out-Null
+          Add-LocalGroupMember -Group Users -Member nguoithu
+          icacls C:\kt /grant "nguoithu:(OI)(CI)RX" /q | Out-Null
+          icacls C:\kt\ra /grant "nguoithu:(OI)(CI)M" /q | Out-Null
+          New-Object pscredential nguoithu, $pass | Export-Clixml "$env:RUNNER_TEMP\nguoithu.xml"
+      - name: Tổng kiểm bằng một lệnh, tài khoản thường
+        run: |
+          $sha = (Get-FileHash C:\kt\goi.zip -Algorithm SHA256).Hash.ToLower()
+          $who = Import-Clixml "$env:RUNNER_TEMP\nguoithu.xml"
+          $cu = (Get-ChildItem C:\kt\cu -Directory).FullName
+          # Start-Process giữ nguyên biến của tài khoản đang chạy. Đặt lại đúng hồ sơ của người thử, như khi họ tự đăng nhập.
+          @('@echo off', 'set "USERNAME=nguoithu"', 'set "HOMEDRIVE=C:"', 'set "HOMEPATH=\Users\nguoithu"', 'set "USERPROFILE=C:\Users\nguoithu"', 'set "HOME="', 'set "APPDATA=C:\Users\nguoithu\AppData\Roaming"', 'set "LOCALAPPDATA=C:\Users\nguoithu\AppData\Local"', 'set "TEMP=C:\Users\nguoithu\AppData\Local\Temp"', 'set "TMP=C:\Users\nguoithu\AppData\Local\Temp"', 'if not exist "%TEMP%" (echo Chua co ho so cua nguoi thu & exit /b 9)', 'call %*') | Set-Content C:\kt\ho-so.cmd -Encoding ascii
+          $line = "/d /c `"C:\kt\ho-so.cmd C:\kt\Kiem-thu-Connect-02\Tong-kiem.cmd C:\kt\goi.zip $sha C:\kt\tien-ich.mcpb `"C:\kt\ra\kết quả`" --claude C:\kt\cli --cu $cu --b-nguon C:\kt\b\connect > C:\kt\ra\ra.txt 2>&1`""
+          $p = Start-Process "$env:SystemRoot\System32\cmd.exe" $line -Credential $who -LoadUserProfile -WorkingDirectory C:\kt\ra -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(35 * 60 * 1000)) { taskkill /pid $p.Id /t /f; Write-Host 'Quá 35 phút' }
+          Get-Content C:\kt\ra\ra.txt -Encoding utf8
+          # Lý do của từng ca hỏng nằm ngay trong nhật ký; các tệp này đã được thay đường dẫn riêng.
+          $r = Get-Content "C:\kt\ra\kết quả\tong-kiem.json" -Raw | ConvertFrom-Json
+          foreach ($x in $r.rows | Where-Object status -ne 'PASS') { "`n== $($x.status) $($x.id): $($x.why)"; $f = if ($x.id -like 'a-*') { "C:\kt\ra\kết quả\a\$($x.id -replace '^a-','').txt" } else { "C:\kt\ra\kết quả\$($x.id).txt" }; if ($x.status -eq 'FAIL' -and (Test-Path $f)) { Get-Content $f -Tail 60 -Encoding utf8 } }
+          # Chưa có ZIP của agent CAD thì kết quả đúng là BLOCKED, mã 3. Có ca hỏng thì mã 1.
+          if ($p.ExitCode -notin 0, 3) { exit 1 }
+          exit 0
+      - name: Gom kết quả, không có ứng dụng
+        if: always()
+        run: |
+          New-Item -ItemType Directory kq, kq\a | Out-Null
+          $from = "C:\kt\ra\kết quả"
+          foreach ($f in 'tong-kiem.json', 'TONG-KIEM.md', 'chu-ky.json', 'QUYEN-PHAN-PHOI.md') { Copy-Item "$from\$f" kq -ErrorAction SilentlyContinue }
+          Copy-Item "$from\a\*" kq\a -Include *.txt, *.json, *.md -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\ra\da-dung.json", "$env:RUNNER_TEMP\kiem-phat-hanh.json" kq -ErrorAction SilentlyContinue
+          if (Test-Path kq\TONG-KIEM.md) { Get-Content kq\TONG-KIEM.md -Encoding utf8 | Add-Content $env:GITHUB_STEP_SUMMARY; Get-Content kq\TONG-KIEM.md -Encoding utf8 }
+          Get-Content kq\da-dung.json -ErrorAction SilentlyContinue
+          # Một dòng cho máy đọc; các tệp này đã được thay đường dẫn riêng.
+          if (Test-Path kq\tong-kiem.json) { 'TONG-KIEM-JSON ' + (Get-Content kq\tong-kiem.json -Raw -Encoding utf8 | ConvertFrom-Json -DateKind String | ConvertTo-Json -Depth 20 -Compress) }
+          Remove-Item "$env:RUNNER_TEMP\nguoithu.xml" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: connect-02-ket-qua
+          path: kq
+          retention-days: 2

@@ -1,0 +1,47 @@
+1
+00:00:00,294 --> 00:00:06,794
+Hardware AI Studio: design a small device, run its firmware in simulation, and inspect how the result changes in 3D.
+
+2
+00:00:06,794 --> 00:00:13,301
+Request: a smart lamp that turns on below 40 and off at 60. Light levels 80, 51, 20, 51, 80.
+
+3
+00:00:13,619 --> 00:00:20,624
+Sample 2: the level is 51 and the lamp is OFF. It started off, and 51 is not below 40.
+
+4
+00:00:20,934 --> 00:00:25,935
+Sample 3: the level drops to 20. The compiled firmware switches the lamp on.
+
+5
+00:00:26,249 --> 00:00:34,252
+Sample 4: 51 again, but now the lamp is ON. It stays on until the level reaches 60. Same input, different state.
+
+6
+00:00:36,755 --> 00:00:42,758
+Now try a narrower box: 70 mm instead of 80. The open Studio window follows the draft.
+
+7
+00:00:42,758 --> 00:00:49,760
+The CAD kernel finds that the board runs into the base. They share 76.8 mm³.
+
+8
+00:00:51,267 --> 00:00:58,270
+Moving the board mount from 14 to 9 mm, at the same 70 mm width, clears every part.
+
+9
+00:00:58,277 --> 00:01:03,777
+The lamp still behaves the same. The box does not change the firmware.
+
+10
+00:01:04,801 --> 00:01:12,309
+A second connection opens the same project: version 3, content c273bcbc. It was a second automated client, not a signed-in one.
+
+11
+00:01:14,099 --> 00:01:20,102
+Two undo steps bring back the first design. Nothing was saved as a revision or exported.
+
+12
+00:01:20,102 --> 00:01:25,605
+Nominal simulation. Nothing was measured on a real board, and light levels are not lux.

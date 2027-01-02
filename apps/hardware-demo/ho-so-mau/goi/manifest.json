@@ -1,0 +1,378 @@
+{
+  "format": "morph-one/package",
+  "schemaVersion": 1,
+  "label": "Mô hình hình học tham khảo",
+  "statement": "Mô hình hình học tham khảo: khối danh nghĩa của khay và bảy thanh ở một tư thế. Chưa có cơ cấu truyền động, và đây không phải kết luận in được, lắp được hay đủ bền.",
+  "project": "MORPH ONE",
+  "revision": "R1",
+  "revisionName": "Khe 3,6",
+  "contentHash": "b53590da6e0e038c718ae8187d6ed9ac3736a8bd9ca3786e11b983584af41fa6",
+  "unit": "mm",
+  "angleUnit": "degree",
+  "axes": {
+    "origin": "the middle of bar g",
+    "turn": "0 with the light side to the reader, 180 with the dark side; right-handed about +x for a, d, g and about +y for b, c, e, f",
+    "unit": "mm",
+    "x": "right, as the digit is read",
+    "y": "up the digit",
+    "z": "towards the reader; the bars turn about axes in z = 0"
+  },
+  "stand": {
+    "mask": 63,
+    "before": 127,
+    "turnDegrees": 60.0,
+    "of": {
+      "trace": "s-c4637bf34a8f05bb",
+      "sha256": "c4637bf34a8f05bb5422cdb6571b082a46e32b7df2672d60c8bf59221f822eb6",
+      "source": "labwired-wasm",
+      "sample": 2,
+      "digit": 0
+    }
+  },
+  "elements": [
+    {
+      "angleDegrees": 0.0,
+      "axis": "x",
+      "bit": 0,
+      "id": "a",
+      "of": "bar",
+      "on": true,
+      "origin": [
+        0.0,
+        47.2,
+        0.0
+      ],
+      "pin": "PD2",
+      "rotation": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          -0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sideToReader": "light",
+      "title": "Thanh a"
+    },
+    {
+      "angleDegrees": 0.0,
+      "axis": "y",
+      "bit": 1,
+      "id": "b",
+      "of": "bar",
+      "on": true,
+      "origin": [
+        23.6,
+        23.6,
+        0.0
+      ],
+      "pin": "PD3",
+      "rotation": [
+        [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sideToReader": "light",
+      "title": "Thanh b"
+    },
+    {
+      "angleDegrees": 0.0,
+      "axis": "y",
+      "bit": 2,
+      "id": "c",
+      "of": "bar",
+      "on": true,
+      "origin": [
+        23.6,
+        -23.6,
+        0.0
+      ],
+      "pin": "PD4",
+      "rotation": [
+        [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sideToReader": "light",
+      "title": "Thanh c"
+    },
+    {
+      "angleDegrees": 0.0,
+      "axis": "x",
+      "bit": 3,
+      "id": "d",
+      "of": "bar",
+      "on": true,
+      "origin": [
+        0.0,
+        -47.2,
+        0.0
+      ],
+      "pin": "PD5",
+      "rotation": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          -0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sideToReader": "light",
+      "title": "Thanh d"
+    },
+    {
+      "angleDegrees": 0.0,
+      "axis": "y",
+      "bit": 4,
+      "id": "e",
+      "of": "bar",
+      "on": true,
+      "origin": [
+        -23.6,
+        -23.6,
+        0.0
+      ],
+      "pin": "PD6",
+      "rotation": [
+        [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sideToReader": "light",
+      "title": "Thanh e"
+    },
+    {
+      "angleDegrees": 0.0,
+      "axis": "y",
+      "bit": 5,
+      "id": "f",
+      "of": "bar",
+      "on": true,
+      "origin": [
+        -23.6,
+        23.6,
+        0.0
+      ],
+      "pin": "PD7",
+      "rotation": [
+        [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sideToReader": "light",
+      "title": "Thanh f"
+    },
+    {
+      "angleDegrees": 60.0,
+      "axis": "x",
+      "bit": 6,
+      "id": "g",
+      "of": "bar",
+      "on": false,
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pin": "PB0",
+      "rotation": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.5000000000000001,
+          -0.8660254037844386
+        ],
+        [
+          0.0,
+          0.8660254037844386,
+          0.5000000000000001
+        ]
+      ],
+      "sideToReader": "light",
+      "title": "Thanh g"
+    },
+    {
+      "id": "tray",
+      "of": "tray",
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "title": "Khung"
+    }
+  ],
+  "checks": [
+    {
+      "covers": "Đúng một tư thế này: không hai khối nào chiếm chung chỗ.",
+      "holds": true,
+      "kind": "stand",
+      "pairs": 28,
+      "sharedMm3": 0.0,
+      "title": "Tư thế trong tệp"
+    },
+    {
+      "askedMm": 0.5,
+      "covers": "Chỉ các góc đã thử. Không chứng minh các góc ở giữa.",
+      "holds": true,
+      "kind": "steps",
+      "leastGapMm": 0.7698729810778075,
+      "positions": 37,
+      "stepDegrees": 5.0,
+      "title": "Lật thử từng góc",
+      "tried": 1739
+    },
+    {
+      "covers": "Mọi góc, với khối danh nghĩa: các bao quét tách rời nhau và tách khỏi khung.",
+      "holds": true,
+      "kind": "sweptRooms",
+      "title": "Bao quét cả vòng lật"
+    },
+    {
+      "covers": "Từng góc khối đọc lại trùng số liệu, bằng chính kernel đã viết tệp.",
+      "holds": true,
+      "kind": "stepReadBack",
+      "largestDeviationMm": 0.0,
+      "solids": 10,
+      "title": "Đọc lại tệp STEP"
+    }
+  ],
+  "cautions": [
+    "Chỉ thử ở các góc rời rạc. Đã thử 1739 vị trí: mỗi cặp ở 37 góc, cách nhau 5°. Kiểm tra rời rạc không chứng minh toàn hành trình.",
+    "Số liệu minh họa. Mọi kích thước và khe tối thiểu chỉ để minh họa. Mô hình chưa có trục, ổ đỡ hay động cơ."
+  ],
+  "notChecked": [
+    "Các góc nằm giữa hai góc đã thử: kiểm tra rời rạc không chứng minh cả hành trình",
+    "Động cơ, trục, ổ đỡ, truyền động và dây: mô hình chưa có các phần này",
+    "Lực, mô-men, tốc độ, độ rơ và độ võng khi lật",
+    "Dung sai, độ co và khả năng in hoặc gia công",
+    "Độ bền, độ cứng và mài mòn",
+    "Độ sáng, độ tương phản và khả năng đọc thật",
+    "Thời gian lật và khớp nhịp với firmware: mẫu chỉ là số thứ tự",
+    "An toàn điện, nhiệt và phù hợp tiêu chuẩn"
+  ],
+  "exportedAt": "2026-12-24T03:48:20Z",
+  "kernelVersion": "2.6.1",
+  "kernelSource": "79f22a7e3fcfd521",
+  "lengthToleranceMm": 1e-6,
+  "volumeToleranceRelative": 1e-9,
+  "files": [
+    {
+      "path": "MORPH-ONE_R1_mask127-63_60deg_bar.step",
+      "holds": "bar",
+      "bytes": 15579,
+      "sha256": "5df92c481513334761f664fbd06662e823df1d8236de449bcd2d7e101507582a"
+    },
+    {
+      "path": "MORPH-ONE_R1_mask127-63_60deg_tray.step",
+      "holds": "tray",
+      "bytes": 20223,
+      "sha256": "21cbe4e58aa618d87e4120c80f74b00063ce8a2bf0480090155ff226e9d17f4b"
+    },
+    {
+      "path": "MORPH-ONE_R1_mask127-63_60deg_assembly.step",
+      "holds": "assembly",
+      "bytes": 133787,
+      "sha256": "858eb6afeeab8229a96424d64558b353d566f074ec51227c3bad7180a7ce8121"
+    },
+    {
+      "path": "project.json",
+      "holds": null,
+      "bytes": 563,
+      "sha256": "11f6188899d85c024fc16a404f24ef618956345c5b2008b97c350d410cf8c6b4"
+    },
+    {
+      "path": "review.json",
+      "holds": null,
+      "bytes": 16705,
+      "sha256": "50aa74d00450777f51f111cf5015a2cf2f064fde181290cac0570eacd170b0fa"
+    }
+  ]
+}

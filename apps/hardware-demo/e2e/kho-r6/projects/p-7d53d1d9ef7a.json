@@ -1,0 +1,120 @@
+{
+  "id": "p-7d53d1d9ef7a",
+  "version": 2,
+  "savedAt": "2026-12-24T19:30:40Z",
+  "project": {
+    "format": "plate-studio/project",
+    "schemaVersion": 1,
+    "unit": "mm",
+    "name": "Tấm R6 của bé Ân",
+    "createdAt": "2026-12-24T19:30:40Z",
+    "sample": false,
+    "revisions": [
+      {
+        "id": "R1",
+        "name": "Mốc R6",
+        "createdAt": "2026-12-24T19:30:40Z",
+        "parent": null,
+        "baseline": null,
+        "spec": {
+          "plate": {
+            "width": 160.0,
+            "height": 100.0,
+            "thickness": 7.0
+          },
+          "a": {
+            "pitchX": 120.0,
+            "pitchY": 60.0,
+            "diameter": 9.0,
+            "centerX": 0.0,
+            "centerY": 0.0,
+            "rotation": 0
+          },
+          "b": {
+            "pitchX": 60.0,
+            "pitchY": 30.0,
+            "diameter": 7.0,
+            "centerX": 0.0,
+            "centerY": 0.0,
+            "rotation": 0
+          },
+          "rules": {
+            "minHoleGap": 3.0,
+            "minEdgeGap": 3.0,
+            "source": "Giá trị mẫu để thử, chưa phải quy tắc của xưởng nào",
+            "sample": true
+          }
+        },
+        "locks": {
+          "aPattern": true,
+          "bPattern": true,
+          "bRotation": true,
+          "plateSize": true
+        },
+        "note": "",
+        "contentHash": "e8db9cdf7d4d777a5afe1bad9b2eb81265cdbe301c689b1e12e58d350bff0967",
+        "revisionHash": "ade9e270705c7c7245b3e42b6a81716fb483c309650881bcb5bafe2e7cd14294"
+      }
+    ],
+    "draft": {
+      "spec": {
+        "plate": {
+          "width": 160.0,
+          "height": 100.0,
+          "thickness": 7.0
+        },
+        "a": {
+          "pitchX": 120.0,
+          "pitchY": 60.0,
+          "diameter": 9.0,
+          "centerX": 0.0,
+          "centerY": 0.0,
+          "rotation": 0
+        },
+        "b": {
+          "pitchX": 60.0,
+          "pitchY": 30.0,
+          "diameter": 7.0,
+          "centerX": 0.0,
+          "centerY": 0.0,
+          "rotation": 0
+        },
+        "rules": {
+          "minHoleGap": 3.0,
+          "minEdgeGap": 3.0,
+          "source": "Giá trị mẫu để thử, chưa phải quy tắc của xưởng nào",
+          "sample": true
+        }
+      },
+      "locks": {
+        "aPattern": true,
+        "bPattern": true,
+        "bRotation": true,
+        "plateSize": true
+      },
+      "note": "",
+      "parent": "R1",
+      "baseline": "R1"
+    },
+    "exports": []
+  },
+  "history": {
+    "undo": [],
+    "redo": []
+  },
+  "log": [
+    {
+      "version": 1,
+      "at": "2026-12-24T19:30:40Z",
+      "by": "mcp:r6",
+      "what": "Tạo dự án “Tấm R6 của bé Ân”",
+      "key": "63b3daf9f43ab2deeac1305d80836a4ae7fb6ff769aa7d20f3df8d5b082e5f53"
+    },
+    {
+      "version": 2,
+      "at": "2026-12-24T19:30:40Z",
+      "by": "mcp:r6",
+      "what": "Lưu mốc “Mốc R6”"
+    }
+  ]
+}

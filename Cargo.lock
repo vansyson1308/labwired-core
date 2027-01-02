@@ -3538,7 +3538,6 @@ name = "labwired-wasm"
 version = "0.27.0"
 dependencies = [
  "anyhow",
- "cortex-m",
  "gdbstub",
  "gdbstub_arch",
  "js-sys",

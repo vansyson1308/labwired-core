@@ -1,0 +1,19 @@
+{
+  "schema": "hardware-studio.distribution",
+  "version": 1,
+  "run": 51665000418,
+  "sha256": "296c0c21cc1a45438937da9bbdc19aef85d9171b7b1704edd7dd8431b9600476",
+  "evidence": {
+    "static": { "status": "PASS", "by": "GitHub Actions, lượt 51665000418", "at": "2026-12-24T21:16:11Z", "source": "https://github.com/vansyson1308/labwired-core/actions/runs/51665000418", "sha256": "296c0c21cc1a45438937da9bbdc19aef85d9171b7b1704edd7dd8431b9600476", "note": "Không thấy tệp nào lệch nguồn. Không phải kết luận an toàn." },
+    "defender": { "status": "PASS", "by": "GitHub Actions, lượt 51665000418", "at": "2026-12-24T21:16:11Z", "source": "https://github.com/vansyson1308/labwired-core/actions/runs/51665000418", "sha256": "296c0c21cc1a45438937da9bbdc19aef85d9171b7b1704edd7dd8431b9600476", "note": "Chỉ với chữ ký nhận diện tại máy. Không nói gì về Safe Browsing hay SmartScreen." },
+    "windowsTests": { "status": "PASS", "by": "GitHub Actions, lượt 51665000418", "at": "2026-12-24T21:34:36Z", "source": "https://github.com/vansyson1308/labwired-core/actions/runs/51665000418", "sha256": "296c0c21cc1a45438937da9bbdc19aef85d9171b7b1704edd7dd8431b9600476", "note": "Windows Server 2025: driver, design, cold, clients. Không thay cho Windows 10 và 11." },
+    "cadContract": { "status": "PASS", "by": "GitHub Actions, lượt 51665000418", "at": "2026-12-24T21:34:36Z", "source": "https://github.com/vansyson1308/labwired-core/actions/runs/51665000418", "sha256": "296c0c21cc1a45438937da9bbdc19aef85d9171b7b1704edd7dd8431b9600476", "note": "CAD3D d00a74f0e853962c9279cf63812d5aa567ff0f5a. Nút duyệt do phép thử bấm." },
+    "chromeWindows10": { "status": "BLOCKED", "note": "Cần máy Windows 10 thật được phép thử. Xem docs/round7-chrome-checklist.md." },
+    "chromeWindows11": { "status": "BLOCKED", "note": "Cần máy Windows 11 thật được phép thử. Xem docs/round7-chrome-checklist.md." },
+    "signature": { "status": "BLOCKED", "note": "UNSIGNED: chưa có danh tính nhà phát hành và chứng thư ký mã." },
+    "licenses": { "status": "BLOCKED", "note": "Xem apps/hardware-demo/package/CAN-XEM-LAI.txt." },
+    "aiClaude": { "status": "BLOCKED", "note": "Cần Claude Code đã đăng nhập và sự đồng ý của chủ tài khoản." },
+    "aiCodex": { "status": "BLOCKED", "note": "Cần Codex CLI đã đăng nhập và sự đồng ý của chủ tài khoản." }
+  },
+  "approval": null
+}

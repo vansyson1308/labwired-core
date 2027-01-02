@@ -1,3 +1,26 @@
+> ## Hardware Studio AI Personal
+>
+> Bản fork này thêm **Hardware Studio AI**, một ứng dụng cá nhân cho Windows x64: đưa ảnh bản vẽ, nhờ Claude Desktop, Claude Code hoặc Codex CLI đọc số, tự duyệt, rồi xuất hồ sơ STEP; kèm hai bài mẫu chạy firmware ATmega328P thật trong LabWired. Phần còn lại của README là của dự án gốc [w1ne/labwired-core](https://github.com/w1ne/labwired-core), giấy phép MIT.
+>
+> ### Tôi đang dùng Claude Desktop, Claude Code hoặc Codex CLI, bắt đầu từ đây
+>
+> Bảo agent trên máy bạn: *"Đọc PERSONAL-SETUP.md của repo này ở commit `<SHA>` rồi cài Hardware Studio AI và nối với client tôi đang dùng."* Dùng Claude Desktop thì có thể tự chạy các lệnh trong đó từ PowerShell mở ở menu Start. Hướng dẫn: **[PERSONAL-SETUP.md](PERSONAL-SETUP.md)**. Chưa có ứng dụng thì agent dựng từ mã nguồn; có rồi thì chỉ kiểm và nối; muốn lên bản mới thì theo mục [Cập nhật](PERSONAL-SETUP.md#cập-nhật-khi-đã-có-ứng-dụng).
+>
+> Muốn chọn ứng dụng rồi lấy lời nhắc soạn sẵn, xem trang kết nối ở [apps/connect](apps/connect/docs/HUONG-DAN.vi.md). Trang đang là bản xem thử chạy trên máy, chưa đăng lên mạng.
+>
+> | | |
+> |---|---|
+> | Trạng thái | Ứng dụng cá nhân, chưa ký số, chưa phát hành. Không có bản tải sẵn |
+> | Làm được gì | Tấm khoan lỗ từ ảnh bản vẽ; chi tiết và cụm theo tham số; cơ cấu có khớp, quét va chạm cả hành trình; cơ cấu **một trục** từ đường muốn vẽ, chạy thử bằng firmware thật trong mô phỏng; mốc R1, R2; hồ sơ STEP kiểm lại được |
+> | Chưa làm được gì | Không chấm nhiều đầu ra cùng lúc, không chấm cả máy, không có động cơ, độ rơ, lực hay phép đo nào trên vật thật, không phải bản vẽ gia công. Chưa thử macOS |
+> | Lấy ở đâu | Dựng từ commit đủ 40 ký tự ghi trong tệp bàn giao, bằng [PERSONAL-SETUP.md](PERSONAL-SETUP.md). Mã nằm trong thư mục [`apps`](apps) của chính nhánh có trang này. Nhánh nào không có thư mục `apps` thì không có ứng dụng. Các nhánh `claude/hardware-studio-r…` là lịch sử, đừng dựng từ đó |
+> | Mức xác nhận | Ứng viên nội bộ, mô phỏng khớp lý tưởng. Chưa ai xác nhận trên máy của chủ dự án, chưa đóng băng, chưa phát hành: [danh sách](docs/freeze-checklist.md) |
+> | Bản tương thích | Chỉ đúng commit [cad3d](https://github.com/vansyson1308/cad3d) ghi trong [`cad-sha.txt`](apps/hardware-demo/package/cad-sha.txt) của chính commit đang dựng. Repo này là chỗ duy nhất chọn cặp |
+> | Dữ liệu | Ở lại máy bạn. Ứng dụng không gọi mạng ngoài, không gọi AI. Đưa ảnh cho Claude hay Codex thì chính client đó gửi ảnh đi |
+> | Duyệt | Chỉ bạn, trên trang CAD3D. AI dừng ở bản nháp. Duyệt không phải là kết luận máy chạy đúng |
+> | Dùng | [Từ đường vẽ tới cơ cấu](docs/tu-duong-ve.md) · [Trục mô phỏng](docs/truc-mo-phong.md) · [Thiết kế theo tham số](docs/thiet-ke-tham-so.md) · [Chuyển động](docs/chuyen-dong.md) · [Cập nhật, sao lưu, quay lại](PERSONAL-SETUP.md#cập-nhật-khi-đã-có-ứng-dụng) · [Khi có lỗi](PERSONAL-SETUP.md#khi-có-lỗi) |
+> | Sửa mã, kiểm lại | [README của ứng dụng](apps/hardware-demo/README.md) · [Chấm lại từ bằng chứng](apps/hardware-demo/ve-duong/CHAM-LAI.md) · [Kết quả vòng 11 và giới hạn](docs/round11-results.md) · Lịch sử: [10.1](docs/round10-1-results.md), [10](docs/round10-results.md), [9](docs/round9-results.md), [8](docs/round8-results.md), [7.2](docs/round7.2-results.md), [7.1](docs/round7.1-results.md) · [Lớp học Mạch Lab](apps/machlab/README.md) |
+
 <a href="https://labwired.com">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/w1ne/labwired-core/main/docs/assets/brand/labwired-logo-dark.png">

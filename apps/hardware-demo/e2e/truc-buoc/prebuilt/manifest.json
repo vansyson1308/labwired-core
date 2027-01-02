@@ -1,0 +1,28 @@
+{
+  "schema": "hardware-studio.axis-firmware/1",
+  "program": "mot-truc",
+  "protocol": 1,
+  "status": "chỉ để thử, không nằm trong gói cài đặt",
+  "source": "mot_truc.c",
+  "sourceSha256": "1bd57b13c811e5fcda2960b18a2887f5ffedf566ad8d813f0f0d3b5831ea617b",
+  "toolchain": {
+    "gcc-avr": "1:7.3.0+Atmel3.7.0-1",
+    "avr-libc": "1:2.0.0+Atmel3.7.0-1",
+    "binutils-avr": "2.26.20160125+Atmel3.7.0-2"
+  },
+  "flags": [
+    "-mmcu=atmega328p",
+    "-Os",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fno-ident",
+    "-Wl,--build-id=none"
+  ],
+  "mcu": "atmega328p",
+  "cpuHz": 16000000,
+  "file": "mot-truc.elf",
+  "bytes": 1324,
+  "sha256": "bbc3e16ee82b17962d9e81491965db175dc1925f17c7a101f85dd5bd39d13e21"
+}

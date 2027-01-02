@@ -1,0 +1,282 @@
+# Bộ cài cá nhân (PERSONAL-SETUP.md), chạy thật trên Windows: dựng từ mã nguồn, cài, nối một
+# client, kiểm, đổi phiên bản, quay lại, gỡ. Mỗi job chỉ có một client và không có Node, Rust,
+# npm hay Visual Studio trong PATH của lệnh được thử.
+#
+# Mọi thứ nằm trong một hồ sơ người dùng tạm. Không đăng nhập client nào, không gọi AI, nên
+# OWNER_CONNECTED không thể đạt ở đây. Hai job claude và desktop chạy khi PowerShell bị khóa ở
+# ConstrainedLanguage, đặt cho cả máy ảo rồi gỡ ra sau bước đó: máy của chủ dự án đang như vậy. Không đưa ứng dụng ra làm artifact, không phát hành.
+#
+# Không có bí mật, chỉ quyền đọc, không giữ token sau checkout.
+name: hardware-studio-personal
+
+on:
+  push:
+    branches: [claude/hardware-studio-demo, claude/hardware-studio-r8, claude/hardware-studio-r9, claude/hardware-studio-r10, claude/hardware-studio-r10-1, claude/hardware-studio-r11]
+    paths:
+      - "apps/hardware-demo/**"
+      - "!apps/hardware-demo/package/phan-phoi.json"
+      - "docs/round7.2-results.md" # để commit bàn giao cũng có lượt chạy của chính nó
+      - "docs/round8-results.md"
+      - "docs/round9-results.md"
+      - "docs/round10-results.md"
+      - "docs/round10-1-results.md"
+      - "apps/machlab/**"
+      - "crates/**"
+      - "configs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      # Tài liệu cũng thuộc ứng viên: bằng chứng phải là của đúng commit cuối, kể cả khi chỉ chữ đổi.
+      - "README.md"
+      - "PERSONAL-SETUP.md"
+      - "CHANGELOG.md"
+      - "docs/round11-results.md"
+      - "docs/freeze-checklist.md"
+      - "docs/truc-mo-phong.md"
+      - "docs/tu-duong-ve.md"
+      - ".github/workflows/hardware-studio-*.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hardware-studio-personal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  may-sach:
+    name: cài trên Windows, chỉ có ${{ matrix.client }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        client: [codex, claude, desktop]
+    env:
+      CLIENT: ${{ matrix.client }}
+      KHOA_POWERSHELL: ${{ matrix.client == 'codex' && '0' || '1' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0" # chỉ để chạy phép thử; lệnh được thử không thấy nó
+          package-manager-cache: false
+      - name: "Đúng một client, đặt ở thư mục riêng"
+        run: |
+          $cli = "$env:RUNNER_TEMP\cli"
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\client" | Out-Null
+          if ($env:CLIENT -eq 'desktop') { 'Claude Desktop không có lệnh nào, thư mục này để trống.'; exit 0 }
+          $package = @{ codex = '@openai/codex@0.180.0'; claude = '@anthropic-ai/claude-code@2.1.358' }[$env:CLIENT]
+          npm install -g --prefix $cli --no-audit --no-fund $package
+          if ($LASTEXITCODE) { exit 1 }
+          if ($env:CLIENT -eq 'codex') {
+            # Như bản cài riêng: một codex.exe, không cần Node.
+            $exe = Get-ChildItem $cli -Recurse -Filter codex.exe | Select-Object -First 1
+            Copy-Item "$($exe.Directory.FullName)\*" "$env:RUNNER_TEMP\client" -Recurse
+          } else {
+            # Như bản cài bằng npm: claude.cmd.
+            Copy-Item "$cli\*" "$env:RUNNER_TEMP\client" -Recurse
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\client" | Select-Object Name
+      - name: PowerShell chặn script thì bộ cài dừng, không đổi gì
+        run: |
+          # Chỉ cho tiến trình con này. Restricted là mặc định của Windows PowerShell trên Windows 10 và 11.
+          $said = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Restricted -File lab\apps\hardware-demo\personal.ps1 -Action Setup -Client $env:CLIENT 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          $said
+          "mã $code"
+          if ($code -eq 0 -or $said -notmatch 'running\s+scripts\s+is\s+disabled' -or $said -match 'Tai Node') { exit 1 }
+          exit 0
+      - name: Cách khóa và mở PowerShell của máy ảo, dùng cho hai bước sau
+        run: |
+          # Chỉ siết thêm: PowerShell mở sau đó chạy ConstrainedLanguage, đúng như máy của chủ dự án.
+          @'
+          function Lock-Shell {
+            if ($env:KHOA_POWERSHELL -ne '1') { return }
+            [Environment]::SetEnvironmentVariable('__PSLockdownPolicy', '4', 'Machine')
+            foreach ($shell in 'powershell.exe', 'pwsh.exe') {
+              $mode = & $shell -NoProfile -NonInteractive -Command '"$($ExecutionContext.SessionState.LanguageMode)"'
+              "$shell`: $mode"
+              if ($mode -ne 'ConstrainedLanguage') { Unlock-Shell; throw "$shell không bị khóa, phép thử không có nghĩa" }
+            }
+          }
+          function Unlock-Shell { [Environment]::SetEnvironmentVariable('__PSLockdownPolicy', $null, 'Machine') }
+          '@ | Set-Content "$env:RUNNER_TEMP\khoa.ps1"
+      - name: Đúng các lệnh in trong PERSONAL-SETUP.md, từ thư mục trống
+        run: |
+          . "$env:RUNNER_TEMP\khoa.ps1"
+          $env:PATH = "$env:RUNNER_TEMP\client;$env:PATH"
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
+          $env:APPDATA = "$env:RUNNER_TEMP\roaming"
+          if ($env:CLIENT -eq 'desktop') { New-Item -ItemType Directory "$env:APPDATA\Claude" | Out-Null; '{}' | Set-Content "$env:APPDATA\Claude\claude_desktop_config.json" }
+          $guide = Get-Content -Raw lab\PERSONAL-SETUP.md
+          $lines = [regex]::Matches($guide, '(?s)```powershell\r?\n(.*?)\r?\n```') | ForEach-Object { $_.Groups[1].Value } | Select-Object -First 5
+          $script = foreach ($line in $lines) {
+            $line = $line.Replace('<SHA>', $env:GITHUB_SHA).Replace('-Client claude', "-Client $env:CLIENT")
+            "Write-Output 'PS> $($line.Replace("'", "''"))'"; '$global:LASTEXITCODE = 0'; $line; 'if ($LASTEXITCODE) { exit 1 }'
+          }
+          $script | Set-Content -Encoding utf8BOM "$env:RUNNER_TEMP\lenh.ps1"
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\trong" | Set-Location
+          try {
+            Lock-Shell
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$env:RUNNER_TEMP\lenh.ps1" | Tee-Object -Variable said
+            $code = $LASTEXITCODE
+          } finally { Unlock-Shell }
+          if ($code) { exit 1 }
+          if ((($said -join "`n") -match 'ConstrainedLanguage') -ne ($env:KHOA_POWERSHELL -eq '1')) { 'Doctor nói sai về khóa PowerShell'; exit 1 }
+          exit 0
+      - name: Chạy bộ cài từ đầu tới cuối
+        run: |
+          . "$env:RUNNER_TEMP\khoa.ps1"
+          try {
+            Lock-Shell
+            node lab/apps/hardware-demo/e2e/personal.mjs lab "$env:RUNNER_TEMP\kiem-thu" $env:CLIENT "$env:RUNNER_TEMP\client"
+            $code = $LASTEXITCODE
+          } finally { Unlock-Shell }
+          exit $code
+      - name: Claude Desktop thật, bản .msix chính thức, giữ hai mục sau khi thoát và mở lại
+        if: matrix.client == 'desktop'
+        run: |
+          # Hồ sơ của máy ảo dùng một lần. Không đăng nhập, nên không chứng minh được nó đã nạp MCP.
+          $ProgressPreference = 'SilentlyContinue'
+          $msix = "$env:RUNNER_TEMP\claude.msix"
+          curl.exe --fail --silent --show-error --location --proto '=https' --output $msix 'https://claude.ai/api/desktop/win32/x64/msix/latest/redirect'
+          if ($LASTEXITCODE -or (Get-AuthenticodeSignature $msix).Status -ne 'Valid') { 'Không lấy được gói có chữ ký hợp lệ'; exit 1 }
+          Add-AppxPackage $msix
+          $p = Get-AppxPackage Claude
+          "$($p.PackageFullName)"
+          function Open-Desktop { Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Claude"; Start-Sleep 25 }
+          function Close-Desktop { Get-Process claude -ErrorAction SilentlyContinue | Where-Object Path -like '*WindowsApps\Claude_*' | Stop-Process -Force; Start-Sleep 3 }
+          $code = "$env:RUNNER_TEMP\kiem-thu\Nhà của Ân 8\mã nguồn\labwired-core"
+          if (-not (Test-Path "$code\apps\hardware-demo\personal.ps1")) { "Không thấy $code"; exit 1 }
+          $home2 = (Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Recurse -Filter ca-nhan.json | Select-Object -First 1).Directory.FullName
+          function Personal($action) {
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$code\apps\hardware-demo\personal.ps1" -Action $action -Client desktop | Out-Host
+            $LASTEXITCODE
+          }
+          $env:HARDWARE_STUDIO_NO_OPEN = '1'
+          # Setup chạy bên trong gói: phải dừng trước khi tải gì, và không để lại thư mục.
+          "& '$code\apps\hardware-demo\personal.ps1' -Action Setup -Client desktop *> '$env:RUNNER_TEMP\trong-goi.txt'" | Set-Content -Encoding utf8BOM "$env:RUNNER_TEMP\trong-goi.ps1"
+          Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId Claude -Command "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Args "-NoProfile -ExecutionPolicy RemoteSigned -File `"$env:RUNNER_TEMP\trong-goi.ps1`"" -PreventBreakaway
+          $said = ''
+          for ($i = 0; $i -lt 45 -and $said -notmatch 'KET QUA'; $i++) { Start-Sleep 2; $said = [string](Get-Content -Raw "$env:RUNNER_TEMP\trong-goi.txt" -ErrorAction SilentlyContinue) }
+          "sau $(2 * $i) giây:"; $said
+          if ($said -notmatch 'ben trong goi' -or $said -match 'Tai Node') { 'Không nhận ra đang ở trong gói'; exit 1 }
+          if ((Test-Path "$env:LOCALAPPDATA\HardwareStudioAI") -or (Test-Path "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalCache\Local\HardwareStudioAI")) { 'Để sót thư mục'; exit 1 }
+          # Chưa mở lần nào thì chưa có tệp cấu hình.
+          if ((Personal 'Doctor')[-1] -ne 3) { 'Chưa mở lần nào mà Doctor không nói thiếu'; exit 1 }
+          Open-Desktop
+          $env:HARDWARE_STUDIO_HOME = $home2
+          if ((Personal 'Connect')[-1]) { exit 1 }
+          Close-Desktop; Open-Desktop
+          if ((Personal 'Verify')[-1]) { exit 1 }
+          Close-Desktop
+          if ((Personal 'Disconnect')[-1]) { exit 1 }
+          $state = Get-Content -Raw (Get-ChildItem "$home2" -Recurse -Filter dang-chay.json | Select-Object -First 1).FullName | ConvertFrom-Json
+          Stop-Process -Id $state.pid -Force
+          exit 0
+      - name: "Bộ test của cad3d, bằng đúng bộ Rust và cờ của bộ cài"
+        if: matrix.client == 'codex'
+        run: |
+          $state = Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Recurse -Filter ca-nhan.json | Select-Object -First 1
+          $home2 = (Get-Content -Raw -Encoding UTF8 $state.FullName | ConvertFrom-Json).buildHome
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$(Split-Path (Get-Command git).Source);$(Split-Path (Get-Command node).Source)"
+          node lab/apps/hardware-demo/e2e/cad-tests.mjs $home2
+      - name: Máy thử và chỗ trên đĩa
+        run: |
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          "$($cpu.Name), $env:NUMBER_OF_PROCESSORS luồng; $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          $state = Get-ChildItem "$env:RUNNER_TEMP\kiem-thu" -Recurse -Filter ca-nhan.json | Select-Object -First 1
+          $made = (Get-Content -Raw -Encoding UTF8 $state.FullName | ConvertFrom-Json).buildHome
+          $folders = @($made) + (Get-ChildItem $state.Directory.FullName -Directory).FullName + (Get-ChildItem "$($state.Directory.FullName)\versions" -Directory).FullName
+          foreach ($folder in $folders) { '{0,8:N0} MB  {1}' -f ((Get-ChildItem -LiteralPath $folder -Recurse -Force -File | Measure-Object Length -Sum).Sum / 1MB), $folder }
+      - name: Nhật ký, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ca-nhan-${{ matrix.client }}
+          path: |
+            ${{ runner.temp }}/kiem-thu/*.txt
+            ${{ runner.temp }}/kiem-thu/*.json
+            ${{ runner.temp }}/kiem-thu/nhat-ky-cai
+          overwrite: true
+          retention-days: 2
+
+  nang-cap:
+    name: nâng cấp từ cặp vòng ${{ matrix.cu }} có dữ liệu, trên Windows
+    runs-on: windows-2025
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        cu: ["7.1", "7.2", "8", "9", "10", "10.1"]
+    env:
+      CU: ${{ matrix.cu }}
+      KHOA_POWERSHELL: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Như máy người dùng, git đổi xuống dòng thành CRLF
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lab
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Claude Code ở thư mục riêng, và bộ điều khiển trình duyệt cho phép thử
+        run: |
+          npm install -g --prefix "$env:RUNNER_TEMP\client" --no-audit --no-fund '@anthropic-ai/claude-code@2.1.358'
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\pw" | Out-Null
+          Copy-Item lab\apps\machlab\package.json, lab\apps\machlab\package-lock.json "$env:RUNNER_TEMP\pw"
+          npm ci --prefix "$env:RUNNER_TEMP\pw" --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit 1 }
+          "PLAYWRIGHT_FROM=$env:RUNNER_TEMP\pw\package.json" >> $env:GITHUB_ENV
+      - name: Cách khóa và mở PowerShell của máy ảo, dùng cho bước sau
+        run: |
+          # Chỉ siết thêm: PowerShell mở sau đó chạy ConstrainedLanguage, đúng như máy của chủ dự án.
+          @'
+          function Lock-Shell {
+            if ($env:KHOA_POWERSHELL -ne '1') { return }
+            [Environment]::SetEnvironmentVariable('__PSLockdownPolicy', '4', 'Machine')
+            foreach ($shell in 'powershell.exe', 'pwsh.exe') {
+              $mode = & $shell -NoProfile -NonInteractive -Command '"$($ExecutionContext.SessionState.LanguageMode)"'
+              "$shell`: $mode"
+              if ($mode -ne 'ConstrainedLanguage') { Unlock-Shell; throw "$shell không bị khóa, phép thử không có nghĩa" }
+            }
+          }
+          function Unlock-Shell { [Environment]::SetEnvironmentVariable('__PSLockdownPolicy', $null, 'Machine') }
+          '@ | Set-Content "$env:RUNNER_TEMP\khoa.ps1"
+      - name: Cài cặp cũ, làm dữ liệu, nâng cấp, đổi client, quay lại, đi tới
+        run: |
+          . "$env:RUNNER_TEMP\khoa.ps1"
+          try {
+            Lock-Shell
+            node lab/apps/hardware-demo/e2e/nang-cap.mjs lab "$env:RUNNER_TEMP\kiem-thu" "$env:RUNNER_TEMP\client" $env:CU
+            $code = $LASTEXITCODE
+          } finally { Unlock-Shell }
+          exit $code
+      - name: Nhật ký, kể cả khi hỏng
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nang-cap-${{ matrix.cu }}
+          path: |
+            ${{ runner.temp }}/kiem-thu/*.txt
+            ${{ runner.temp }}/kiem-thu/*.json
+            ${{ runner.temp }}/kiem-thu/nhat-ky-cai
+          overwrite: true
+          retention-days: 2

@@ -1,0 +1,88 @@
+# Hardware Studio AI: phép thử không cần gói, chạy trên mọi PR chạm tới ứng dụng hay phần nhân mà nó dùng.
+#
+# Các workflow connect-* và hardware-studio-* chỉ chạy theo tên nhánh hoặc bấm tay, nên một PR vào main trước đây
+# không có phép thử nào của Studio. Tệp này không đóng gói, không đăng nhập, không có bí mật, chỉ quyền đọc.
+name: studio-pr
+
+on:
+  pull_request:
+    paths: ["apps/**", "crates/core/**", "README.md", "PERSONAL-SETUP.md", "docs/**", ".github/workflows/studio-pr.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ung-dung:
+    name: ứng dụng và cửa nối
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # phép thử đối chiếu với các commit đã ghim
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - name: Phụ thuộc và engine dựng sẵn
+        run: |
+          npm ci --prefix apps/machlab --no-audit --no-fund --ignore-scripts
+          npm ci --prefix apps/machlab/mcp --no-audit --no-fund --ignore-scripts
+          node apps/machlab/tools/engine-dung-san.mjs mo
+      - name: Ứng dụng
+        run: node --test apps/hardware-demo/test/*.test.mjs
+      - name: Cửa nối, bộ cài, cổng đọc
+        if: ${{ !cancelled() }}
+        run: node --test apps/connect/test/*.test.mjs
+      - name: Ba plugin và tiện ích dựng lại đúng danh mục đã duyệt
+        if: ${{ !cancelled() }}
+        run: node apps/connect/phat-hanh/can-duyet.mjs kiem --danh-muc apps/connect/phat-hanh/can-duyet.json
+
+  cham:
+    name: bộ chấm độc lập (Open CASCADE)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/hardware-demo/cham-hinh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Open CASCADE đúng bản, đúng mã băm"
+        run: |
+          python="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 | sort -V | tail -1)"
+          "$python" -m venv "$RUNNER_TEMP/occ"
+          "$RUNNER_TEMP/occ/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r requirements.txt
+      - name: Mỗi điều đúng phải qua, mỗi điều sai phải bị bắt đúng chỗ
+        run: |
+          for t in test_cham.py ../dong-hoc/test_kiem.py ../ve-duong/test_{ve_duong,cham_truc,bai,nguon,tai_lap,kiem_duong}.py; do
+            echo "== $t"
+            "$RUNNER_TEMP/occ/bin/python" -I "$t" > "$RUNNER_TEMP/ra.txt" 2>&1 || { tail -80 "$RUNNER_TEMP/ra.txt"; exit 1; }
+            grep -aE '^(Ran|OK)' "$RUNNER_TEMP/ra.txt"
+          done
+
+  khong-rom:
+    name: nhân dịch không kèm ROM console ESP32
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust theo rust-toolchain.toml
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal
+      - name: Phép thử chỉ có khi tắt tính năng, và nó phải thật sự chạy
+        run: |
+          cargo test --locked -p labwired-core --no-default-features --lib tests_without_rom 2>&1 | tee "$RUNNER_TEMP/ra.txt"
+          grep -qE '^test result: ok\. [1-9][0-9]* passed' "$RUNNER_TEMP/ra.txt"
